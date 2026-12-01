@@ -871,17 +871,16 @@ function fakePrivateRoomNamespace() {
 }
 
 /**
- * Phase9（セキュリティ強化ラウンド、item 3）: handleCreatePrivateRoom/handleSendRoomInviteが
- * authenticateRequest()必須になったため、本物の/api/auth/device-tokenエンドポイントを
- * 経由してBearerトークンを発行する。testFakeD1.ts側に追加したdevice_credentials/accounts
- * 最小実装（_seedDevice）を使う——authTestFakeD1.tsのregisterAndGetDeviceTokenと同じ発想だが、
- * private_rooms/friendships等を持つこちらのfake D1専用。
+ * Phase9（セキュリティ強化ラウンド、item 3）: 認証必須になった各エンドポイントのテストが、
+ * 本物の/api/auth/device-tokenエンドポイントを経由してBearerトークンを発行するための
+ * 共通ヘルパー。testFakeD1.ts/friendsTestFakeD1.ts双方に追加したdevice_credentials最小実装
+ * （_seedDevice）を使う——authTestFakeD1.tsのregisterAndGetDeviceTokenと同じ発想。
  */
 async function issueTestAuthToken(env: { CHALLENGE_DB: never; AUTH_SECRET: string }, playerId: string): Promise<string> {
   const { generateDeviceSecret, sha256Hex } = await import('./auth')
   const deviceSecret = generateDeviceSecret()
   const deviceSecretHash = await sha256Hex(deviceSecret)
-  ;(env.CHALLENGE_DB as unknown as ReturnType<typeof createFakeD1Database>)._seedDevice(playerId, deviceSecretHash)
+  ;(env.CHALLENGE_DB as unknown as { _seedDevice(playerId: string, deviceSecretHash: string): void })._seedDevice(playerId, deviceSecretHash)
   const tokenRes = await worker.fetch(
     new Request('https://example.com/api/auth/device-token', {
       method: 'POST',
@@ -1106,37 +1105,27 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
  * friendsRepository.test.tsが既に（repository単体で）申請→承認/拒否・重複ガード等の
  * ロジック自体を検証済みのため、ここではHTTPルーティング・入力検証・ステータスコードだけを見る。
  */
-describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウンド item 27)', () => {
+describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウンド item 27; Phase9 item3で認証必須化)', () => {
   function friendsEnv() {
-    return { CHALLENGE_DB: createFriendsFakeD1Database() as never }
+    return { CHALLENGE_DB: createFriendsFakeD1Database() as never, AUTH_SECRET: 'test-secret' }
+  }
+  function authHeader(token: string) {
+    return { 'content-type': 'application/json', Authorization: `Bearer ${token}` }
   }
 
-  it('POST /api/friends/code: playerId欠落は400', async () => {
+  it('POST /api/friends/code: 認証無しでは401（playerIdをbodyで詐称できない）', async () => {
     const res = await worker.fetch(
       new Request('https://example.com/api/friends/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }),
-      friendsEnv(),
+      friendsEnv() as never,
     )
-    expect(res.status).toBe(400)
+    expect(res.status).toBe(401)
   })
 
-  it('POST /api/friends/code: 同じplayerIdに同じコードを返す', async () => {
+  it('POST /api/friends/code: 同じ認証済みplayerIdに同じコードを返す', async () => {
     const env = friendsEnv()
-    const first = await worker.fetch(
-      new Request('https://example.com/api/friends/code', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'p1' }),
-      }),
-      env,
-    )
-    const second = await worker.fetch(
-      new Request('https://example.com/api/friends/code', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'p1' }),
-      }),
-      env,
-    )
+    const token = await issueTestAuthToken(env, 'p1')
+    const first = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(token) }), env as never)
+    const second = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(token) }), env as never)
     const firstBody = (await first.json()) as { ok: true; code: string }
     const secondBody = (await second.json()) as { ok: true; code: string }
     expect(firstBody.code).toBe(secondBody.code)
@@ -1144,10 +1133,13 @@ describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウ�
 
   it('POST /api/friends/requests → GET incoming → POST respond の一連の流れ', async () => {
     const env = friendsEnv()
+    const tokenP1 = await issueTestAuthToken(env, 'p1')
+    const tokenP2 = await issueTestAuthToken(env, 'p2')
+
     await worker.fetch(
       new Request('https://example.com/api/players/p1/profile', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: authHeader(tokenP1),
         body: JSON.stringify({
           profile: {
             nickname: 'Alice',
@@ -1164,30 +1156,19 @@ describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウ�
           },
         }),
       }),
-      env,
+      env as never,
     )
 
-    const codeRes = await worker.fetch(
-      new Request('https://example.com/api/friends/code', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'p2' }),
-      }),
-      env,
-    )
+    const codeRes = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(tokenP2) }), env as never)
     const { code } = (await codeRes.json()) as { code: string }
 
     const sendRes = await worker.fetch(
-      new Request('https://example.com/api/friends/requests', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'p1', toCode: code }),
-      }),
-      env,
+      new Request('https://example.com/api/friends/requests', { method: 'POST', headers: authHeader(tokenP1), body: JSON.stringify({ toCode: code }) }),
+      env as never,
     )
     expect(await sendRes.json()).toEqual({ ok: true, status: 'pending' })
 
-    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming?playerId=p2'), env)
+    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming', { headers: authHeader(tokenP2) }), env as never)
     const incomingBody = (await incomingRes.json()) as { ok: true; value: { requestId: string; fromPlayerId: string }[] }
     expect(incomingBody.value).toHaveLength(1)
     expect(incomingBody.value[0].fromPlayerId).toBe('p1')
@@ -1195,88 +1176,196 @@ describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウ�
     const respondRes = await worker.fetch(
       new Request(`https://example.com/api/friends/requests/${incomingBody.value[0].requestId}/respond`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'p2', action: 'accept' }),
+        headers: authHeader(tokenP2),
+        body: JSON.stringify({ action: 'accept' }),
       }),
-      env,
+      env as never,
     )
     expect(await respondRes.json()).toEqual({ ok: true })
 
-    const friendsRes = await worker.fetch(new Request('https://example.com/api/friends?playerId=p2'), env)
+    const friendsRes = await worker.fetch(new Request('https://example.com/api/friends', { headers: authHeader(tokenP2) }), env as never)
     const friendsBody = (await friendsRes.json()) as { ok: true; value: { playerId: string; presence: string }[] }
     expect(friendsBody.value).toEqual([expect.objectContaining({ playerId: 'p1', presence: 'offline' })])
   })
 
+  it('他人のfromPlayerIdをbodyで送っても無視され、自分自身の認証済みplayerIdとして申請される（なりすまし不可）', async () => {
+    const env = friendsEnv()
+    const victimToken = await issueTestAuthToken(env, 'victim')
+    const attackerToken = await issueTestAuthToken(env, 'attacker')
+    // listIncomingRequestsは公開プロフィールが無い相手からの申請を一覧に出さない仕様
+    // （架空のプロフィールを合成しない誠実さ方針）のため、確認のためattacker側に用意する。
+    await worker.fetch(
+      new Request('https://example.com/api/players/attacker/profile', {
+        method: 'POST',
+        headers: authHeader(attackerToken),
+        body: JSON.stringify({
+          profile: {
+            nickname: 'Attacker',
+            avatar: { kind: 'preset', iconId: 'star' },
+            equippedTitleId: null,
+            hasDopaPass: false,
+            bestDopaPercent: 0,
+            endlessBeginnerBest: 0,
+            endlessIntermediateBest: 0,
+            endlessAdvancedBest: 0,
+            worldBattleWins: 0,
+            achievementCount: 0,
+            updatedAt: 1000,
+          },
+        }),
+      }),
+      env as never,
+    )
+    const codeRes = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(victimToken) }), env as never)
+    const { code } = (await codeRes.json()) as { code: string }
+
+    // 攻撃者が、bodyにvictimのplayerIdを詐称してvictim自身として申請を送ろうとする。
+    const res = await worker.fetch(
+      new Request('https://example.com/api/friends/requests', {
+        method: 'POST',
+        headers: authHeader(attackerToken),
+        body: JSON.stringify({ fromPlayerId: 'victim', toCode: code }),
+      }),
+      env as never,
+    )
+    // bodyのfromPlayerId(='victim')は無視され、トークンのplayerId(='attacker')がfromとして使われる
+    // ——victim宛の自己宛て申請にはならず、通常どおりpendingになる（attacker→victim）。
+    expect(await res.json()).toEqual({ ok: true, status: 'pending' })
+
+    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming', { headers: authHeader(victimToken) }), env as never)
+    const incomingBody = (await incomingRes.json()) as { ok: true; value: { fromPlayerId: string }[] }
+    expect(incomingBody.value.some((r) => r.fromPlayerId === 'attacker')).toBe(true)
+  })
+
   it('POST /api/friends/requests/by-player-id: playerIdを直接指定して申請を送れる（item 48）', async () => {
     const env = friendsEnv()
+    const tokenP1 = await issueTestAuthToken(env, 'p1')
     const res = await worker.fetch(
       new Request('https://example.com/api/friends/requests/by-player-id', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'p1', toPlayerId: 'p2' }),
+        headers: authHeader(tokenP1),
+        body: JSON.stringify({ toPlayerId: 'p2' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: true, status: 'pending' })
 
-    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming?playerId=p2'), env)
+    const tokenP2 = await issueTestAuthToken(env, 'p2')
+    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming', { headers: authHeader(tokenP2) }), env as never)
     const incomingBody = (await incomingRes.json()) as { ok: true; value: { fromPlayerId: string }[] }
     expect(incomingBody.value).toHaveLength(0) // p1の公開プロフィールが無いため一覧には出ないが、申請行自体は作られている
 
     const selfRes = await worker.fetch(
       new Request('https://example.com/api/friends/requests/by-player-id', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'p1', toPlayerId: 'p1' }),
+        headers: authHeader(tokenP1),
+        body: JSON.stringify({ toPlayerId: 'p1' }),
       }),
-      env,
+      env as never,
     )
     expect(await selfRes.json()).toEqual({ ok: false, reason: 'self_request' })
   })
 
-  it('GET /api/players/:playerId/profile: 未登録ならnot_found', async () => {
-    const res = await worker.fetch(new Request('https://example.com/api/players/nobody/profile'), friendsEnv())
+  it('GET /api/players/:playerId/profile: 未登録ならnot_found（公開プロフィールの参照は未認証のまま開いている——targetを見る機能自体が意図通り）', async () => {
+    const res = await worker.fetch(new Request('https://example.com/api/players/nobody/profile'), friendsEnv() as never)
     expect(res.status).toBe(404)
   })
 
-  it('GET /api/friends/relationship: 何の関係もなければnone、申請中はpending_outgoing/incoming（item 48）', async () => {
+  it('GET /api/friends/relationship: 何の関係もなければnone、申請中はpending_outgoing/incoming（item 48; viewerIdは認証済みplayerIdから取る）', async () => {
     const env = friendsEnv()
-    const noneRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?viewerId=p1&targetId=p2'), env)
+    const tokenP1 = await issueTestAuthToken(env, 'p1')
+    const tokenP2 = await issueTestAuthToken(env, 'p2')
+
+    const noneRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?targetId=p2', { headers: authHeader(tokenP1) }), env as never)
     expect(await noneRes.json()).toEqual({ ok: true, status: 'none' })
 
-    const codeRes = await worker.fetch(
-      new Request('https://example.com/api/friends/code', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'p2' }),
-      }),
-      env,
-    )
+    const codeRes = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(tokenP2) }), env as never)
     const { code } = (await codeRes.json()) as { code: string }
     await worker.fetch(
-      new Request('https://example.com/api/friends/requests', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'p1', toCode: code }),
-      }),
-      env,
+      new Request('https://example.com/api/friends/requests', { method: 'POST', headers: authHeader(tokenP1), body: JSON.stringify({ toCode: code }) }),
+      env as never,
     )
 
-    const outgoingRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?viewerId=p1&targetId=p2'), env)
+    const outgoingRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?targetId=p2', { headers: authHeader(tokenP1) }), env as never)
     expect(await outgoingRes.json()).toEqual({ ok: true, status: 'pending_outgoing' })
-    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?viewerId=p2&targetId=p1'), env)
+    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/relationship?targetId=p1', { headers: authHeader(tokenP2) }), env as never)
     expect(await incomingRes.json()).toEqual({ ok: true, status: 'pending_incoming' })
   })
 
-  it('CHALLENGE_DB未設定時はnot_configured/空配列で安全に失敗する', async () => {
+  it('POST /api/friends/remove: 認証済みplayerId自身からのみ外せる（bodyのplayerIdは詐称しても無視される）', async () => {
+    const env = friendsEnv()
+    const tokenP1 = await issueTestAuthToken(env, 'p1')
+    const tokenP2 = await issueTestAuthToken(env, 'p2')
+    // listIncomingRequestsは公開プロフィールが無い相手からの申請を一覧に出さない仕様のため用意する。
+    await worker.fetch(
+      new Request('https://example.com/api/players/p1/profile', {
+        method: 'POST',
+        headers: authHeader(tokenP1),
+        body: JSON.stringify({
+          profile: {
+            nickname: 'P1',
+            avatar: { kind: 'preset', iconId: 'star' },
+            equippedTitleId: null,
+            hasDopaPass: false,
+            bestDopaPercent: 0,
+            endlessBeginnerBest: 0,
+            endlessIntermediateBest: 0,
+            endlessAdvancedBest: 0,
+            worldBattleWins: 0,
+            achievementCount: 0,
+            updatedAt: 1000,
+          },
+        }),
+      }),
+      env as never,
+    )
+    const codeRes = await worker.fetch(new Request('https://example.com/api/friends/code', { method: 'POST', headers: authHeader(tokenP2) }), env as never)
+    const { code } = (await codeRes.json()) as { code: string }
+    await worker.fetch(
+      new Request('https://example.com/api/friends/requests', { method: 'POST', headers: authHeader(tokenP1), body: JSON.stringify({ toCode: code }) }),
+      env as never,
+    )
+    const incomingRes = await worker.fetch(new Request('https://example.com/api/friends/requests/incoming', { headers: authHeader(tokenP2) }), env as never)
+    const { value } = (await incomingRes.json()) as { value: { requestId: string }[] }
+    await worker.fetch(
+      new Request(`https://example.com/api/friends/requests/${value[0].requestId}/respond`, {
+        method: 'POST',
+        headers: authHeader(tokenP2),
+        body: JSON.stringify({ action: 'accept' }),
+      }),
+      env as never,
+    )
+
+    // 認証無しでは401。
+    const unauthRes = await worker.fetch(
+      new Request('https://example.com/api/friends/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ friendPlayerId: 'p2' }) }),
+      env as never,
+    )
+    expect(unauthRes.status).toBe(401)
+
+    // playerId(=actor)をbodyで詐称しても無視され、必ずトークンの持ち主自身からの解除になる。
+    await worker.fetch(
+      new Request('https://example.com/api/friends/remove', {
+        method: 'POST',
+        headers: authHeader(tokenP1),
+        body: JSON.stringify({ playerId: 'someone-else', friendPlayerId: 'p2' }),
+      }),
+      env as never,
+    )
+
+    const friendsRes = await worker.fetch(new Request('https://example.com/api/friends', { headers: authHeader(tokenP1) }), env as never)
+    expect((await friendsRes.json()) as { value: unknown[] }).toEqual({ ok: true, value: [] })
+  })
+
+  it('CHALLENGE_DB/AUTH_SECRET未設定時はnot_configured/空配列で安全に失敗する', async () => {
     const env = {} as never
     const codeRes = await worker.fetch(
-      new Request('https://example.com/api/friends/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"playerId":"p1"}' }),
+      new Request('https://example.com/api/friends/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }),
       env,
     )
     expect((await codeRes.json() as { ok: boolean }).ok).toBe(false)
 
-    const listRes = await worker.fetch(new Request('https://example.com/api/friends?playerId=p1'), env)
+    const listRes = await worker.fetch(new Request('https://example.com/api/friends'), env)
     expect(await listRes.json()).toEqual({ ok: true, value: [] })
   })
 })

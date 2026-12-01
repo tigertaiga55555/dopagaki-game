@@ -38,6 +38,12 @@ export function createFriendsFakeD1Database() {
   const playerByCode = new Map<string, string>()
   const requests: FriendRequestRow[] = []
   const friendships = new Map<string, number>()
+  // Phase 9（セキュリティ強化ラウンド、item 3）: FRIENDS系エンドポイントがauthenticateRequest()
+  // 必須になったため、本物の/api/auth/device-tokenでトークンを発行できるよう、
+  // device_credentials/accountsの最小限の読み書きを追加する。
+  const deviceCredentials = new Map<string, { device_secret_hash: string; token_version: number }>()
+  const accounts = new Map<string, { token_version: number }>()
+  const accountDevices = new Map<string, string>()
 
   function friendshipKey(a: string, b: string): string {
     return `${a}|${b}`
@@ -148,6 +154,25 @@ export function createFriendsFakeD1Database() {
           const row = requests.find((r) => r.id === id && r.status === 'pending')
           return (row ? { from_player_id: row.from_player_id, to_player_id: row.to_player_id } : null) as T | null
         }
+        if (query.startsWith('SELECT device_secret_hash, token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceCredentials.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          const row = deviceCredentials.get(playerId)
+          return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT account_id FROM account_devices WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          const accountId = accountDevices.get(playerId)
+          return (accountId ? ({ account_id: accountId } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT token_version FROM accounts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          const row = accounts.get(accountId)
+          return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
         throw new Error(`friends fake D1: unsupported first() query: ${query}`)
       },
       async all<T>() {
@@ -188,5 +213,15 @@ export function createFriendsFakeD1Database() {
     return out
   }
 
-  return { prepare, batch, _profiles: profiles, _requests: requests, _friendships: friendships }
+  return {
+    prepare,
+    batch,
+    _profiles: profiles,
+    _requests: requests,
+    _friendships: friendships,
+    /** Phase 9 item 3: テストのセットアップ専用——/api/auth/device-tokenで本物のトークンを発行できるようにする近道。 */
+    _seedDevice(playerId: string, deviceSecretHash: string, tokenVersion = 1) {
+      deviceCredentials.set(playerId, { device_secret_hash: deviceSecretHash, token_version: tokenVersion })
+    },
+  }
 }

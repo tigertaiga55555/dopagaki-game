@@ -611,25 +611,31 @@ async function handleListIncomingRoomInvites(request: Request, env: Env): Promis
  * 同じCHALLENGE_DBに相乗りした既存パターンをそのまま踏襲し、新しいD1バインディングは
  * 増やさない。
  */
+/**
+ * Phase9（セキュリティ強化ラウンド、item 3）: 独立レビューで発見——FRIENDS関連の
+ * 書き込み系エンドポイント全てが、クライアント主張のplayerId（body/query）をそのまま
+ * 「このリクエストの主体」として信用していた。authenticateRequest()で検証済みの
+ * playerIdのみを主体として使う——body/queryは今後、相手（target）を指すものだけに限る。
+ */
 async function handleGetOrCreateFriendCode(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
-  const body = (await request.json().catch(() => null)) as Partial<{ playerId: string }> | null
-  if (!body || typeof body.playerId !== 'string' || body.playerId.length === 0) {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId is required' })
-  }
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const code = await repo.getOrCreateFriendCode(body.playerId, Date.now())
+  const code = await repo.getOrCreateFriendCode(auth.playerId, Date.now())
   return json({ ok: true, code }, 200)
 }
 
 async function handleSendFriendRequest(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: false, reason: 'not_configured' }, 200)
-  const body = (await request.json().catch(() => null)) as Partial<{ fromPlayerId: string; toCode: string }> | null
-  if (!body || typeof body.fromPlayerId !== 'string' || typeof body.toCode !== 'string') {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: false, reason: 'not_configured' }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const body = (await request.json().catch(() => null)) as Partial<{ toCode: string }> | null
+  if (!body || typeof body.toCode !== 'string') {
     return json({ ok: false, reason: 'invalid_code' }, 200)
   }
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const result = await repo.sendRequestByCode(body.fromPlayerId, body.toCode.trim().toUpperCase(), Date.now())
+  const result = await repo.sendRequestByCode(auth.playerId, body.toCode.trim().toUpperCase(), Date.now())
   if (result.status === 'rejected') return json({ ok: false, reason: result.reason }, 200)
   return json({ ok: true, status: result.status }, 200)
 }
@@ -639,46 +645,48 @@ async function handleSendFriendRequest(request: Request, env: Env): Promise<Resp
  * プロフィールから、既に知っているplayerIdへ直接送る（コード入力を経由しない）。
  */
 async function handleSendFriendRequestByPlayerId(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: false, reason: 'not_configured' }, 200)
-  const body = (await request.json().catch(() => null)) as Partial<{ fromPlayerId: string; toPlayerId: string }> | null
-  if (!body || typeof body.fromPlayerId !== 'string' || typeof body.toPlayerId !== 'string') {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: false, reason: 'not_configured' }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const body = (await request.json().catch(() => null)) as Partial<{ toPlayerId: string }> | null
+  if (!body || typeof body.toPlayerId !== 'string') {
     return json({ ok: false, reason: 'invalid_code' }, 200)
   }
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const result = await repo.sendRequestByPlayerId(body.fromPlayerId, body.toPlayerId, Date.now())
+  const result = await repo.sendRequestByPlayerId(auth.playerId, body.toPlayerId, Date.now())
   if (result.status === 'rejected') return json({ ok: false, reason: result.reason }, 200)
   return json({ ok: true, status: result.status }, 200)
 }
 
 async function handleListIncomingFriendRequests(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: true, value: [] }, 200)
-  const url = new URL(request.url)
-  const playerId = url.searchParams.get('playerId')
-  if (!playerId) return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId is required' })
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: true, value: [] }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const value = await repo.listIncomingRequests(playerId)
+  const value = await repo.listIncomingRequests(auth.playerId)
   return json({ ok: true, value }, 200)
 }
 
 async function handleRespondToFriendRequest(request: Request, requestId: string, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: false, reason: 'not_configured' }, 200)
-  const body = (await request.json().catch(() => null)) as Partial<{ playerId: string; action: 'accept' | 'reject' }> | null
-  if (!body || typeof body.playerId !== 'string' || (body.action !== 'accept' && body.action !== 'reject')) {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId and action are required' })
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: false, reason: 'not_configured' }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const body = (await request.json().catch(() => null)) as Partial<{ action: 'accept' | 'reject' }> | null
+  if (!body || (body.action !== 'accept' && body.action !== 'reject')) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'action is required' })
   }
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const result = await repo.respondToRequest(requestId, body.playerId, body.action, Date.now())
+  const result = await repo.respondToRequest(requestId, auth.playerId, body.action, Date.now())
   if (!result.ok) return json({ ok: false, reason: result.reason }, 200)
   return json({ ok: true }, 200)
 }
 
 async function handleListFriends(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: true, value: [] satisfies FriendSummary[] }, 200)
-  const url = new URL(request.url)
-  const playerId = url.searchParams.get('playerId')
-  if (!playerId) return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId is required' })
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: true, value: [] satisfies FriendSummary[] }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const summaries = await buildFriendSummaries(repo, playerId)
+  const summaries = await buildFriendSummaries(repo, auth.playerId)
   // presence（ONLINE/PLAYING/OFFLINE）はこのRESTレスポンス時点の推定値を'offline'で
   // 仮置きし、FriendsHomeScreen側がPresenceHubへのWebSocket購読で即座に上書きする
   // （サーバー間でDOへ問い合わせる追加ラウンドトリップをこのエンドポイントには持たせない、
@@ -695,28 +703,38 @@ async function handleGetPublicProfile(playerId: string, env: Env): Promise<Respo
   return json({ ok: true, value: profile }, 200)
 }
 
-async function handleUpsertPublicProfile(request: Request, playerId: string, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
+/**
+ * 公開プロフィールは「誰のものを見るか」が本質的にtargetであり（他人のプロフィールを
+ * 見る機能自体が設計意図）、handleGetPublicProfileはこれまで通り未認証で開いたまま
+ * にする。一方、書き込み（自分のプロフィールの更新）は必ず認証済みidentity自身の
+ * ものでなければならない——URLのplayerIdは今後、書き込み先の決定には一切使わない。
+ */
+async function handleUpsertPublicProfile(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const body = (await request.json().catch(() => null)) as Partial<{ profile: PublicProfileSnapshot }> | null
   if (!body || !body.profile) return errorResponse({ ok: false, error: 'invalid_input', message: 'profile is required' })
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  await repo.upsertPublicProfile(playerId, body.profile)
+  await repo.upsertPublicProfile(auth.playerId, body.profile)
   return json({ ok: true }, 200)
 }
 
 /**
  * 次フェーズ（FRIENDS/TABLE/ナビ追加調整ラウンド、item 48）: GET
- * /api/friends/relationship?viewerId=X&targetId=Y。ロビーのメンバーカード→
- * FriendProfileScreenの「フレンド申請」ボタン表示判断に使う。
+ * /api/friends/relationship?targetId=Y。ロビーのメンバーカード→
+ * FriendProfileScreenの「フレンド申請」ボタン表示判断に使う。viewerId（自分自身）は
+ * 必ず認証済みidentityから取る——targetIdのみクエリで指定するtargetとして残す。
  */
 async function handleGetRelationshipStatus(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return json({ ok: true, status: 'none' }, 200)
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return json({ ok: true, status: 'none' }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const url = new URL(request.url)
-  const viewerId = url.searchParams.get('viewerId')
   const targetId = url.searchParams.get('targetId')
-  if (!viewerId || !targetId) return errorResponse({ ok: false, error: 'invalid_input', message: 'viewerId and targetId are required' })
+  if (!targetId) return errorResponse({ ok: false, error: 'invalid_input', message: 'targetId is required' })
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  const status = await repo.getRelationshipStatus(viewerId, targetId)
+  const status = await repo.getRelationshipStatus(auth.playerId, targetId)
   return json({ ok: true, status }, 200)
 }
 
@@ -725,15 +743,18 @@ async function handleGetRelationshipStatus(request: Request, env: Env): Promise<
  * friendshipsの正準1行だけを消す——Challenge履歴・ルーム対戦履歴・World Battle履歴は
  * どれも別テーブルのため構造的に一切触れない。削除後はどちらからでも新しいフレンド
  * 申請を送り直せる（sendRequestCoreのexistingFriendshipチェックが素通りするため）。
+ * 自分自身（認証済みidentity）からのみ外せる——friendPlayerIdはtargetとして残す。
  */
 async function handleRemoveFriend(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
-  const body = (await request.json().catch(() => null)) as Partial<{ playerId: string; friendPlayerId: string }> | null
-  if (!body || typeof body.playerId !== 'string' || typeof body.friendPlayerId !== 'string') {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId and friendPlayerId are required' })
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return errorResponse({ ok: false, error: 'not_configured', message: 'Friends backend is not configured on this environment yet' })
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const body = (await request.json().catch(() => null)) as Partial<{ friendPlayerId: string }> | null
+  if (!body || typeof body.friendPlayerId !== 'string') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'friendPlayerId is required' })
   }
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  await repo.removeFriend(body.playerId, body.friendPlayerId)
+  await repo.removeFriend(auth.playerId, body.friendPlayerId)
   return json({ ok: true }, 200)
 }
 
@@ -1460,7 +1481,7 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return handleGetPublicProfile(decodeURIComponent(playerProfileMatch[1]), env)
     }
     if (playerProfileMatch && request.method === 'POST') {
-      return handleUpsertPublicProfile(request, decodeURIComponent(playerProfileMatch[1]), env)
+      return handleUpsertPublicProfile(request, env)
     }
 
     if (!env.CHALLENGE_DB) {
