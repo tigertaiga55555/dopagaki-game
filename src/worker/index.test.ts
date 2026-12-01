@@ -192,6 +192,22 @@ describe('worker fetch handler (Ver.6 Phase 5.1: Challenge API routing)', () => 
   })
 })
 
+describe('worker fetch handler: /.well-known/apple-app-site-association（iOS化ラウンド、作業B-3: Universal Links準備）', () => {
+  it('200・Content-Type application/jsonで、challenge/url.ts・share/resultShareUrl.tsと同じ2つのパスプレフィックスを含む', async () => {
+    const res = await worker.fetch(new Request('https://example.com/.well-known/apple-app-site-association'), {})
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/json')
+    const body = (await res.json()) as { applinks: { details: { appID: string; paths: string[] }[] } }
+    expect(body.applinks.details[0].paths).toEqual(['/challenge/*', '/s/*'])
+    expect(body.applinks.details[0].appID).toContain('com.yugonakai.dopagakigame')
+  })
+
+  it('CHALLENGE_DBが未設定でも（/api/*とは無関係のため）200を返す', async () => {
+    const res = await worker.fetch(new Request('https://example.com/.well-known/apple-app-site-association'), {})
+    expect(res.status).toBe(200)
+  })
+})
+
 describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Challenge機能完成・勝敗判定強化)', () => {
   it('WIN判定: finalDopaPercent(420)を超える値で挑戦するとresult=win、decidedBy=finalDopaPercentが返る', async () => {
     const db = createFakeD1Database()

@@ -15,6 +15,7 @@ import { buildChallengeOgpHtml, buildResultOgpHtml, isCrawlerUserAgent } from '.
 import { buildChallengeImageHtml, buildResultImageHtml } from './ogImageHtml'
 import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
+import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -720,6 +721,15 @@ export default {
      * ため、ここではUA判定を一切行わない）。壊れた/デコードできないresultIdには架空の
      * 画像を作らず404を返す。
      */
+    /**
+     * 次フェーズ（iOS化ラウンド、作業B-3）: Universal Links用のApple App Site Association。
+     * 拡張子無し・Content-Type: application/jsonが必須（Appleの要件）のため、静的アセット
+     * 配信のContent-Type推定に委ねず、ここで明示的に返す。
+     */
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      return new Response(buildAppleAppSiteAssociation(), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
     const resultImageMatch = /^\/s\/([^/]+)\/image\.png$/.exec(url.pathname)
     if (resultImageMatch) {
       const payload = decodeResultSharePayload(decodeURIComponent(resultImageMatch[1]))
