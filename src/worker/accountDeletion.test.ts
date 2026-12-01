@@ -32,6 +32,30 @@ describe('deleteDevice', () => {
     expect(db._hasPublicProfile('pid-2')).toBe(true)
   })
 
+  it('Phase9 item9: iap_transactions/ad_reward_grants/share_reward_grantsのplayer_idをNULL化する（行自体は重複防止のため残す）', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDevice('pid-1', 'hash-1')
+    db._seedIapTransaction('txn-1', 'orig-txn-1', 'pid-1', null, now)
+    db._seedAdRewardGrant('reward-1', 'pid-1', null, now)
+    db._seedShareRewardGrant('share-1', 'pid-1', null, now)
+
+    // 無関係な別デバイスの行は残ることを確認するための対照データ。
+    db._seedDevice('pid-2', 'hash-2')
+    db._seedIapTransaction('txn-2', 'orig-txn-2', 'pid-2', null, now)
+
+    await deleteDevice(db as never, 'pid-1')
+
+    expect(db._getIapTransaction('txn-1')?.player_id).toBeNull()
+    expect(db._getAdRewardGrant('reward-1')?.player_id).toBeNull()
+    expect(db._getShareRewardGrant('share-1')?.player_id).toBeNull()
+    // 行自体はtransaction_id/reward_idでの重複防止のため削除されない。
+    expect(db._getIapTransaction('txn-1')).not.toBeUndefined()
+
+    // 無関係な別デバイスの行には一切影響しない。
+    expect(db._getIapTransaction('txn-2')?.player_id).toBe('pid-2')
+  })
+
   it('when the device was linked to an account, unlinks it but leaves the account and its entitlements untouched', async () => {
     const db = createAuthFakeD1Database()
     const now = Date.now()
@@ -83,5 +107,28 @@ describe('deleteAccount', () => {
     expect(db._hasAccount('account-2')).toBe(true)
     expect(db._getAccountHeart('account-2')?.count).toBe(2)
     expect(db._hasDeviceCredential('pid-3')).toBe(true)
+  })
+
+  it('Phase9 item9: アカウント単位で検証済みのiap_transactions/ad_reward_grants/share_reward_grantsのaccount_idもNULL化する', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedAccount('account-1', 'user@example.com')
+    db._seedIapTransaction('txn-acct-1', 'orig-txn-acct-1', null, 'account-1', now)
+    db._seedAdRewardGrant('reward-acct-1', null, 'account-1', now)
+    db._seedShareRewardGrant('share-acct-1', null, 'account-1', now)
+
+    // 無関係な別アカウントの行は残ることを確認するための対照データ。
+    db._seedAccount('account-2', 'other@example.com')
+    db._seedIapTransaction('txn-acct-2', 'orig-txn-acct-2', null, 'account-2', now)
+
+    await deleteAccount(db as never, 'account-1')
+
+    expect(db._getIapTransaction('txn-acct-1')?.account_id).toBeNull()
+    expect(db._getAdRewardGrant('reward-acct-1')?.account_id).toBeNull()
+    expect(db._getShareRewardGrant('share-acct-1')?.account_id).toBeNull()
+    expect(db._getIapTransaction('txn-acct-1')).not.toBeUndefined()
+
+    // 無関係な別アカウントの行には一切影響しない。
+    expect(db._getIapTransaction('txn-acct-2')?.account_id).toBe('account-2')
   })
 })

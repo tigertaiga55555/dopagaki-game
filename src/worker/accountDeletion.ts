@@ -23,6 +23,16 @@
  * 別物）、本人を特定できる情報を残したまま匿名化された対戦記録として扱う前提（多くの
  * アプリで一般的な「識別情報は消すが、匿名化された履歴統計は残す」方針）。この前提が
  * プライバシーポリシー上の記載と整合しているかは、CEOによる最終確認が必要。
+ *
+ * Phase9（セキュリティ強化ラウンド、item 9）: iap_transactions/ad_reward_grants/
+ * share_reward_grantsのplayer_id/account_idは、上記のDELETE一覧に元々含まれておらず、
+ * 削除後も残り続けるPII残留だった。この3テーブルは行自体を消すとDELETEではなく
+ * UPDATEでNULL化する——transaction_id/reward_idによる重複防止（Appleの通知リトライ・
+ * AdMobのSSV再送）と、iap_transactionsのrevokePassForOriginalTransaction用の
+ * original_transaction_idインデックスという、識別情報と無関係な役割をこれらの行が
+ * 引き続き持っているため、行自体の削除は二重付与防止を弱める（削除後に同じ
+ * transactionId/reward_idを使った新規identityでの再申告を「初回」として通してしまう）。
+ * player_id/account_idをNULLにするだけで、識別情報としての役割は完全に消える。
  */
 
 async function deleteDeviceFootprint(db: D1Database, playerId: string): Promise<void> {
@@ -35,6 +45,9 @@ async function deleteDeviceFootprint(db: D1Database, playerId: string): Promise<
     db.prepare(`DELETE FROM friendships WHERE player_a_id = ? OR player_b_id = ?`).bind(playerId, playerId),
     db.prepare(`DELETE FROM friend_requests WHERE from_player_id = ? OR to_player_id = ?`).bind(playerId, playerId),
     db.prepare(`DELETE FROM account_devices WHERE player_id = ?`).bind(playerId),
+    db.prepare(`UPDATE iap_transactions SET player_id = NULL WHERE player_id = ?`).bind(playerId),
+    db.prepare(`UPDATE ad_reward_grants SET player_id = NULL WHERE player_id = ?`).bind(playerId),
+    db.prepare(`UPDATE share_reward_grants SET player_id = NULL WHERE player_id = ?`).bind(playerId),
   ])
 }
 
@@ -56,6 +69,9 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
     // 消さずに残すと、アカウント削除後もどのGoogle/Appleアカウントがこのaccount_idを
     // 持っていたかという識別情報がPIIとして永久に残ってしまう。
     db.prepare(`DELETE FROM account_identities WHERE account_id = ?`).bind(accountId),
+    db.prepare(`UPDATE iap_transactions SET account_id = NULL WHERE account_id = ?`).bind(accountId),
+    db.prepare(`UPDATE ad_reward_grants SET account_id = NULL WHERE account_id = ?`).bind(accountId),
+    db.prepare(`UPDATE share_reward_grants SET account_id = NULL WHERE account_id = ?`).bind(accountId),
     db.prepare(`DELETE FROM accounts WHERE account_id = ?`).bind(accountId),
   ])
 }

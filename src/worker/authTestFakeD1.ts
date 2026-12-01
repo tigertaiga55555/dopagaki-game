@@ -288,6 +288,39 @@ export function createAuthFakeD1Database() {
           accounts.delete(accountId)
           return { success: true, meta: {} }
         }
+        // Phase9 item9: アカウント/デバイス削除時にiap_transactions/ad_reward_grants/
+        // share_reward_grantsのPII(player_id/account_id)だけをNULL化する（行自体は
+        // 重複防止のために残す——accountDeletion.tsの該当コメント参照）。
+        if (query.startsWith('UPDATE iap_transactions SET player_id = NULL WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          for (const row of iapTransactions.values()) if (row.player_id === playerId) row.player_id = null
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE iap_transactions SET account_id = NULL WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          for (const row of iapTransactions.values()) if (row.account_id === accountId) row.account_id = null
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE ad_reward_grants SET player_id = NULL WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          for (const row of adRewardGrants.values()) if (row.player_id === playerId) row.player_id = null
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE ad_reward_grants SET account_id = NULL WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          for (const row of adRewardGrants.values()) if (row.account_id === accountId) row.account_id = null
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE share_reward_grants SET player_id = NULL WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          for (const row of shareRewardGrants.values()) if (row.player_id === playerId) row.player_id = null
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE share_reward_grants SET account_id = NULL WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          for (const row of shareRewardGrants.values()) if (row.account_id === accountId) row.account_id = null
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
@@ -535,6 +568,37 @@ export function createAuthFakeD1Database() {
     },
     _countShareRewardGrants() {
       return shareRewardGrants.size
+    },
+    _getShareRewardGrant(rewardId: string) {
+      return shareRewardGrants.get(rewardId)
+    },
+    /** Phase9 item9: アカウント/デバイス削除後のPII残留テスト用。 */
+    _seedIapTransaction(
+      transactionId: string,
+      originalTransactionId: string,
+      playerId: string | null,
+      accountId: string | null,
+      purchasedAt: number,
+    ) {
+      iapTransactions.set(transactionId, {
+        original_transaction_id: originalTransactionId,
+        product_id: 'com.yugonakai.dopagakigame.dopapass',
+        player_id: playerId,
+        account_id: accountId,
+        app_account_token: null,
+        environment: 'Production',
+        purchased_at: purchasedAt,
+        revoked_at: null,
+      })
+    },
+    _getIapTransaction(transactionId: string) {
+      return iapTransactions.get(transactionId)
+    },
+    _seedAdRewardGrant(rewardId: string, playerId: string | null, accountId: string | null, grantedAt: number) {
+      adRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
+    },
+    _getAdRewardGrant(rewardId: string) {
+      return adRewardGrants.get(rewardId)
     },
   }
 }
