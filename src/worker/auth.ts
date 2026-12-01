@@ -7,24 +7,31 @@
  * 検証に置き換える）。
  *
  * トークンはHMAC-SHA256で自己署名した短命（既定10分）の構造体で、
- * {playerId, accountId, tokenVersion, iat, exp} をbase64url(JSON)として運ぶ。
- * tokenVersionはD1側のdevice_credentials/accounts.token_versionと完全一致しない
- * 限り無効——アカウント連携・デバイス削除・アカウント削除のたびにD1側の値を
- * インクリメントするだけで、発行済みの全トークンを即座に失効させられる
- * （別途のブロックリストテーブルを持たない）。
+ * {playerId, accountId, deviceTokenVersion, accountTokenVersion, iat, exp} を
+ * base64url(JSON)として運ぶ。
+ *
+ * deviceTokenVersion/accountTokenVersionは、それぞれD1側のdevice_credentials/
+ * accounts.token_versionと完全一致しない限り無効——**両方**を毎回照合する
+ * ことが重要: accountIdが紐付いたトークンでもdevice_credentials.token_versionを
+ * 必ず確認するため、アカウント切替（このplayerIdを別のアカウントへ繋ぎ直す）の
+ * たびにdevice_credentials.token_versionだけをインクリメントすれば、
+ * 切替前にこのデバイス向けに発行された全トークン（旧アカウント・無アカウント
+ * どちらで発行されていたかを問わず）が即座に無効になる——「アカウント切替時に
+ * 権限が混ざらない」という要件を、1箇所のインクリメントだけで満たす。
  */
 
 export interface AuthPayload {
   playerId: string
   accountId: string | null
-  tokenVersion: number
+  deviceTokenVersion: number
+  accountTokenVersion: number | null
   iat: number
   exp: number
 }
 
 export type AuthContext = { playerId: string; accountId: string | null }
 
-const TOKEN_TTL_MS = 10 * 60 * 1000
+export const TOKEN_TTL_MS = 10 * 60 * 1000
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -54,7 +61,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 
 /** payloadを署名付きトークンへ変換する。exp/iatの計算はこの関数が一元管理する。 */
 export async function signToken(
-  payload: Pick<AuthPayload, 'playerId' | 'accountId' | 'tokenVersion'>,
+  payload: Pick<AuthPayload, 'playerId' | 'accountId' | 'deviceTokenVersion' | 'accountTokenVersion'>,
   secret: string,
   nowMs: number,
 ): Promise<string> {
@@ -75,7 +82,7 @@ export async function verifyTokenSignature(token: string, secret: string, nowMs:
     const valid = await crypto.subtle.verify('HMAC', key, fromBase64Url(signature), new TextEncoder().encode(body))
     if (!valid) return null
     const payload = JSON.parse(base64UrlToUtf8(body)) as AuthPayload
-    if (typeof payload.playerId !== 'string' || typeof payload.tokenVersion !== 'number' || typeof payload.exp !== 'number') return null
+    if (typeof payload.playerId !== 'string' || typeof payload.deviceTokenVersion !== 'number' || typeof payload.exp !== 'number') return null
     if (nowMs >= payload.exp) return null
     return payload
   } catch {
@@ -141,17 +148,50 @@ export async function issueDeviceToken(
   const candidateHash = await sha256Hex(deviceSecret)
   if (!timingSafeEqualHex(candidateHash, row.device_secret_hash)) return { ok: false, reason: 'invalid_credentials' }
 
-  const accountRow = await db
-    .prepare(`SELECT account_id FROM account_devices WHERE player_id = ?`)
-    .bind(playerId)
-    .first<{ account_id: string }>()
-
-  const token = await signToken({ playerId, accountId: accountRow?.account_id ?? null, tokenVersion: row.token_version }, authSecret, nowMs)
+  const token = await buildTokenForPlayer(db, authSecret, playerId, row.token_version, nowMs)
   return { ok: true, token, expiresAtMs: nowMs + TOKEN_TTL_MS }
 }
 
+/**
+ * すでに（Bearerトークンで）認証済みのplayerId向けに、現在のD1の状態を反映した
+ * 新しいトークンを発行する。deviceSecretの再入力を要求しない——OTP確認による
+ * アカウント連携直後など、「今まさに認証済みのリクエストの中で」最新状態の
+ * トークンを即座に返したい場面で使う。
+ */
+export async function buildTokenForPlayer(db: D1Database, authSecret: string, playerId: string, deviceTokenVersion: number, nowMs: number): Promise<string> {
+  const accountId = await lookupLinkedAccountId(db, playerId)
+  const accountTokenVersion = accountId ? await lookupAccountTokenVersion(db, accountId) : null
+  // account_devicesに行はあるがaccountsの参照先が無い（本来起こらないはずの不整合）場合は、
+  // 安全側に倒してアカウント無しのデバイストークンとして発行する。
+  return signToken(
+    { playerId, accountId: accountTokenVersion !== null ? accountId : null, deviceTokenVersion, accountTokenVersion },
+    authSecret,
+    nowMs,
+  )
+}
+
+export async function lookupLinkedAccountId(db: D1Database, playerId: string): Promise<string | null> {
+  const row = await db.prepare(`SELECT account_id FROM account_devices WHERE player_id = ?`).bind(playerId).first<{ account_id: string }>()
+  return row?.account_id ?? null
+}
+
+export async function lookupAccountTokenVersion(db: D1Database, accountId: string): Promise<number | null> {
+  const row = await db.prepare(`SELECT token_version FROM accounts WHERE account_id = ?`).bind(accountId).first<{ token_version: number }>()
+  return row?.token_version ?? null
+}
+
+/** デバイス側の失効カウンタを1つ進める。アカウント連携・切替・デバイス削除のたびに呼ぶ。 */
+export async function bumpDeviceTokenVersion(db: D1Database, playerId: string): Promise<void> {
+  await db.prepare(`UPDATE device_credentials SET token_version = token_version + 1 WHERE player_id = ?`).bind(playerId).run()
+}
+
+/** アカウント側の失効カウンタを1つ進める。アカウント削除・不正利用対応のたびに呼ぶ。 */
+export async function bumpAccountTokenVersion(db: D1Database, accountId: string): Promise<void> {
+  await db.prepare(`UPDATE accounts SET token_version = token_version + 1 WHERE account_id = ?`).bind(accountId).run()
+}
+
 /** 文字列比較のタイミング差からハッシュの一致/不一致を推測されないようにする定数時間比較。 */
-function timingSafeEqualHex(a: string, b: string): boolean {
+export function timingSafeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false
   let diff = 0
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
@@ -164,24 +204,30 @@ function timingSafeEqualHex(a: string, b: string): boolean {
  * （これにより、アカウント連携やデバイス削除の直後は、それ以前に発行済みのトークンが
  * 残っていても即座に拒否される）。
  */
-/** 署名・有効期限に加え、D1上の現在のtoken_versionとの完全一致まで確認する中核検証。 */
+/**
+ * 署名・有効期限に加え、D1上の現在のdeviceTokenVersion・（紐付いていれば）
+ * accountTokenVersionとの完全一致まで確認する中核検証。accountIdが紐付いた
+ * トークンでも**必ずdevice_credentials.token_versionも確認する**——これが
+ * 「アカウント切替時にdevice_credentials.token_versionを1つ進めるだけで、
+ * 切替前に発行された全トークンを即座に失効させる」という設計の前提。
+ */
 async function verifyAuthToken(token: string, env: { CHALLENGE_DB?: D1Database; AUTH_SECRET?: string }): Promise<AuthContext | null> {
   if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return null
   const payload = await verifyTokenSignature(token, env.AUTH_SECRET, Date.now())
   if (!payload) return null
+
+  const device = await env.CHALLENGE_DB
+    .prepare(`SELECT token_version FROM device_credentials WHERE player_id = ?`)
+    .bind(payload.playerId)
+    .first<{ token_version: number }>()
+  if (!device || device.token_version !== payload.deviceTokenVersion) return null
 
   if (payload.accountId) {
     const account = await env.CHALLENGE_DB
       .prepare(`SELECT token_version FROM accounts WHERE account_id = ?`)
       .bind(payload.accountId)
       .first<{ token_version: number }>()
-    if (!account || account.token_version !== payload.tokenVersion) return null
-  } else {
-    const device = await env.CHALLENGE_DB
-      .prepare(`SELECT token_version FROM device_credentials WHERE player_id = ?`)
-      .bind(payload.playerId)
-      .first<{ token_version: number }>()
-    if (!device || device.token_version !== payload.tokenVersion) return null
+    if (!account || account.token_version !== payload.accountTokenVersion) return null
   }
 
   return { playerId: payload.playerId, accountId: payload.accountId }

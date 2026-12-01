@@ -33,6 +33,8 @@ declare global {
     AUTH_SECRET?: string
     /** iOS化ラウンド（設計書§6）: メールOTP送信用のResend APIキー。未設定ならOTP送信だけが失敗する。 */
     RESEND_API_KEY?: string
+    /** 同上: 送信元アドレス（Resendで検証済みの独自ドメインをCEOが設定する想定）。未設定時はResendのテスト用送信元を使う。 */
+    RESEND_FROM_ADDRESS?: string
   }
 }
 

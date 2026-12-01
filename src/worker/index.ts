@@ -17,7 +17,8 @@ import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
-import { corsHeaders, issueDeviceToken, registerDevice } from './auth'
+import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
+import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -744,6 +745,66 @@ async function handleIssueDeviceToken(request: Request, env: Env): Promise<Respo
 }
 
 /**
+ * iOS化・認証基盤ラウンド（設計書§6）: メールOTPコードの送信リクエスト。認証済みである
+ * ことを要求しない（これ自体がログイン/新規登録の第一歩であり、まだトークンを持たない
+ * 状態から呼ばれる）。レート制限（同一メール60秒に1回）はotpAuth.requestOtp側で行う。
+ */
+async function handleRequestOtp(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const body = (await request.json().catch(() => null)) as Partial<{ email: string }> | null
+  if (!body || typeof body.email !== 'string') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'email is required' })
+  }
+  const result = await requestOtp(env.CHALLENGE_DB, env, body.email, Date.now())
+  if (!result.ok) {
+    const status = result.reason === 'rate_limited' ? 429 : result.reason === 'invalid_email' ? 400 : 503
+    return json({ ok: false, error: result.reason }, status)
+  }
+  return json({ ok: true }, 200)
+}
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§6）: メールOTPコードの検証 + アカウント連携。
+ *
+ * 重要: このエンドポイントは「このデバイス自身の既に認証済みのBearerトークン」を要求する。
+ * email+codeだけで誰かのplayerIdを横から勝手にアカウントへ繋げられてしまうと、
+ * 攻撃者が他人のゲーム進行を自分のメールアドレスへ結び付けることになり得るため、
+ * 「どのplayerIdを連携するか」はリクエストボディの値を信用せず、必ずこのトークンが
+ * 指すplayerIdを使う。
+ */
+async function handleVerifyOtp(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ email: string; code: string }> | null
+  if (!body || typeof body.email !== 'string' || typeof body.code !== 'string') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'email and code are required' })
+  }
+
+  const verification = await verifyOtpCode(env.CHALLENGE_DB, body.email, body.code, Date.now())
+  if (!verification.ok) return json({ ok: false, error: verification.reason }, 401)
+
+  const nowMs = Date.now()
+  const accountId = await findOrCreateAccountByEmail(env.CHALLENGE_DB, body.email, nowMs)
+  await linkDeviceToAccount(env.CHALLENGE_DB, auth.playerId, accountId, nowMs)
+
+  // 連携直後、クライアントが2回目のリクエストを往復させずに済むよう、新しい状態を
+  // 反映した新トークンをここで即座に発行する（直前にbumpDeviceTokenVersionしたばかりの
+  // deviceTokenVersionを読み直すため、DBへ問い合わせて最新値を取得する）。
+  const deviceRow = await env.CHALLENGE_DB
+    .prepare(`SELECT token_version FROM device_credentials WHERE player_id = ?`)
+    .bind(auth.playerId)
+    .first<{ token_version: number }>()
+  const token = await buildTokenForPlayer(env.CHALLENGE_DB, env.AUTH_SECRET, auth.playerId, deviceRow?.token_version ?? 1, nowMs)
+  return json({ ok: true, accountId, token, expiresAtMs: nowMs + TOKEN_TTL_MS }, 200)
+}
+
+/**
  * iOS化・認証基盤ラウンド（設計書§5）: CapacitorのWKWebView（`capacitor://localhost`）
  * からの実機fetchは、Web版（同一オリジン）とは異なりCORSの対象になる。Authorization
  * ヘッダを読むエンドポイントがあるため `*` は使わず、isAllowedOrigin()で明示的に
@@ -855,6 +916,12 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/auth/device-token' && request.method === 'POST') {
       return handleIssueDeviceToken(request, env)
+    }
+    if (url.pathname === '/api/auth/otp/request' && request.method === 'POST') {
+      return handleRequestOtp(request, env)
+    }
+    if (url.pathname === '/api/auth/otp/verify' && request.method === 'POST') {
+      return handleVerifyOtp(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する

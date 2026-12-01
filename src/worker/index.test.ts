@@ -1665,6 +1665,134 @@ describe('worker fetch handler: POST /api/device/register・POST /api/auth/devic
   })
 })
 
+describe('worker fetch handler: POST /api/auth/otp/request・POST /api/auth/otp/verify（iOS化・認証基盤ラウンド、設計書§6）', () => {
+  it('不正な形式のメールアドレスは400で拒否する', async () => {
+    const db = createFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'not-an-email' }),
+      }),
+      { CHALLENGE_DB: db as never } as never,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('RESEND_API_KEY未設定の間は送信に失敗する（例外にならず、503として返る）', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'user@example.com' }),
+      }),
+      { CHALLENGE_DB: db as never } as never,
+    )
+    expect(res.status).toBe(503)
+  })
+
+  it('Authorizationヘッダ無しでの検証リクエストは401になる', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'user@example.com', code: '123456' }),
+      }),
+      { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never,
+    )
+    expect(res.status).toBe(401)
+  })
+
+  it('正しいデバイストークン+正しいOTPコードで、アカウント作成・デバイス連携・新トークン発行まで一連の流れが成立する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+
+    const registerRes = await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1' }),
+      }),
+      env,
+    )
+    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+    const tokenRes = await worker.fetch(
+      new Request('https://example.com/api/auth/device-token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1', deviceSecret }),
+      }),
+      env,
+    )
+    const { token: deviceToken } = (await tokenRes.json()) as { token: string }
+
+    const now = Date.now()
+    const { sha256Hex } = await import('./auth')
+    const codeHash = await sha256Hex('654321')
+    db._seedOtp('user@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
+
+    const verifyRes = await worker.fetch(
+      new Request('https://example.com/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${deviceToken}` },
+        body: JSON.stringify({ email: 'user@example.com', code: '654321' }),
+      }),
+      env,
+    )
+    expect(verifyRes.status).toBe(200)
+    const body = (await verifyRes.json()) as { ok: boolean; accountId: string; token: string }
+    expect(body.ok).toBe(true)
+    expect(typeof body.accountId).toBe('string')
+    expect(typeof body.token).toBe('string')
+  })
+
+  it('他人のplayerIdを名乗って自分のメールへ連携しようとはできない（Authorizationのplayeridが常に優先される）', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+
+    const registerRes = await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'attacker-pid' }),
+      }),
+      env,
+    )
+    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+    const tokenRes = await worker.fetch(
+      new Request('https://example.com/api/auth/device-token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'attacker-pid', deviceSecret }),
+      }),
+      env,
+    )
+    const { token: attackerToken } = (await tokenRes.json()) as { token: string }
+
+    const now = Date.now()
+    const { sha256Hex } = await import('./auth')
+    const codeHash = await sha256Hex('654321')
+    db._seedOtp('victim@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
+
+    await worker.fetch(
+      new Request('https://example.com/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${attackerToken}` },
+        // bodyにvictim-pidを混ぜて送っても、実際にリンクされるのは常にAuthorizationトークンの
+        // playerId（attacker-pid）——このテストは「bodyのplayerIdは一切使われない」ことの確認。
+        body: JSON.stringify({ email: 'victim@example.com', code: '654321', playerId: 'victim-pid' }),
+      }),
+      env,
+    )
+
+    const { lookupLinkedAccountId } = await import('./auth')
+    const victimLink = await lookupLinkedAccountId(db as never, 'victim-pid')
+    expect(victimLink).toBeNull()
+  })
+})
+
 describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
   it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
     const res = await worker.fetch(

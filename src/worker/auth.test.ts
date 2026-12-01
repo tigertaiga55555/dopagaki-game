@@ -18,23 +18,23 @@ const SECRET = 'test-secret-value-not-used-in-production'
 describe('signToken / verifyTokenSignature', () => {
   it('verifies a token it just signed and returns the embedded payload', async () => {
     const now = Date.now()
-    const token = await signToken({ playerId: 'pid-1', accountId: null, tokenVersion: 1 }, SECRET, now)
+    const token = await signToken({ playerId: 'pid-1', accountId: null, deviceTokenVersion: 1, accountTokenVersion: null }, SECRET, now)
     const payload = await verifyTokenSignature(token, SECRET, now)
     expect(payload).not.toBeNull()
     expect(payload?.playerId).toBe('pid-1')
-    expect(payload?.tokenVersion).toBe(1)
+    expect(payload?.deviceTokenVersion).toBe(1)
   })
 
   it('rejects a token signed with a different secret', async () => {
     const now = Date.now()
-    const token = await signToken({ playerId: 'pid-1', accountId: null, tokenVersion: 1 }, SECRET, now)
+    const token = await signToken({ playerId: 'pid-1', accountId: null, deviceTokenVersion: 1, accountTokenVersion: null }, SECRET, now)
     const payload = await verifyTokenSignature(token, 'a-completely-different-secret', now)
     expect(payload).toBeNull()
   })
 
   it('rejects a token whose payload was tampered with (signature no longer matches)', async () => {
     const now = Date.now()
-    const token = await signToken({ playerId: 'victim-player', accountId: null, tokenVersion: 1 }, SECRET, now)
+    const token = await signToken({ playerId: 'victim-player', accountId: null, deviceTokenVersion: 1, accountTokenVersion: null }, SECRET, now)
     const [body, signature] = token.split('.')
     // 攻撃者がbody（base64urlのJSON）を別のplayerIdへ書き換えたと仮定する。
     const padded = body.replace(/-/g, '+').replace(/_/g, '/')
@@ -48,7 +48,7 @@ describe('signToken / verifyTokenSignature', () => {
 
   it('rejects an expired token', async () => {
     const now = Date.now()
-    const token = await signToken({ playerId: 'pid-1', accountId: null, tokenVersion: 1 }, SECRET, now)
+    const token = await signToken({ playerId: 'pid-1', accountId: null, deviceTokenVersion: 1, accountTokenVersion: null }, SECRET, now)
     const farFuture = now + 60 * 60 * 1000
     const payload = await verifyTokenSignature(token, SECRET, farFuture)
     expect(payload).toBeNull()
@@ -144,6 +144,31 @@ describe('authenticateRequest', () => {
     // token_versionを1つ進めるだけで、それ以前に発行された全トークンが即座に無効になる。
     const after = await authenticateRequest(bearerRequest(issued.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET })
     expect(after).toBeNull()
+  })
+
+  it('revokes a token issued under a previous account link once the device switches accounts (no permission mixing)', async () => {
+    const db = createAuthFakeD1Database()
+    const registered = await registerDevice(db as never, 'pid-1', Date.now())
+    if (!registered.ok) throw new Error('setup failed')
+
+    db._seedAccount('account-old', 'old@example.com')
+    db._linkDeviceToAccount('pid-1', 'account-old')
+    const issuedUnderOldAccount = await issueDeviceToken(db as never, SECRET, 'pid-1', registered.deviceSecret, Date.now())
+    if (!issuedUnderOldAccount.ok) throw new Error('setup failed')
+    expect(await authenticateRequest(bearerRequest(issuedUnderOldAccount.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET })).toEqual({
+      playerId: 'pid-1',
+      accountId: 'account-old',
+    })
+
+    // デバイスが別のアカウントへ切り替わる（account_devicesの置き換え + device側のtoken_versionを進める）。
+    db._linkDeviceToAccount('pid-1', 'account-new')
+    db._bumpDeviceTokenVersion('pid-1')
+
+    // 旧アカウント向けに発行されていたトークンは、deviceTokenVersionの不一致により即座に無効になる
+    // ——accountId自体は変わっていないのに古いトークンがそのまま新アカウントの権限として通る、
+    // という「権限混在」が起こらないことの直接的な検証。
+    const afterSwitch = await authenticateRequest(bearerRequest(issuedUnderOldAccount.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET })
+    expect(afterSwitch).toBeNull()
   })
 
   it('returns null when CHALLENGE_DB or AUTH_SECRET is not configured (graceful rollout state)', async () => {
