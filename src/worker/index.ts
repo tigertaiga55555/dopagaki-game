@@ -375,25 +375,41 @@ async function handleBattleRoomStatus(roomCode: string, env: Env): Promise<Respo
 }
 
 /** GET /api/battles/stats/:playerId。世界対戦の累計戦績（将来のserver rankingでもこのまま使える形）。 */
-async function handleGetBattleStats(playerId: string, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) {
+/**
+ * Phase9（セキュリティ強化ラウンド、item3）: 独立レビューで発見——URLのplayerIdを
+ * そのまま信用していたため、誰でも他人のplayerIdを指定するだけでその人の世界対戦戦績を
+ * 覗けた。認証済みidentity自身の戦績だけを返す——URLのplayerIdはもう権限判定に使わない。
+ */
+async function handleGetBattleStats(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Battle backend is not configured on this environment yet' })
   }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
   const repo = createD1BattleRepository(env.CHALLENGE_DB)
-  const stats = await repo.getStats(playerId)
+  const stats = await repo.getStats(auth.playerId)
   return json({ ok: true, value: stats ?? { wins: 0, losses: 0, draws: 0, currentStreak: 0, maxStreak: 0 } }, 200)
 }
 
 /**
  * 次フェーズ（DOPA PASS基盤ラウンド、item 28）: GET /api/battles/performance/:playerId。
  * PASS限定の詳細分析画面向け、世界対戦の平均パフォーマンス＋決着理由別勝利数。
+ *
+ * Phase9（セキュリティ強化ラウンド、item3）: 独立レビューで発見——「PASS限定」と
+ * コメントにあるにも関わらず、実際にはURLのplayerIdをそのまま信用するだけで、
+ * 認証もPASS所有確認も一切行っていなかった。authenticateRequest()必須化に加えて、
+ * 実際にgetPassState()でPASS所有を確認し、未所持なら403 pass_requiredで拒否する。
  */
-async function handleGetBattlePerformance(playerId: string, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) {
+async function handleGetBattlePerformance(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Battle backend is not configured on this environment yet' })
   }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const pass = await getPassState(env.CHALLENGE_DB, auth)
+  if (!pass.owned) return json({ ok: false, error: 'pass_required' }, 403)
   const repo = createD1BattleRepository(env.CHALLENGE_DB)
-  const value = await repo.getPerformanceAggregates(playerId)
+  const value = await repo.getPerformanceAggregates(auth.playerId)
   return json({ ok: true, value }, 200)
 }
 
@@ -1382,14 +1398,12 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return stub.fetch(request)
     }
 
-    const battleStatsMatch = /^\/api\/battles\/stats\/([^/]+)$/.exec(url.pathname)
-    if (battleStatsMatch && request.method === 'GET') {
-      return handleGetBattleStats(decodeURIComponent(battleStatsMatch[1]), env)
+    if (/^\/api\/battles\/stats\/([^/]+)$/.test(url.pathname) && request.method === 'GET') {
+      return handleGetBattleStats(request, env)
     }
 
-    const battlePerformanceMatch = /^\/api\/battles\/performance\/([^/]+)$/.exec(url.pathname)
-    if (battlePerformanceMatch && request.method === 'GET') {
-      return handleGetBattlePerformance(decodeURIComponent(battlePerformanceMatch[1]), env)
+    if (/^\/api\/battles\/performance\/([^/]+)$/.test(url.pathname) && request.method === 'GET') {
+      return handleGetBattlePerformance(request, env)
     }
 
     // 次フェーズ（DOPA PASS基盤ラウンド、item 15 PRIVATE ROOM）: PRIVATE ROOM関連ルート。

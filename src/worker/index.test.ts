@@ -21,6 +21,7 @@ import worker from './index'
 import { createFakeD1Database } from './testFakeD1'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import { createFriendsFakeD1Database } from './friendsTestFakeD1'
+import { createBattleFakeD1Database } from './battleTestFakeD1'
 import { createD1PrivateRoomRepository } from './privateRoomRepository'
 import { buildEndlessSharePayload, buildRushSharePayload, encodeResultSharePayload } from '../share/resultSharePayload'
 import type { ChallengeApiResult, ChallengeAttemptListResult, ChallengeAttemptRecord, ChallengePerformance, ChallengeRecord } from '../challenge/types'
@@ -1367,6 +1368,54 @@ describe('worker fetch handler: FRIENDSルート群 (FRIENDS/ナビ刷新ラウ�
 
     const listRes = await worker.fetch(new Request('https://example.com/api/friends'), env)
     expect(await listRes.json()).toEqual({ ok: true, value: [] })
+  })
+})
+
+describe('worker fetch handler: GET /api/battles/stats・/api/battles/performance (Phase9 item3で認証必須化; performanceはPASS必須化)', () => {
+  function battleEnv() {
+    return { CHALLENGE_DB: createBattleFakeD1Database() as never, AUTH_SECRET: 'test-secret' }
+  }
+  function authHeader(token: string) {
+    return { Authorization: `Bearer ${token}` }
+  }
+
+  it('GET /api/battles/stats/:playerId: 認証無しでは401（URLのplayerIdを指定しても他人の戦績は見られない）', async () => {
+    const env = battleEnv()
+    const res = await worker.fetch(new Request('https://example.com/api/battles/stats/victim'), env as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('GET /api/battles/stats/:playerId: 認証済みなら自分自身の戦績を返す（URLのplayerIdは権限判定に使わない）', async () => {
+    const env = battleEnv()
+    const token = await issueTestAuthToken(env, 'p1')
+    // URLに他人（victim）を指定しても、トークンの持ち主(p1)自身の戦績が返る。
+    const res = await worker.fetch(new Request('https://example.com/api/battles/stats/victim', { headers: authHeader(token) }), env as never)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, value: { wins: 0, losses: 0, draws: 0, currentStreak: 0, maxStreak: 0 } })
+  })
+
+  it('GET /api/battles/performance/:playerId: 認証無しでは401', async () => {
+    const env = battleEnv()
+    const res = await worker.fetch(new Request('https://example.com/api/battles/performance/victim'), env as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('GET /api/battles/performance/:playerId: DOPA PASS未所持なら403 pass_required（「PASS限定」機能がAPIレベルでも実際に強制される）', async () => {
+    const env = battleEnv()
+    const token = await issueTestAuthToken(env, 'p1')
+    const res = await worker.fetch(new Request('https://example.com/api/battles/performance/p1', { headers: authHeader(token) }), env as never)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ ok: false, error: 'pass_required' })
+  })
+
+  it('GET /api/battles/performance/:playerId: DOPA PASS所持者は認証済みidentity自身のパフォーマンスを返す', async () => {
+    const env = battleEnv()
+    const token = await issueTestAuthToken(env, 'p1')
+    ;(env.CHALLENGE_DB as unknown as { _seedDeviceEntitlement(playerId: string, grantedAt: number): void })._seedDeviceEntitlement('p1', 1000)
+    const res = await worker.fetch(new Request('https://example.com/api/battles/performance/victim', { headers: authHeader(token) }), env as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: true; value: unknown }
+    expect(body.ok).toBe(true)
   })
 })
 

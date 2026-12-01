@@ -29,6 +29,11 @@ const BATTLE_MATCH_COLUMNS = [
 export function createBattleFakeD1Database() {
   const matches: Record<string, unknown>[] = []
   const stats = new Map<string, Record<string, unknown>>()
+  // Phase9（セキュリティ強化ラウンド、item3）: handleGetBattleStats/handleGetBattlePerformanceが
+  // authenticateRequest()必須＋(performanceは)DOPA PASS確認必須になったため、本物の
+  // /api/auth/device-tokenとgetPassState()が参照する最小限のテーブルを追加する。
+  const deviceCredentials = new Map<string, { device_secret_hash: string; token_version: number }>()
+  const deviceEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -64,6 +69,22 @@ export function createBattleFakeD1Database() {
           const [playerId] = boundValues as [string]
           return (stats.get(playerId) as T | undefined) ?? null
         }
+        if (query.startsWith('SELECT device_secret_hash, token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceCredentials.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          const row = deviceCredentials.get(playerId)
+          return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT account_id FROM account_devices WHERE player_id = ?')) {
+          return null
+        }
+        if (query.startsWith('SELECT granted_at, metadata_json FROM device_entitlements WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceEntitlements.get(playerId) as T | undefined) ?? null
+        }
         throw new Error(`battle fake D1: unsupported first() query: ${query}`)
       },
       async all<T>() {
@@ -84,5 +105,16 @@ export function createBattleFakeD1Database() {
     return stmt
   }
 
-  return { prepare, _matches: matches, _stats: stats }
+  return {
+    prepare,
+    _matches: matches,
+    _stats: stats,
+    /** Phase9 item3: テストのセットアップ専用——/api/auth/device-tokenで本物のトークンを発行できるようにする近道。 */
+    _seedDevice(playerId: string, deviceSecretHash: string, tokenVersion = 1) {
+      deviceCredentials.set(playerId, { device_secret_hash: deviceSecretHash, token_version: tokenVersion })
+    },
+    _seedDeviceEntitlement(playerId: string, grantedAt: number, metadataJson: string | null = null) {
+      deviceEntitlements.set(playerId, { granted_at: grantedAt, metadata_json: metadataJson })
+    },
+  }
 }
