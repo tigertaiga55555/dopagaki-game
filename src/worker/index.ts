@@ -1368,8 +1368,20 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     return json({ ok: false, error: 'not_found', message: 'unknown endpoint' } satisfies ChallengeApiResult<never>, 404)
 }
 
-/** routeRequest()の結果へCORSヘッダを後付けする薄いラッパー。ルーティング本体のロジックには一切触れない。 */
+/**
+ * routeRequest()の結果へCORSヘッダを後付けする薄いラッパー。ルーティング本体のロジックには一切触れない。
+ *
+ * WebSocketのupgradeレスポンス（status 101、webSocketペアを積んだResponse）は素通しする。
+ * `new Response(response.body, { status: ..., headers })`でstatus 101のResponseを
+ * 再構築しようとすると、101は200-599の範囲外のためRangeErrorで例外になる上、そもそも
+ * Cloudflare Workers固有のwebSocketプロパティは新しいResponseへコピーされず消えてしまう。
+ * 実ブラウザ/iOSアプリのWebSocketハンドシェイクは同一オリジンでも必ずOriginヘッダを
+ * 送るため、Preview自身のオリジン（*.workers.dev）がCORS許可リストに含まれている関係で
+ * corsHeaders()がほぼ毎回非空を返し、これがそのままMatchmaker/BattleRoom/PrivateRoom/
+ * PresenceHubへのWS接続を軒並み壊してしまっていた（Phase1でCORSを導入した際の見落とし）。
+ */
 function withCors(request: Request, response: Response): Response {
+  if (response.status === 101) return response
   const extra = corsHeaders(request)
   if (Object.keys(extra).length === 0) return response
   const headers = new Headers(response.headers)

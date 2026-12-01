@@ -1201,6 +1201,40 @@ describe('worker fetch handler: /api/presence/ws (FRIENDS/ナビ刷新ラウン�
     expect(capturedName).toBe('global')
     expect(res.status).toBe(200)
   })
+
+  /**
+   * コーディネーターから報告された実バグの再現テスト（Phase7後の追加レビュー）:
+   * withCors()が、WebSocketのupgradeレスポンス（status 101、webSocketペア付き）も
+   * 他の通常レスポンスと同じく`new Response(body, {status, headers})`で再構築していた。
+   * status 101は200-599の範囲外のためRangeErrorで例外になり（Previewアプリ自身の
+   * オリジンがCORS許可リストに含まれているため、実ブラウザ/iOSアプリは同一オリジンでも
+   * 必ずOriginヘッダを送る＝corsHeaders()がほぼ毎回非空を返す）、Matchmaker/BattleRoom/
+   * PrivateRoom/PresenceHubへの実際のWS接続が軒並み壊れていた。
+   * ここでは実際にOriginヘッダ付きのリクエストを送り、DOがstatus 101を返した場合に
+   * 例外を投げず、そのレスポンスをそのまま(status 101のまま)返すことを確認する。
+   */
+  it('Originヘッダ付きのWS upgradeリクエストでも、DOが返すstatus 101のレスポンスをそのまま(例外を投げずに)返す', async () => {
+    // 本物のCloudflare Workers（workerd）ランタイムでは`new Response(null, {status:101, webSocket})`
+    // は正当に構築できるが、このテストが動くNode/vitest環境のfetch実装（undici）は
+    // コンストラクタの時点でstatus 101を拒否する（200-599の範囲外というRangeError）。
+    // そのため、ここではwithCors()が実際に読む`status`プロパティだけを持つダミー値で
+    // 代用する——本物のResponseかどうかより、withCors()がstatus 101を見て即座に
+    // そのまま返す（再構築しない）ことの検証が目的。
+    const wsUpgradeResponse = { status: 101, headers: new Headers() } as unknown as Response
+    const env = {
+      PRESENCE_HUB: {
+        idFromName: (name: string) => name,
+        get: () => ({ fetch: async () => wsUpgradeResponse }),
+      } as never,
+    }
+    const request = new Request('https://example.com/api/presence/ws', {
+      headers: { Upgrade: 'websocket', Origin: 'https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev' },
+    })
+    const res = await worker.fetch(request, env as never)
+    expect(res.status).toBe(101)
+    // withCors()がResponseを再構築していない(=同一参照のまま)ことも確認する。
+    expect(res).toBe(wsUpgradeResponse)
+  })
 })
 
 /**
