@@ -1,3 +1,4 @@
+import { getWsOrigin } from '../config/apiOrigin'
 import { isPresenceClientMessage } from './presenceTypes'
 import type { PresenceClientMessage, PresenceServerMessage } from './presenceTypes'
 
@@ -12,16 +13,12 @@ export interface PresenceSocket {
   close(): void
 }
 
-function wsOrigin(): string {
-  return window.location.origin.replace(/^http/, 'ws')
-}
-
 export function connectToPresenceHub(
   playerId: string,
   onMessage: (msg: PresenceServerMessage) => void,
   onClose: () => void,
 ): PresenceSocket {
-  const url = `${wsOrigin()}/api/presence/ws?playerId=${encodeURIComponent(playerId)}`
+  const url = `${getWsOrigin()}/api/presence/ws?playerId=${encodeURIComponent(playerId)}`
   const socket = new WebSocket(url)
   const pending: PresenceClientMessage[] = []
   let isOpen = false

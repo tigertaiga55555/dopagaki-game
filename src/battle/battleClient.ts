@@ -1,3 +1,4 @@
+import { getWsOrigin } from '../config/apiOrigin'
 import { isBattleClientMessage } from './types'
 import type { BattleClientMessage, BattleOpponentProfile, BattleServerMessage, CreateRoomResponse, RoomStatusResponse } from './types'
 
@@ -11,10 +12,6 @@ export interface BattleSocket {
   close(): void
 }
 
-function wsOrigin(): string {
-  return window.location.origin.replace(/^http/, 'ws')
-}
-
 function buildProfileQuery(profile: BattleOpponentProfile): string {
   return `profile=${encodeURIComponent(JSON.stringify(profile))}`
 }
@@ -26,7 +23,7 @@ function connect(
   onMessage: (msg: BattleServerMessage) => void,
   onClose: () => void,
 ): BattleSocket {
-  const url = `${wsOrigin()}${path}?playerId=${encodeURIComponent(playerId)}&${buildProfileQuery(profile)}`
+  const url = `${getWsOrigin()}${path}?playerId=${encodeURIComponent(playerId)}&${buildProfileQuery(profile)}`
   const socket = new WebSocket(url)
   // 接続直後（readyState===CONNECTING）に呼ばれたsend()を黒子で溜めておき、
   // open イベントで初めてまとめて送る。これをしないと、画面側が接続直後に

@@ -1,3 +1,4 @@
+import { getWsOrigin } from '../config/apiOrigin'
 import { isPrivateRoomClientMessage } from './privateRoomTypes'
 import type { CreatePrivateRoomResponse, PrivateRoomClientMessage, PrivateRoomServerMessage, PrivateRoomStatusResponse } from './privateRoomTypes'
 import type { BattleOpponentProfile } from './types'
@@ -14,10 +15,6 @@ export interface PrivateRoomSocket {
   close(): void
 }
 
-function wsOrigin(): string {
-  return window.location.origin.replace(/^http/, 'ws')
-}
-
 export function connectToPrivateRoom(
   roomCode: string,
   playerId: string,
@@ -25,7 +22,7 @@ export function connectToPrivateRoom(
   onMessage: (msg: PrivateRoomServerMessage) => void,
   onClose: () => void,
 ): PrivateRoomSocket {
-  const url = `${wsOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/ws?playerId=${encodeURIComponent(playerId)}&profile=${encodeURIComponent(JSON.stringify(profile))}`
+  const url = `${getWsOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/ws?playerId=${encodeURIComponent(playerId)}&profile=${encodeURIComponent(JSON.stringify(profile))}`
   const socket = new WebSocket(url)
   const pending: PrivateRoomClientMessage[] = []
   let isOpen = false

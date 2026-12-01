@@ -2,6 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildChallengeUrl, extractChallengeIdFromLocation } from './url'
 
 /**
+ * 次フェーズ（iOS化ラウンド）: buildChallengeUrl()は内部でconfig/apiOrigin.ts経由に
+ * なったが、Web（Capacitorのネイティブブリッジが存在しない環境）では
+ * Capacitor.isNativePlatform()が常にfalseを返す（config/apiOrigin.test.tsで確認済み）ため、
+ * window.location.originを使う既存の挙動は一切変わらない。ネイティブ分岐自体の網羅的な
+ * テストはconfig/apiOrigin.test.tsに集約し、ここでは重複させない。
+ */
+
+/**
  * このプロジェクトのvitestはデフォルト（node環境、DOM無し）で動くため、windowは
  * 元々存在しない。url.tsが参照するwindow.locationだけを最小限のオブジェクトとして
  * グローバルに用意する（jsdom等は導入しない、既存方針どおり）。

@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildResultShareUrl, extractResultShareIdFromLocation } from './resultShareUrl'
 
-/** challenge/url.test.tsと同じ方針（node環境・DOM無し、window.locationだけ最小限用意する）。 */
+/**
+ * challenge/url.test.tsと同じ方針（node環境・DOM無し、window.locationだけ最小限用意する）。
+ * buildResultShareUrl()は内部でconfig/apiOrigin.ts経由になったが、Capacitorのネイティブ
+ * ブリッジが無いこのテスト環境では常にWeb扱いになる（config/apiOrigin.test.tsで確認済み）
+ * ため、window.location.originを使う既存の挙動は変わらない。
+ */
 function setLocation(pathname: string, origin = 'https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev') {
   ;(globalThis as unknown as { window: { location: { origin: string; pathname: string } } }).window = {
     location: { origin, pathname },
