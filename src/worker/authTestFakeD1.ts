@@ -302,6 +302,13 @@ export function createAuthFakeD1Database() {
           const [transactionId] = boundValues as [string]
           return (iapTransactions.has(transactionId) ? ({ transaction_id: transactionId } as unknown as T) : null)
         }
+        if (query.startsWith("SELECT COUNT(*) as cnt FROM iap_transactions WHERE original_transaction_id = ? AND transaction_id LIKE '%:restored:%'")) {
+          const [originalTransactionId] = boundValues as [string]
+          const cnt = [...iapTransactions.entries()].filter(
+            ([id, row]) => row.original_transaction_id === originalTransactionId && id.includes(':restored:'),
+          ).length
+          return { cnt } as unknown as T
+        }
         if (query.startsWith('SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ?')) {
           const [accountId] = boundValues as [string]
           return (accountEntitlements.get(accountId) as T | undefined) ?? null

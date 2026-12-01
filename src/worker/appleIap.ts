@@ -25,6 +25,19 @@ import { grantPass } from './entitlementsRepository'
 
 export const DOPA_PASS_PRODUCT_ID = 'com.yugonakai.dopagakigame.dopapass'
 
+/**
+ * 独立レビューで発見された問題への対応（item 3）: handleRestoreOnTokenMismatch()は
+ * 「このtransactionIdが過去に一度でも検証済みなら救済する」という判断だけで、救済先の
+ * identityの数に一切上限を持たなかった。ゲスト登録は誰でも無制限に新規playerIdを
+ * 作れるため、一度でも1つの正当なtransactionId（サポート問い合わせのスクリーンショット・
+ * ログ漏洩・SNSでの晒し等、何らかの経路で漏れたもの）を知った第三者は、新しいゲスト
+ * identityを何個でも作って同じtransactionIdでrestoreを呼び、全てにDOPA PASSを
+ * 付与させることができた——正規の「機種変更後のrestore」は1人の利用者が一生の間に
+ * 数回行う程度のはずで、この回数を大きく超えるfan-outは正当な利用から外れる。
+ * 1つのoriginal_transaction_idあたりの救済先identity数をこの小さな値で上限する。
+ */
+const MAX_RESTORE_BENEFICIARIES_PER_TRANSACTION = 5
+
 export interface AppStoreTransactionInfo {
   transactionId: string
   originalTransactionId: string
@@ -200,7 +213,15 @@ export type VerifyPurchaseResult =
   | { ok: true; alreadyProcessed: boolean }
   | {
       ok: false
-      reason: 'apple_lookup_failed' | 'wrong_product' | 'wrong_bundle' | 'token_mismatch' | 'revoked' | 'not_configured' | 'identity_deleted'
+      reason:
+        | 'apple_lookup_failed'
+        | 'wrong_product'
+        | 'wrong_bundle'
+        | 'token_mismatch'
+        | 'revoked'
+        | 'not_configured'
+        | 'identity_deleted'
+        | 'restore_limit_reached'
     }
 
 /**
@@ -294,6 +315,17 @@ async function handleRestoreOnTokenMismatch(
   const restoreRecordId = `${info.transactionId}:restored:${auth.accountId ?? auth.playerId}`
   const alreadyRestoredHere = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(restoreRecordId).first()
   if (!alreadyRestoredHere) {
+    // 同じidentityへの再restore（アプリ再起動時の毎回のrestore呼び出し等）は何度でも許すが、
+    // ここから先は「新しいidentityへの救済」なので、1つのoriginal_transaction_idあたりの
+    // 救済先の総数に上限を掛ける——leaked transactionIdによる無制限fan-outを防ぐため。
+    const beneficiaryCount = await db
+      .prepare(`SELECT COUNT(*) as cnt FROM iap_transactions WHERE original_transaction_id = ? AND transaction_id LIKE '%:restored:%'`)
+      .bind(info.originalTransactionId)
+      .first<{ cnt: number }>()
+    if ((beneficiaryCount?.cnt ?? 0) >= MAX_RESTORE_BENEFICIARIES_PER_TRANSACTION) {
+      return { ok: false, reason: 'restore_limit_reached' }
+    }
+
     await db
       .prepare(
         `INSERT INTO iap_transactions (transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at)

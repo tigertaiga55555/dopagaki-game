@@ -500,6 +500,61 @@ describe('verifyAndGrantPurchase', () => {
     // 元のデバイス側の正規の付与自体は無関係に残っている。
     expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(true)
   })
+
+  /**
+   * 独立レビューで発見された問題への対応(item 3): leaked transactionIdによる無制限fan-outの
+   * 再現。1つのtransactionIdが一度正規に検証されれば、restore救済パスは「このtransactionId
+   * を知っている」ことだけを根拠に、いくら新しいゲストidentityを作ってもDOPA PASSを
+   * 付与してしまっていた。MAX_RESTORE_BENEFICIARIES_PER_TRANSACTION（5）を超える
+   * 救済先には'restore_limit_reached'で拒否されることを確認する。
+   */
+  it('restore-after-device-change: caps the number of distinct identities that can be rescued per original transaction (anti leaked-transactionId fan-out)', async () => {
+    const db = createAuthFakeD1Database()
+    const originalDeviceAuth = deviceAuth(db, 'pid-fanout-original')
+    const originalToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(originalDeviceAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-fanout',
+              originalTransactionId: 'orig-fanout',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: originalToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+    // 元のデバイスでの正規購入。
+    await verifyAndGrantPurchase(db as never, testEnv, originalDeviceAuth, 'txn-fanout', Date.now())
+
+    // leaked transactionIdを知った攻撃者が、5つの異なるゲストidentityでrestoreを試みる
+    // ——全て成功する（これ自体は正当な範囲内の救済として許容する）。
+    for (let i = 0; i < 5; i++) {
+      const attackerAuth = deviceAuth(db, `pid-fanout-attacker-${i}`)
+      const result = await verifyAndGrantPurchase(db as never, testEnv, attackerAuth, 'txn-fanout', Date.now())
+      expect(result).toEqual({ ok: true, alreadyProcessed: false })
+    }
+
+    // 6個目のidentityは上限超過で拒否され、DOPA PASSは付与されない。
+    const sixthAuth = deviceAuth(db, 'pid-fanout-attacker-6th')
+    const sixthResult = await verifyAndGrantPurchase(db as never, testEnv, sixthAuth, 'txn-fanout', Date.now())
+    expect(sixthResult).toEqual({ ok: false, reason: 'restore_limit_reached' })
+    expect((await getPassState(db as never, sixthAuth)).owned).toBe(false)
+
+    // 一方、既に救済済みのidentityが再度restoreを呼ぶ(アプリ再起動時の毎回のrestore等)のは
+    // 新規のfan-outではないため、上限に関係なく常に成功する(alreadyProcessed: true)。
+    const firstAttackerAuth = deviceAuth(db, 'pid-fanout-attacker-0')
+    const repeatResult = await verifyAndGrantPurchase(db as never, testEnv, firstAttackerAuth, 'txn-fanout', Date.now())
+    expect(repeatResult).toEqual({ ok: true, alreadyProcessed: true })
+  })
 })
 
 describe('revokePassForOriginalTransaction', () => {
