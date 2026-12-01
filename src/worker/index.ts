@@ -22,6 +22,7 @@ import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpC
 import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
 import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
 import { createRewardSession, processSsvCallback } from './admobSsv'
+import { deleteAccount, deleteDevice } from './accountDeletion'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -1002,6 +1003,42 @@ async function handleAdMobSsvCallback(request: Request, env: Env): Promise<Respo
 }
 
 /**
+ * iOS化・認証基盤ラウンド（設計書§10、Apple Guideline 5.1.1(v)）: このデバイス自身の
+ * アカウント削除。アカウント未連携のゲストにとっては、これが実質的な「アカウント削除」。
+ * アカウント連携済みの場合は、このデバイスの紐付けだけを外す（アカウント本体・他デバイスは
+ * 残る——別のデバイスを「削除」したい時は、そのデバイス自身から呼ぶ想定）。
+ */
+async function handleDeleteDevice(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  await deleteDevice(env.CHALLENGE_DB, auth.playerId)
+  return json({ ok: true }, 200)
+}
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§10、Apple Guideline 5.1.1(v)）: アカウント全体の削除。
+ * アカウント未連携（ゲスト）の場合は400——「アカウント」自体が存在しないため、
+ * DELETE /api/deviceを使うべきケース。
+ */
+async function handleDeleteAccount(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  if (!auth.accountId) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'this device is not linked to an account; use DELETE /api/device instead' })
+  }
+
+  await deleteAccount(env.CHALLENGE_DB, auth.accountId)
+  return json({ ok: true }, 200)
+}
+
+/**
  * iOS化・認証基盤ラウンド（設計書§5）: CapacitorのWKWebView（`capacitor://localhost`）
  * からの実機fetchは、Web版（同一オリジン）とは異なりCORSの対象になる。Authorization
  * ヘッダを読むエンドポイントがあるため `*` は使わず、isAllowedOrigin()で明示的に
@@ -1152,6 +1189,14 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/ads/ssv-callback' && request.method === 'GET') {
       return handleAdMobSsvCallback(request, env)
+    }
+
+    // iOS化・認証基盤ラウンド（設計書§10、Apple Guideline 5.1.1(v)）: アカウント/デバイス削除。
+    if (url.pathname === '/api/device' && request.method === 'DELETE') {
+      return handleDeleteDevice(request, env)
+    }
+    if (url.pathname === '/api/account' && request.method === 'DELETE') {
+      return handleDeleteAccount(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する

@@ -1989,6 +1989,60 @@ describe('worker fetch handler: /api/ads/*（iOS化・認証基盤ラウンド�
   })
 })
 
+describe('worker fetch handler: DELETE /api/device・DELETE /api/account（iOS化・認証基盤ラウンド、設計書§10、Apple 5.1.1(v)）', () => {
+  it('認証無しでDELETE /api/deviceは401', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/device', { method: 'DELETE' }), { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('DELETE /api/device後、そのトークンでは何も認証できなくなる(行自体が消えるため即時失効)', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+
+    const deleteRes = await worker.fetch(new Request('https://example.com/api/device', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(deleteRes.status).toBe(200)
+
+    const afterRes = await worker.fetch(new Request('https://example.com/api/me/state', { headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(afterRes.status).toBe(401)
+  })
+
+  it('アカウント未連携のゲストがDELETE /api/accountを呼ぶと400(DELETE /api/deviceを使うべき)', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(new Request('https://example.com/api/account', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(res.status).toBe(400)
+  })
+
+  it('アカウント連携済みでDELETE /api/accountを呼ぶと、そのアカウント自体が消え、紐づくトークンも失効する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+
+    const now = Date.now()
+    const { sha256Hex } = await import('./auth')
+    const codeHash = await sha256Hex('654321')
+    db._seedOtp('user@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
+    const verifyRes = await worker.fetch(
+      new Request('https://example.com/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ email: 'user@example.com', code: '654321' }),
+      }),
+      env as never,
+    )
+    const { token: linkedToken } = (await verifyRes.json()) as { token: string }
+
+    const deleteRes = await worker.fetch(new Request('https://example.com/api/account', { method: 'DELETE', headers: { Authorization: `Bearer ${linkedToken}` } }), env as never)
+    expect(deleteRes.status).toBe(200)
+
+    const afterRes = await worker.fetch(new Request('https://example.com/api/me/state', { headers: { Authorization: `Bearer ${linkedToken}` } }), env as never)
+    expect(afterRes.status).toBe(401)
+  })
+})
+
 describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
   it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
     const res = await worker.fetch(

@@ -24,6 +24,13 @@ export function createAuthFakeD1Database() {
   >()
   const adRewardSessions = new Map<string, { player_id: string | null; account_id: string | null; consumed_at: number | null }>()
   const adRewardGrants = new Map<string, { player_id: string | null; account_id: string | null; granted_at: number }>()
+  // iOS化・認証基盤ラウンド（設計書§10、アカウント/デバイス削除）: friends/プロフィール系の
+  // 削除確認用の最小限の状態（testFakeD1.ts/friendsTestFakeD1.tsとは別の、このファイル専用の
+  // 簡易モデル。読み書きの全パターンは持たず、削除カスケードのテストに必要な分だけ）。
+  const publicProfiles = new Set<string>() // player_id
+  const friendCodes = new Set<string>() // player_id
+  const friendships = new Set<string>() // canonical "a::b"
+  const friendRequestPlayerIds = new Set<string>() // from/toのどちらかとしてこのplayer_idが関わる行がある、という簡易フラグ管理
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -184,6 +191,64 @@ export function createAuthFakeD1Database() {
           adRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
           return { success: true, meta: {} }
         }
+        if (query.startsWith('DELETE FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          deviceCredentials.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM device_entitlements WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          deviceEntitlements.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM device_hearts WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          deviceHearts.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM player_public_profiles WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          publicProfiles.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM friend_codes WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          friendCodes.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM friendships WHERE player_a_id = ? OR player_b_id = ?')) {
+          const [playerId] = boundValues as [string, string]
+          for (const key of [...friendships]) {
+            const [a, b] = key.split('::')
+            if (a === playerId || b === playerId) friendships.delete(key)
+          }
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM friend_requests WHERE from_player_id = ? OR to_player_id = ?')) {
+          const [playerId] = boundValues as [string, string]
+          friendRequestPlayerIds.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM account_devices WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          accountDevices.delete(playerId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM account_entitlements WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          accountEntitlements.delete(accountId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM account_hearts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          accountHearts.delete(accountId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM accounts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          accounts.delete(accountId)
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
@@ -273,6 +338,11 @@ export function createAuthFakeD1Database() {
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
       },
       async all<T>() {
+        if (query.startsWith('SELECT player_id FROM account_devices WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          const results = [...accountDevices.entries()].filter(([, aId]) => aId === accountId).map(([playerId]) => ({ player_id: playerId }))
+          return { results: results as T[], success: true, meta: {} }
+        }
         if (query.startsWith('SELECT transaction_id, player_id, account_id FROM iap_transactions WHERE original_transaction_id = ?')) {
           const [originalTransactionId] = boundValues as [string]
           const results = [...iapTransactions.entries()]
@@ -331,8 +401,44 @@ export function createAuthFakeD1Database() {
     _seedDeviceEntitlement(playerId: string, grantedAt: number, metadataJson: string | null = null) {
       deviceEntitlements.set(playerId, { granted_at: grantedAt, metadata_json: metadataJson })
     },
+    _seedAccountEntitlement(accountId: string, grantedAt: number, metadataJson: string | null = null) {
+      accountEntitlements.set(accountId, { granted_at: grantedAt, metadata_json: metadataJson })
+    },
     _getAccountEntitlement(accountId: string) {
       return accountEntitlements.get(accountId)
+    },
+    _seedPublicProfile(playerId: string) {
+      publicProfiles.add(playerId)
+    },
+    _hasPublicProfile(playerId: string) {
+      return publicProfiles.has(playerId)
+    },
+    _seedFriendCode(playerId: string) {
+      friendCodes.add(playerId)
+    },
+    _hasFriendCode(playerId: string) {
+      return friendCodes.has(playerId)
+    },
+    _seedFriendship(a: string, b: string) {
+      friendships.add(a < b ? `${a}::${b}` : `${b}::${a}`)
+    },
+    _hasFriendship(a: string, b: string) {
+      return friendships.has(a < b ? `${a}::${b}` : `${b}::${a}`)
+    },
+    _seedFriendRequestInvolving(playerId: string) {
+      friendRequestPlayerIds.add(playerId)
+    },
+    _hasFriendRequestInvolving(playerId: string) {
+      return friendRequestPlayerIds.has(playerId)
+    },
+    _hasDeviceCredential(playerId: string) {
+      return deviceCredentials.has(playerId)
+    },
+    _hasAccount(accountId: string) {
+      return accounts.has(accountId)
+    },
+    _getAccountDevices(accountId: string) {
+      return [...accountDevices.entries()].filter(([, aId]) => aId === accountId).map(([playerId]) => playerId)
     },
   }
 }
