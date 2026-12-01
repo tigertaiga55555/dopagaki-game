@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { checkDopaPercentAchievements } from './achievementStorage'
 import {
+  adoptServerIssuedPlayerId,
   equipTitle,
   equipTitleToSlot,
   findSlotForTitle,
@@ -47,6 +48,14 @@ describe('profileStorage (Ver.6 Phase 5: 匿名player_id・ローカルプロフ
     const first = getOrCreatePlayerId()
     const second = getOrCreatePlayerId()
     expect(second).toBe(first)
+  })
+
+  it('[Phase9] adoptServerIssuedPlayerId: サーバーが発行したplayerIdで上書きすると、以後getOrCreatePlayerId()はそのIDを返す', () => {
+    const original = getOrCreatePlayerId()
+    adoptServerIssuedPlayerId('server-issued-uuid-abc')
+    const adopted = getOrCreatePlayerId()
+    expect(adopted).toBe('server-issued-uuid-abc')
+    expect(adopted).not.toBe(original)
   })
 
   it('Profile保存: getProfile()は初回アクセス時にデフォルトプロフィールを自動作成・保存する', () => {

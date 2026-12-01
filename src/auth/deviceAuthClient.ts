@@ -1,5 +1,5 @@
 import { getApiOrigin } from '../config/apiOrigin'
-import { getOrCreatePlayerId } from '../utils/profileStorage'
+import { adoptServerIssuedPlayerId, getOrCreatePlayerId } from '../utils/profileStorage'
 
 /**
  * iOS化・認証基盤ラウンド（設計書§2,4）: 匿名playerId（utils/profileStorage.ts、既存の
@@ -17,7 +17,7 @@ import { getOrCreatePlayerId } from '../utils/profileStorage'
 const DEVICE_SECRET_KEY = 'dopagaki:deviceSecretV1'
 
 let cachedToken: { token: string; playerId: string; expiresAtMs: number } | null = null
-let inFlightDeviceSecret: Promise<string | null> | null = null
+let inFlightRegistration: Promise<{ playerId: string; deviceSecret: string } | null> | null = null
 
 function readStoredDeviceSecret(): string | null {
   try {
@@ -36,48 +36,61 @@ function storeDeviceSecret(secret: string): void {
   }
 }
 
-async function registerDevice(playerId: string): Promise<string | null> {
+/**
+ * [Phase9] 独立レビューで発見された問題への対応: worker/auth.tsのregisterDeviceは
+ * もうクライアント自己申告のplayerIdを採用せず、crypto.randomUUID()で自前生成した
+ * playerIdを返す（横取り対策）。ここで渡すlocalPlayerIdはリクエストに添える参考値に
+ * 過ぎず、以後の本当の識別子は必ずレスポンスのbody.playerIdを使う——これを取り落として
+ * 元のローカルplayerIdを使い続けると、device_credentialsに実在しないplayerIdで
+ * device-token交換を試み続け、認証が永久に失敗する。
+ */
+async function registerDevice(localPlayerId: string): Promise<{ playerId: string; deviceSecret: string } | null> {
   try {
     const res = await fetch(`${getApiOrigin()}/api/device/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ playerId }),
+      body: JSON.stringify({ playerId: localPlayerId }),
     })
     if (!res.ok) return null
-    const body = (await res.json()) as { ok: boolean; deviceSecret?: string }
-    return body.ok && body.deviceSecret ? body.deviceSecret : null
+    const body = (await res.json()) as { ok: boolean; playerId?: string; deviceSecret?: string }
+    if (!body.ok || !body.playerId || !body.deviceSecret) return null
+    return { playerId: body.playerId, deviceSecret: body.deviceSecret }
   } catch {
     return null
   }
 }
 
-/** このデバイスのdeviceSecretを返す（無ければサーバーへ初回登録する）。取得できない場合はnull。 */
-async function getOrCreateDeviceSecret(playerId: string): Promise<string | null> {
-  const existing = readStoredDeviceSecret()
-  if (existing) return existing
+/** このデバイスのplayerId+deviceSecretを返す（無ければサーバーへ初回登録する）。取得できない場合はnull。 */
+async function getOrCreateDeviceIdentity(localPlayerId: string): Promise<{ playerId: string; deviceSecret: string } | null> {
+  const existingSecret = readStoredDeviceSecret()
+  if (existingSecret) return { playerId: localPlayerId, deviceSecret: existingSecret }
 
   // 同時に複数箇所から呼ばれても、実際の登録リクエストは1回だけ送る。
-  if (!inFlightDeviceSecret) {
-    inFlightDeviceSecret = registerDevice(playerId).then((secret) => {
-      inFlightDeviceSecret = null
-      if (secret) storeDeviceSecret(secret)
-      return secret
+  if (!inFlightRegistration) {
+    inFlightRegistration = registerDevice(localPlayerId).then((result) => {
+      inFlightRegistration = null
+      if (result) {
+        storeDeviceSecret(result.deviceSecret)
+        adoptServerIssuedPlayerId(result.playerId)
+      }
+      return result
     })
   }
-  return inFlightDeviceSecret
+  return inFlightRegistration
 }
 
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000
 
 /** 有効なトークンを返す（無い/期限切れなら取得し直す）。認証がまだ使えない環境ではnull。 */
 export async function getAuthToken(): Promise<string | null> {
-  const playerId = getOrCreatePlayerId()
-  if (cachedToken && cachedToken.playerId === playerId && Date.now() < cachedToken.expiresAtMs - TOKEN_REFRESH_MARGIN_MS) {
+  const localPlayerId = getOrCreatePlayerId()
+  if (cachedToken && cachedToken.playerId === localPlayerId && Date.now() < cachedToken.expiresAtMs - TOKEN_REFRESH_MARGIN_MS) {
     return cachedToken.token
   }
 
-  const deviceSecret = await getOrCreateDeviceSecret(playerId)
-  if (!deviceSecret) return null
+  const identity = await getOrCreateDeviceIdentity(localPlayerId)
+  if (!identity) return null
+  const { playerId, deviceSecret } = identity
 
   try {
     const res = await fetch(`${getApiOrigin()}/api/auth/device-token`, {

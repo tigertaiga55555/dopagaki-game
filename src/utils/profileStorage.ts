@@ -39,6 +39,23 @@ export function getOrCreatePlayerId(): PlayerId {
   }
 }
 
+/**
+ * [Phase9] 独立レビューで発見された問題への対応(item 1と対になる修正): サーバー側の
+ * /api/device/registerはもうクライアント自己申告のplayerIdを受け取らず、
+ * crypto.randomUUID()で自前生成したplayerIdを返す（横取り対策）。このローカルの
+ * playerIdは、その「サーバーが実際に発行した本物のplayerId」へ上書きするためだけに
+ * auth/deviceAuthClient.tsから呼ばれる——以後getOrCreatePlayerId()は常にこの
+ * サーバー発行のIDを返すようになり、/api/auth/device-tokenの交換が実際のdevice_credentials
+ * 行と一致する。
+ */
+export function adoptServerIssuedPlayerId(newPlayerId: PlayerId): void {
+  try {
+    localStorage.setItem(PLAYER_ID_KEY, newPlayerId)
+  } catch {
+    // 保存できない環境では次回ロードで元のローカルIDに戻るだけ（既存のフォールバック方針と同じ）。
+  }
+}
+
 function isValidIconId(value: unknown): value is PresetIconId {
   return typeof value === 'string' && (PRESET_ICONS as string[]).includes(value)
 }

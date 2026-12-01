@@ -349,6 +349,8 @@ jobs:
               echo "::error::GET /api/challenges/:id/attempts がHTTP $ATTEMPTS_GET_STATUS を返しました。body: $ATTEMPTS_GET_BODY"
               exit 1
             fi
+          elif [ "$ATTEMPT_STATUS" == "503" ] && echo "$ATTEMPT_BODY" | grep -q '"error":"not_configured"'; then
+            echo "POST /api/challenges/:id/attempts -> 503 not_configured（Phase9でauthenticateRequest()必須化。AUTH_SECRET未設定による意図的なゲートのため、create/getは確認済みの本ステップはこれ以上失敗にしません）"
           else
             echo "::warning::POST /api/challenges/:id/attempts がHTTP $ATTEMPT_STATUS を返しました。create/getは確認済みのため続行しますが、確認してください。body: $ATTEMPT_BODY"
           fi
@@ -753,8 +755,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$STATS_STATUS" != "200" ]; then
-            echo "::error::GET /api/battles/stats/:playerId がHTTP $STATS_STATUS を返しました（期待値: 200）。migrations/0004_create_battle_tables.sqlがPreview D1へ正しく適用されていない可能性があります。body: $STATS_BODY"
+          # Phase9（セキュリティ強化ラウンド、item3）: このエンドポイントはauthenticateRequest()
+          # 必須になった。env.AUTH_SECRET（Cloudflare secret）をCEOがまだ設定していない間は、
+          # 上のd1_setup/d1_migrateが成功している（＝CHALLENGE_DBバインディング自体は健全）前提の
+          # もとで、意図通りの503 not_configuredを返す——これはD1未到達の兆候ではなく、認証機能の
+          # 段階的ロールアウトがまだ完了していないだけなので、このチェックではパス扱いにする。
+          if [ "$STATS_STATUS" = "503" ] && echo "$STATS_BODY" | grep -q '"error":"not_configured"'; then
+            echo "✅ 503 not_configured（AUTH_SECRET未設定による意図的なゲート）——CHALLENGE_DBバインディング自体はd1_setup/d1_migrateの成功により健全と判断し、パスとして扱います。"
+          elif [ "$STATS_STATUS" != "200" ]; then
+            echo "::error::GET /api/battles/stats/:playerId がHTTP $STATS_STATUS を返しました（期待値: 200、またはAUTH_SECRET未設定による503 not_configured）。migrations/0004_create_battle_tables.sqlがPreview D1へ正しく適用されていない可能性があります。body: $STATS_BODY"
             exit 1
+          else
+            echo "✅ Battle用D1テーブル（migrations/0004）が実PreviewのCHALLENGE_DBバインディング経由で読み取れることを確認しました。"
           fi
-          echo "✅ Battle用D1テーブル（migrations/0004）が実PreviewのCHALLENGE_DBバインディング経由で読み取れることを確認しました。"
