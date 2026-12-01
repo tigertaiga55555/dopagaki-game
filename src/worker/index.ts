@@ -18,7 +18,16 @@ import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
 import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
-import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
+import {
+  findOrCreateAccountByProviderIdentity,
+  issueAuthNonce,
+  consumeAuthNonce,
+  linkDeviceToAccount,
+  linkProviderIdentityToAccount,
+  verifyGoogleIdToken,
+  verifyAppleIdToken,
+  type AuthProvider,
+} from './providerAuth'
 import { consumeHeart, getEffectiveHeartState, getPassState, grantPass, grantShareReward, promoteDeviceToAccount } from './entitlementsRepository'
 import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
 import { createRewardSession, processSsvCallback } from './admobSsv'
@@ -775,67 +784,139 @@ async function handleIssueDeviceToken(request: Request, env: Env): Promise<Respo
 }
 
 /**
- * iOS化・認証基盤ラウンド（設計書§6）: メールOTPコードの送信リクエスト。認証済みである
- * ことを要求しない（これ自体がログイン/新規登録の第一歩であり、まだトークンを持たない
- * 状態から呼ばれる）。レート制限（同一メール60秒に1回）はotpAuth.requestOtp側で行う。
+ * [Phase8] CEO決定によりメールOTPを廃止し、Googleログイン/Appleサインインに置き換えた。
+ *
+ * サインインフロー開始時にクライアントが最初に呼ぶ。このデバイス向けの使い切りnonceを
+ * 発行する——クライアントはこれをGoogle Identity Services / Sign in with Apple JSの
+ * `nonce`オプションへそのまま渡し、戻ってきたIDトークンのnonceクレームと後で
+ * サーバー側が照合する（リプレイ対策）。認証済みであることを要求する（まだトークンを
+ * 持たない完全な初回起動時はhandleRegisterDevice→handleIssueDeviceTokenを先に
+ * 呼んでいる前提——ゲストとしての最小限の認証はこの時点で既に存在する）。
  */
-async function handleRequestOtp(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB) {
+async function handleRequestAuthNonce(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
   }
-  const body = (await request.json().catch(() => null)) as Partial<{ email: string }> | null
-  if (!body || typeof body.email !== 'string') {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'email is required' })
-  }
-  const result = await requestOtp(env.CHALLENGE_DB, env, body.email, Date.now())
-  if (!result.ok) {
-    const status = result.reason === 'rate_limited' ? 429 : result.reason === 'invalid_email' ? 400 : 503
-    return json({ ok: false, error: result.reason }, status)
-  }
-  return json({ ok: true }, 200)
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const nonce = await issueAuthNonce(env.CHALLENGE_DB, auth.playerId, Date.now())
+  return json({ ok: true, nonce }, 200)
+}
+
+type SignInResult = { ok: true; accountId: string; token: string; expiresAtMs: number } | { ok: false; reason: string }
+
+/**
+ * Google/Apple共通の「IDトークン検証が成功した後」の処理。findOrCreateAccountByEmailの
+ * 代わりにfindOrCreateAccountByProviderIdentityを使う点以外は、旧handleVerifyOtpの
+ * アカウント連携・Heart/PASSコピー・新トークン発行ロジックと全く同じ。
+ */
+async function completeProviderSignIn(env: Env, auth: { playerId: string }, provider: AuthProvider, subject: string, email: string | null, nowMs: number): Promise<SignInResult> {
+  const db = env.CHALLENGE_DB!
+  const accountId = await findOrCreateAccountByProviderIdentity(db, provider, subject, email, nowMs)
+  await linkDeviceToAccount(db, auth.playerId, accountId, nowMs)
+  // デバイス単体で貯めていたDOPA PASS・Heartを、アカウント側へ「コピー」する（移動ではない
+  // ——device側の行はIAP restore等のために残す）。既にアカウント側に実績がある場合は
+  // 二重クレジットしない（promoteDeviceToAccount内部のON CONFLICT DO NOTHING等）。
+  await promoteDeviceToAccount(db, auth.playerId, accountId, nowMs)
+
+  // 連携直後、クライアントが2回目のリクエストを往復させずに済むよう、新しい状態を
+  // 反映した新トークンをここで即座に発行する（直前にbumpDeviceTokenVersionしたばかりの
+  // deviceTokenVersionを読み直すため、DBへ問い合わせて最新値を取得する）。
+  const deviceRow = await db.prepare(`SELECT token_version FROM device_credentials WHERE player_id = ?`).bind(auth.playerId).first<{ token_version: number }>()
+  const token = await buildTokenForPlayer(db, env.AUTH_SECRET!, auth.playerId, deviceRow?.token_version ?? 1, nowMs)
+  return { ok: true, accountId, token, expiresAtMs: nowMs + TOKEN_TTL_MS }
 }
 
 /**
- * iOS化・認証基盤ラウンド（設計書§6）: メールOTPコードの検証 + アカウント連携。
- *
- * 重要: このエンドポイントは「このデバイス自身の既に認証済みのBearerトークン」を要求する。
- * email+codeだけで誰かのplayerIdを横から勝手にアカウントへ繋げられてしまうと、
- * 攻撃者が他人のゲーム進行を自分のメールアドレスへ結び付けることになり得るため、
- * 「どのplayerIdを連携するか」はリクエストボディの値を信用せず、必ずこのトークンが
- * 指すplayerIdを使う。
+ * POST /api/auth/google。body: { idToken: string }（Google Identity Servicesの
+ * credentialレスポンスがそのままこれ）。既に認証済みのBearerトークンを要求し、
+ * 「どのplayerIdを連携するか」は常にこのトークンが指すplayerIdを使う
+ * （bodyのplayerIdは一切信用しない——旧handleVerifyOtpと同じ理由）。
  */
-async function handleVerifyOtp(request: Request, env: Env): Promise<Response> {
+async function handleSignInGoogle(request: Request, env: Env): Promise<Response> {
   if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
   }
   const auth = await authenticateRequest(request, env)
   if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
 
-  const body = (await request.json().catch(() => null)) as Partial<{ email: string; code: string }> | null
-  if (!body || typeof body.email !== 'string' || typeof body.code !== 'string') {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'email and code are required' })
+  const body = (await request.json().catch(() => null)) as Partial<{ idToken: string }> | null
+  if (!body || typeof body.idToken !== 'string' || body.idToken.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'idToken is required' })
   }
 
-  const verification = await verifyOtpCode(env.CHALLENGE_DB, body.email, body.code, Date.now())
-  if (!verification.ok) return json({ ok: false, error: verification.reason }, 401)
+  const nowMs = Date.now()
+  const expectedNonce = (await consumeAuthNonce(env.CHALLENGE_DB, auth.playerId, nowMs)) ?? undefined
+  const verification = await verifyGoogleIdToken(env, body.idToken, nowMs, expectedNonce)
+  if (!verification.ok) {
+    const status = verification.reason === 'not_configured' ? 503 : 401
+    return json({ ok: false, error: verification.reason }, status)
+  }
+
+  const result = await completeProviderSignIn(env, auth, 'google', verification.identity.subject, verification.identity.email, nowMs)
+  if (!result.ok) return json({ ok: false, error: result.reason }, 500)
+  return json({ ok: true, accountId: result.accountId, token: result.token, expiresAtMs: result.expiresAtMs }, 200)
+}
+
+/** POST /api/auth/apple。handleSignInGoogleと全く同じ構造（provider判定だけが異なる）。 */
+async function handleSignInApple(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ idToken: string }> | null
+  if (!body || typeof body.idToken !== 'string' || body.idToken.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'idToken is required' })
+  }
 
   const nowMs = Date.now()
-  const accountId = await findOrCreateAccountByEmail(env.CHALLENGE_DB, body.email, nowMs)
-  await linkDeviceToAccount(env.CHALLENGE_DB, auth.playerId, accountId, nowMs)
-  // デバイス単体で貯めていたDOPA PASS・Heartを、アカウント側へ「コピー」する（移動ではない
-  // ——device側の行はIAP restore等のために残す）。既にアカウント側に実績がある場合は
-  // 二重クレジットしない（promoteDeviceToAccount内部のON CONFLICT DO NOTHING等）。
-  await promoteDeviceToAccount(env.CHALLENGE_DB, auth.playerId, accountId, nowMs)
+  const expectedNonce = (await consumeAuthNonce(env.CHALLENGE_DB, auth.playerId, nowMs)) ?? undefined
+  const verification = await verifyAppleIdToken(env, body.idToken, nowMs, expectedNonce)
+  if (!verification.ok) {
+    const status = verification.reason === 'not_configured' ? 503 : 401
+    return json({ ok: false, error: verification.reason }, status)
+  }
 
-  // 連携直後、クライアントが2回目のリクエストを往復させずに済むよう、新しい状態を
-  // 反映した新トークンをここで即座に発行する（直前にbumpDeviceTokenVersionしたばかりの
-  // deviceTokenVersionを読み直すため、DBへ問い合わせて最新値を取得する）。
-  const deviceRow = await env.CHALLENGE_DB
-    .prepare(`SELECT token_version FROM device_credentials WHERE player_id = ?`)
-    .bind(auth.playerId)
-    .first<{ token_version: number }>()
-  const token = await buildTokenForPlayer(env.CHALLENGE_DB, env.AUTH_SECRET, auth.playerId, deviceRow?.token_version ?? 1, nowMs)
-  return json({ ok: true, accountId, token, expiresAtMs: nowMs + TOKEN_TTL_MS }, 200)
+  const result = await completeProviderSignIn(env, auth, 'apple', verification.identity.subject, verification.identity.email, nowMs)
+  if (!result.ok) return json({ ok: false, error: result.reason }, 500)
+  return json({ ok: true, accountId: result.accountId, token: result.token, expiresAtMs: result.expiresAtMs }, 200)
+}
+
+/**
+ * POST /api/auth/link。「今サインイン済みのアカウントへ、別のサインイン方法を追加で
+ * 連携する」という、ユーザーの明示的な操作専用のエンドポイント（CEOの指示
+ * 「メールアドレスの一致だけで別アカウントを自動統合しないでください」を満たすための、
+ * 唯一の統合経路）。body: { provider: 'google'|'apple', idToken: string }。
+ *
+ * 呼び出し元は既にアカウント連携済みのBearerトークンを要求する（auth.accountIdが
+ * 無ければ、まず/api/auth/google・/api/auth/appleでサインインしてもらう）。
+ */
+async function handleLinkProviderIdentity(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Account backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  if (!auth.accountId) return json({ ok: false, error: 'not_signed_in' }, 403)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ provider: string; idToken: string }> | null
+  if (!body || (body.provider !== 'google' && body.provider !== 'apple') || typeof body.idToken !== 'string' || body.idToken.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: "provider must be 'google' or 'apple', idToken is required" })
+  }
+
+  const nowMs = Date.now()
+  const expectedNonce = (await consumeAuthNonce(env.CHALLENGE_DB, auth.playerId, nowMs)) ?? undefined
+  const verification = body.provider === 'google' ? await verifyGoogleIdToken(env, body.idToken, nowMs, expectedNonce) : await verifyAppleIdToken(env, body.idToken, nowMs, expectedNonce)
+  if (!verification.ok) {
+    const status = verification.reason === 'not_configured' ? 503 : 401
+    return json({ ok: false, error: verification.reason }, status)
+  }
+
+  const result = await linkProviderIdentityToAccount(env.CHALLENGE_DB, auth.accountId, body.provider, verification.identity.subject, verification.identity.email, nowMs)
+  if (!result.ok) return json({ ok: false, error: result.reason }, 409)
+  return json({ ok: true }, 200)
 }
 
 /**
@@ -1192,11 +1273,18 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     if (url.pathname === '/api/auth/device-token' && request.method === 'POST') {
       return handleIssueDeviceToken(request, env)
     }
-    if (url.pathname === '/api/auth/otp/request' && request.method === 'POST') {
-      return handleRequestOtp(request, env)
+    // [Phase8] CEO決定によりメールOTPを撤去し、Googleログイン/Appleサインインに置き換えた。
+    if (url.pathname === '/api/auth/nonce' && request.method === 'POST') {
+      return handleRequestAuthNonce(request, env)
     }
-    if (url.pathname === '/api/auth/otp/verify' && request.method === 'POST') {
-      return handleVerifyOtp(request, env)
+    if (url.pathname === '/api/auth/google' && request.method === 'POST') {
+      return handleSignInGoogle(request, env)
+    }
+    if (url.pathname === '/api/auth/apple' && request.method === 'POST') {
+      return handleSignInApple(request, env)
+    }
+    if (url.pathname === '/api/auth/link' && request.method === 'POST') {
+      return handleLinkProviderIdentity(request, env)
     }
 
     // iOS化・認証基盤ラウンド（設計書§9,10）: DOPA PASS/Heartのserver-authoritative API。

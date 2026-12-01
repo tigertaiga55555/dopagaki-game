@@ -52,6 +52,10 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
   await db.batch([
     db.prepare(`DELETE FROM account_entitlements WHERE account_id = ?`).bind(accountId),
     db.prepare(`DELETE FROM account_hearts WHERE account_id = ?`).bind(accountId),
+    // [Phase8] account_identities（Google/Appleのprovider_subject+email）もここで消す。
+    // 消さずに残すと、アカウント削除後もどのGoogle/Appleアカウントがこのaccount_idを
+    // 持っていたかという識別情報がPIIとして永久に残ってしまう。
+    db.prepare(`DELETE FROM account_identities WHERE account_id = ?`).bind(accountId),
     db.prepare(`DELETE FROM accounts WHERE account_id = ?`).bind(accountId),
   ])
 }

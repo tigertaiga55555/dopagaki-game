@@ -31,10 +31,25 @@ declare global {
      * 503 not_configuredとなるが、既存の未認証エンドポイント・静的サイト配信には影響しない。
      */
     AUTH_SECRET?: string
-    /** iOS化ラウンド（設計書§6）: メールOTP送信用のResend APIキー。未設定ならOTP送信だけが失敗する。 */
-    RESEND_API_KEY?: string
-    /** 同上: 送信元アドレス（Resendで検証済みの独自ドメインをCEOが設定する想定）。未設定時はResendのテスト用送信元を使う。 */
-    RESEND_FROM_ADDRESS?: string
+    /**
+     * [Phase8] CEO決定によりメールOTP（Resend）を廃止し、Googleログイン/Appleサインインに
+     * 完全に置き換えた。カンマ区切りで複数の値を許可する（AUTH_SECRET等と同じ
+     * 「未設定ならnot_configuredで既存動作に影響しない」パターン）。
+     *
+     * GOOGLE_CLIENT_IDS: CEOが作成したGoogle OAuthクライアントのclient_id
+     * （Web用・iOS用の両方が別々のclient_idを持つため、どちらも有効なaudとして
+     * 受け付ける）。
+     */
+    GOOGLE_CLIENT_IDS?: string
+    /**
+     * APPLE_AUDIENCES: Sign in with AppleのID tokenの`aud`クレームとして現れうる値の
+     * カンマ区切り一覧。iOS純正アプリからのサインインではaudはアプリ自身のBundle ID
+     * （com.yugonakai.dopagakigame）、Web版のSign in with Apple JSフローからの
+     * サインインではCEOが別途作成するApple Services ID（例:
+     * com.yugonakai.dopagakigame.signin）になる——どちらも正当な値として受け付ける
+     * 必要があるため、単一の値ではなく複数形にしている。
+     */
+    APPLE_AUDIENCES?: string
     /** iOS化・認証基盤ラウンド（設計書§9）: wrangler.tomlの[vars]由来。"preview"の時だけQA専用エンドポイントが動作する。 */
     ENVIRONMENT?: string
     /**

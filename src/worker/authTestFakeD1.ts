@@ -1,8 +1,8 @@
 /**
- * iOS化・認証基盤ラウンド（設計書§2,4,6）: auth.test.ts・otpAuth.test.ts専用の
+ * iOS化・認証基盤ラウンド（設計書§2,4,6）: auth.test.ts・providerAuth.test.ts専用の
  * 最小限D1フェイク（battleTestFakeD1.ts・friendsTestFakeD1.tsと同じ方針）。
- * auth.ts/otpAuth.tsが実際に発行するdevice_credentials/accounts/account_devices/
- * email_otp_codesへのクエリだけを認識する。
+ * auth.ts/providerAuth.tsが実際に発行するdevice_credentials/accounts/account_devices/
+ * account_identities/auth_noncesへのクエリだけを認識する。
  *
  * device_credentials.player_idがPRIMARY KEYであることを、本物のD1と同じく
  * 「2回目のINSERTは例外を投げる」形で再現する——これが
@@ -11,9 +11,11 @@
  */
 export function createAuthFakeD1Database() {
   const deviceCredentials = new Map<string, { device_secret_hash: string; token_version: number }>()
-  const accounts = new Map<string, { email: string; token_version: number }>()
+  const accounts = new Map<string, { email: string | null; token_version: number }>()
   const accountDevices = new Map<string, string>() // player_id -> account_id
-  const otpCodes = new Map<string, { code_hash: string; expires_at: number; attempts: number; requested_at: number; consumed: number }>()
+  // [Phase8] "auth_provider:provider_subject" -> account_id（本物のD1の複合PRIMARY KEYを再現）。
+  const accountIdentities = new Map<string, { account_id: string; email: string | null }>()
+  const authNonces = new Map<string, { nonce: string; expires_at: number }>() // player_id -> nonce
   const deviceEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>() // player_id -> DOPA_PASS row
   const accountEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>() // account_id -> DOPA_PASS row
   const deviceHearts = new Map<string, { count: number; last_update_at: number }>()
@@ -71,11 +73,10 @@ export function createAuthFakeD1Database() {
           return { success: true, meta: {} }
         }
         if (query.startsWith('INSERT INTO accounts')) {
-          const [accountId, email] = boundValues as [string, string]
+          const [accountId, email] = boundValues as [string, string | null]
           if (accounts.has(accountId)) throw new Error('UNIQUE constraint failed: accounts.account_id')
-          for (const row of accounts.values()) {
-            if (row.email === email) throw new Error('UNIQUE constraint failed: accounts.email')
-          }
+          // [Phase8] emailはもうUNIQUEではない——同じemailで複数のaccountが存在できる
+          // （CEOの指示通り、emailの一致だけでは絶対に統合しない）。
           accounts.set(accountId, { token_version: 1, email })
           return { success: true, meta: {} }
         }
@@ -89,21 +90,21 @@ export function createAuthFakeD1Database() {
           accountDevices.set(playerId, accountId)
           return { success: true, meta: {} }
         }
-        if (query.startsWith('INSERT INTO email_otp_codes') && query.includes('ON CONFLICT')) {
-          const [email, codeHash, expiresAt, requestedAt] = boundValues as [string, string, number, number]
-          otpCodes.set(email, { code_hash: codeHash, expires_at: expiresAt, attempts: 0, requested_at: requestedAt, consumed: 0 })
+        if (query.startsWith('INSERT INTO account_identities')) {
+          const [provider, subject, accountId, email] = boundValues as [string, string, string, string | null]
+          const key = `${provider}:${subject}`
+          if (accountIdentities.has(key)) throw new Error('UNIQUE constraint failed: account_identities.(auth_provider, provider_subject)')
+          accountIdentities.set(key, { account_id: accountId, email })
           return { success: true, meta: {} }
         }
-        if (query.startsWith('UPDATE email_otp_codes SET attempts = attempts + 1 WHERE email = ?')) {
-          const [email] = boundValues as [string]
-          const row = otpCodes.get(email)
-          if (row) row.attempts += 1
+        if (query.startsWith('INSERT INTO auth_nonces') && query.includes('ON CONFLICT')) {
+          const [playerId, nonce, expiresAt] = boundValues as [string, string, number]
+          authNonces.set(playerId, { nonce, expires_at: expiresAt })
           return { success: true, meta: {} }
         }
-        if (query.startsWith('UPDATE email_otp_codes SET consumed = 1 WHERE email = ?')) {
-          const [email] = boundValues as [string]
-          const row = otpCodes.get(email)
-          if (row) row.consumed = 1
+        if (query.startsWith('DELETE FROM auth_nonces WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          authNonces.delete(playerId)
           return { success: true, meta: {} }
         }
         if (query.startsWith('INSERT INTO account_entitlements')) {
@@ -277,6 +278,11 @@ export function createAuthFakeD1Database() {
           accountHearts.delete(accountId)
           return { success: true, meta: {} }
         }
+        if (query.startsWith('DELETE FROM account_identities WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          for (const [key, row] of accountIdentities) if (row.account_id === accountId) accountIdentities.delete(key)
+          return { success: true, meta: {} }
+        }
         if (query.startsWith('DELETE FROM accounts WHERE account_id = ?')) {
           const [accountId] = boundValues as [string]
           accounts.delete(accountId)
@@ -389,10 +395,10 @@ export function createAuthFakeD1Database() {
           const [accountId] = boundValues as [string]
           return (accounts.has(accountId) ? ({ '1': 1 } as unknown as T) : null)
         }
-        if (query.startsWith('SELECT account_id FROM accounts WHERE email = ?')) {
-          const [email] = boundValues as [string]
-          for (const [accountId, row] of accounts) if (row.email === email) return { account_id: accountId } as unknown as T
-          return null
+        if (query.startsWith('SELECT account_id FROM account_identities WHERE auth_provider = ? AND provider_subject = ?')) {
+          const [provider, subject] = boundValues as [string, string]
+          const row = accountIdentities.get(`${provider}:${subject}`)
+          return (row ? ({ account_id: row.account_id } as unknown as T) : null)
         }
         if (query.startsWith('SELECT token_version FROM device_credentials WHERE player_id = ?')) {
           const [playerId] = boundValues as [string]
@@ -403,14 +409,9 @@ export function createAuthFakeD1Database() {
           const [playerId] = boundValues as [string]
           return (deviceCredentials.has(playerId) ? ({ '1': 1 } as unknown as T) : null)
         }
-        if (query.startsWith('SELECT code_hash, expires_at, attempts, consumed FROM email_otp_codes WHERE email = ?')) {
-          const [email] = boundValues as [string]
-          return (otpCodes.get(email) as T | undefined) ?? null
-        }
-        if (query.startsWith('SELECT requested_at FROM email_otp_codes WHERE email = ?')) {
-          const [email] = boundValues as [string]
-          const row = otpCodes.get(email)
-          return (row ? ({ requested_at: row.requested_at } as unknown as T) : null)
+        if (query.startsWith('SELECT nonce, expires_at FROM auth_nonces WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (authNonces.get(playerId) as T | undefined) ?? null
         }
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
       },
@@ -451,17 +452,29 @@ export function createAuthFakeD1Database() {
       const row = deviceCredentials.get(playerId)
       if (row) row.token_version += 1
     },
-    _seedAccount(accountId: string, email: string, tokenVersion = 1) {
+    _seedAccount(accountId: string, email: string | null, tokenVersion = 1) {
       accounts.set(accountId, { email, token_version: tokenVersion })
     },
     _linkDeviceToAccount(playerId: string, accountId: string) {
       accountDevices.set(playerId, accountId)
     },
-    _seedOtp(email: string, codeHash: string, expiresAt: number, attempts = 0, requestedAt = 0, consumed = 0) {
-      otpCodes.set(email, { code_hash: codeHash, expires_at: expiresAt, attempts, requested_at: requestedAt, consumed })
+    _seedAccountIdentity(provider: string, subject: string, accountId: string, email: string | null = null) {
+      accountIdentities.set(`${provider}:${subject}`, { account_id: accountId, email })
     },
-    _getOtp(email: string) {
-      return otpCodes.get(email)
+    _hasAccountIdentity(provider: string, subject: string) {
+      return accountIdentities.has(`${provider}:${subject}`)
+    },
+    _getAccountIdentityAccountId(provider: string, subject: string) {
+      return accountIdentities.get(`${provider}:${subject}`)?.account_id
+    },
+    _countAccountIdentities() {
+      return accountIdentities.size
+    },
+    _seedAuthNonce(playerId: string, nonce: string, expiresAt: number) {
+      authNonces.set(playerId, { nonce, expires_at: expiresAt })
+    },
+    _getAuthNonce(playerId: string) {
+      return authNonces.get(playerId)
     },
     _seedDeviceHeart(playerId: string, count: number, lastUpdateAt: number) {
       deviceHearts.set(playerId, { count, last_update_at: lastUpdateAt })

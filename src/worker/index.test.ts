@@ -1699,131 +1699,168 @@ describe('worker fetch handler: POST /api/device/register・POST /api/auth/devic
   })
 })
 
-describe('worker fetch handler: POST /api/auth/otp/request・POST /api/auth/otp/verify（iOS化・認証基盤ラウンド、設計書§6）', () => {
-  it('不正な形式のメールアドレスは400で拒否する', async () => {
-    const db = createFakeD1Database()
-    const res = await worker.fetch(
-      new Request('https://example.com/api/auth/otp/request', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: 'not-an-email' }),
-      }),
-      { CHALLENGE_DB: db as never } as never,
-    )
-    expect(res.status).toBe(400)
+function toBase64UrlForSignIn(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function generateTestRsaKeyPairForSignIn() {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify'],
+  )
+  const jwk = (await crypto.subtle.exportKey('jwk', publicKey)) as { kty: string; n: string; e: string }
+  return { privateKey, jwk }
+}
+
+async function signTestRs256IdToken(privateKey: CryptoKey, kid: string, payload: Record<string, unknown>): Promise<string> {
+  const headerB64 = toBase64UrlForSignIn(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })))
+  const payloadB64 = toBase64UrlForSignIn(new TextEncoder().encode(JSON.stringify(payload)))
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(`${headerB64}.${payloadB64}`))
+  return `${headerB64}.${payloadB64}.${toBase64UrlForSignIn(new Uint8Array(signature))}`
+}
+
+function stubSignInJwksServer(kid: string, jwk: { kty: string; n: string; e: string }): void {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ keys: [{ kid, kty: jwk.kty, n: jwk.n, e: jwk.e }] }), { status: 200 })))
+}
+
+describe('worker fetch handler: POST /api/auth/nonce・POST /api/auth/google・POST /api/auth/apple・POST /api/auth/link（[Phase8] メールOTPをGoogle/Appleサインインに置き換え）', () => {
+  it('認証無しでPOST /api/auth/nonceは401', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/auth/nonce', { method: 'POST' }), { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never)
+    expect(res.status).toBe(401)
   })
 
-  it('RESEND_API_KEY未設定の間は送信に失敗する（例外にならず、503として返る）', async () => {
+  it('GOOGLE_CLIENT_IDS未設定の間はPOST /api/auth/googleが503(例外にならない)', async () => {
     const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
     const res = await worker.fetch(
-      new Request('https://example.com/api/auth/otp/request', {
+      new Request('https://example.com/api/auth/google', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: 'user@example.com' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ idToken: 'anything' }),
       }),
-      { CHALLENGE_DB: db as never } as never,
+      env as never,
     )
     expect(res.status).toBe(503)
   })
 
-  it('Authorizationヘッダ無しでの検証リクエストは401になる', async () => {
+  it('正しいnonce+正しく署名されたGoogle IDトークンで、アカウント作成・デバイス連携・新トークン発行まで一連の流れが成立する', async () => {
     const db = createAuthFakeD1Database()
-    const res = await worker.fetch(
-      new Request('https://example.com/api/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: 'user@example.com', code: '123456' }),
-      }),
-      { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never,
-    )
-    expect(res.status).toBe(401)
-  })
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret', GOOGLE_CLIENT_IDS: 'web-client-id' }
+    const token = await registerAndGetDeviceToken(env as never, 'pid-1')
 
-  it('正しいデバイストークン+正しいOTPコードで、アカウント作成・デバイス連携・新トークン発行まで一連の流れが成立する', async () => {
-    const db = createAuthFakeD1Database()
-    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+    const nonceRes = await worker.fetch(new Request('https://example.com/api/auth/nonce', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }), env as never)
+    const { nonce } = (await nonceRes.json()) as { nonce: string }
 
-    const registerRes = await worker.fetch(
-      new Request('https://example.com/api/device/register', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1' }),
-      }),
-      env,
-    )
-    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
-    const tokenRes = await worker.fetch(
-      new Request('https://example.com/api/auth/device-token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1', deviceSecret }),
-      }),
-      env,
-    )
-    const { token: deviceToken } = (await tokenRes.json()) as { token: string }
-
+    const { privateKey, jwk } = await generateTestRsaKeyPairForSignIn()
+    stubSignInJwksServer('kid-1', jwk)
     const now = Date.now()
-    const { sha256Hex } = await import('./auth')
-    const codeHash = await sha256Hex('654321')
-    db._seedOtp('user@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
+    const idToken = await signTestRs256IdToken(privateKey, 'kid-1', {
+      iss: 'https://accounts.google.com',
+      aud: 'web-client-id',
+      sub: 'google-sub-1',
+      email: 'user@example.com',
+      nonce,
+      exp: Math.floor(now / 1000) + 3600,
+    })
 
-    const verifyRes = await worker.fetch(
-      new Request('https://example.com/api/auth/otp/verify', {
+    const signInRes = await worker.fetch(
+      new Request('https://example.com/api/auth/google', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', Authorization: `Bearer ${deviceToken}` },
-        body: JSON.stringify({ email: 'user@example.com', code: '654321' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ idToken }),
       }),
-      env,
+      env as never,
     )
-    expect(verifyRes.status).toBe(200)
-    const body = (await verifyRes.json()) as { ok: boolean; accountId: string; token: string }
+    vi.unstubAllGlobals()
+    expect(signInRes.status).toBe(200)
+    const body = (await signInRes.json()) as { ok: boolean; accountId: string; token: string }
     expect(body.ok).toBe(true)
     expect(typeof body.accountId).toBe('string')
     expect(typeof body.token).toBe('string')
   })
 
-  it('他人のplayerIdを名乗って自分のメールへ連携しようとはできない（Authorizationのplayeridが常に優先される）', async () => {
+  it('nonceが一致しない(リプレイ)IDトークンは401で拒否される', async () => {
     const db = createAuthFakeD1Database()
-    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret', GOOGLE_CLIENT_IDS: 'web-client-id' }
+    const token = await registerAndGetDeviceToken(env as never, 'pid-1')
+    await worker.fetch(new Request('https://example.com/api/auth/nonce', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }), env as never)
 
-    const registerRes = await worker.fetch(
-      new Request('https://example.com/api/device/register', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'attacker-pid' }),
-      }),
-      env,
-    )
-    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
-    const tokenRes = await worker.fetch(
-      new Request('https://example.com/api/auth/device-token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'attacker-pid', deviceSecret }),
-      }),
-      env,
-    )
-    const { token: attackerToken } = (await tokenRes.json()) as { token: string }
-
+    const { privateKey, jwk } = await generateTestRsaKeyPairForSignIn()
+    stubSignInJwksServer('kid-1', jwk)
     const now = Date.now()
-    const { sha256Hex } = await import('./auth')
-    const codeHash = await sha256Hex('654321')
-    db._seedOtp('victim@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
+    const idToken = await signTestRs256IdToken(privateKey, 'kid-1', {
+      iss: 'https://accounts.google.com',
+      aud: 'web-client-id',
+      sub: 'google-sub-1',
+      nonce: 'completely-different-nonce',
+      exp: Math.floor(now / 1000) + 3600,
+    })
+
+    const signInRes = await worker.fetch(
+      new Request('https://example.com/api/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ idToken }),
+      }),
+      env as never,
+    )
+    vi.unstubAllGlobals()
+    expect(signInRes.status).toBe(401)
+  })
+
+  it('他人のplayerIdを名乗ってサインインしようとはできない（Authorizationのplayeridが常に優先される）', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret', GOOGLE_CLIENT_IDS: 'web-client-id' }
+    const attackerToken = await registerAndGetDeviceToken(env as never, 'attacker-pid')
+    const nonceRes = await worker.fetch(new Request('https://example.com/api/auth/nonce', { method: 'POST', headers: { Authorization: `Bearer ${attackerToken}` } }), env as never)
+    const { nonce } = (await nonceRes.json()) as { nonce: string }
+
+    const { privateKey, jwk } = await generateTestRsaKeyPairForSignIn()
+    stubSignInJwksServer('kid-1', jwk)
+    const now = Date.now()
+    const idToken = await signTestRs256IdToken(privateKey, 'kid-1', {
+      iss: 'https://accounts.google.com',
+      aud: 'web-client-id',
+      sub: 'google-sub-victim',
+      nonce,
+      exp: Math.floor(now / 1000) + 3600,
+    })
 
     await worker.fetch(
-      new Request('https://example.com/api/auth/otp/verify', {
+      new Request('https://example.com/api/auth/google', {
         method: 'POST',
         headers: { 'content-type': 'application/json', Authorization: `Bearer ${attackerToken}` },
         // bodyにvictim-pidを混ぜて送っても、実際にリンクされるのは常にAuthorizationトークンの
         // playerId（attacker-pid）——このテストは「bodyのplayerIdは一切使われない」ことの確認。
-        body: JSON.stringify({ email: 'victim@example.com', code: '654321', playerId: 'victim-pid' }),
+        body: JSON.stringify({ idToken, playerId: 'victim-pid' }),
       }),
-      env,
+      env as never,
     )
+    vi.unstubAllGlobals()
 
     const { lookupLinkedAccountId } = await import('./auth')
     const victimLink = await lookupLinkedAccountId(db as never, 'victim-pid')
     expect(victimLink).toBeNull()
+  })
+
+  it('サインイン済みでなければPOST /api/auth/linkは403', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret', APPLE_AUDIENCES: 'com.yugonakai.dopagakigame' }
+    const token = await registerAndGetDeviceToken(env as never, 'pid-1') // アカウント未連携のゲスト
+    const res = await worker.fetch(
+      new Request('https://example.com/api/auth/link', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ provider: 'apple', idToken: 'anything' }),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(403)
   })
 })
 
@@ -2130,21 +2167,29 @@ describe('worker fetch handler: DELETE /api/device・DELETE /api/account（iOS�
   it('アカウント連携済みでDELETE /api/accountを呼ぶと、そのアカウント自体が消え、紐づくトークンも失効する', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
-    const token = await registerAndGetDeviceToken(env, 'pid-1')
 
-    const now = Date.now()
-    const { sha256Hex } = await import('./auth')
-    const codeHash = await sha256Hex('654321')
-    db._seedOtp('user@example.com', codeHash, now + 10 * 60 * 1000, 0, now)
-    const verifyRes = await worker.fetch(
-      new Request('https://example.com/api/auth/otp/verify', {
+    const registerRes = await worker.fetch(
+      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerId: 'pid-1' }) }),
+      env as never,
+    )
+    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+
+    // [Phase8] メールOTPを撤去したため、ここではGoogle/Appleサインインの全フローを
+    // 再現する必要は無く（それはPOST /api/auth/google等の専用テストで確認済み）、
+    // fake D1のヘルパーで直接「既にアカウント連携済み」の状態を作ってから、
+    // 同じdeviceSecretで改めてトークンを取得する（issueDeviceTokenは常に最新の
+    // account連携状態を反映するため、これが実際のサインインフローと等価になる）。
+    db._seedAccount('account-1', 'user@example.com')
+    db._linkDeviceToAccount('pid-1', 'account-1')
+    const tokenRes = await worker.fetch(
+      new Request('https://example.com/api/auth/device-token', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ email: 'user@example.com', code: '654321' }),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1', deviceSecret }),
       }),
       env as never,
     )
-    const { token: linkedToken } = (await verifyRes.json()) as { token: string }
+    const { token: linkedToken } = (await tokenRes.json()) as { token: string }
 
     const deleteRes = await worker.fetch(new Request('https://example.com/api/account', { method: 'DELETE', headers: { Authorization: `Bearer ${linkedToken}` } }), env as never)
     expect(deleteRes.status).toBe(200)
