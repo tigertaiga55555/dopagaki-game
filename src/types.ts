@@ -9,6 +9,8 @@ export type ScreenName =
   | 'endlessResult'
   | 'profile'
   | 'profileEdit'
+  /** [Phase9続き] Google/Apple Sign-In実装ラウンド: アカウント連携専用の最小画面（ProfileScreenから遷移）。 */
+  | 'account'
   | 'achievements'
   | 'ranking'
   | 'challengeReceive'

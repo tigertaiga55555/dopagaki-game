@@ -33,6 +33,8 @@ interface Props {
   onOpenPassAnalytics: () => void
   /** 次フェーズ（DOPA PASS基盤ラウンド）: PASS購入画面を開く（非所有者向け）。 */
   onOpenPassPaywall: () => void
+  /** [Phase9続き] Google/Apple Sign-In実装ラウンド: アカウント連携画面を開く。 */
+  onOpenAccount: () => void
 }
 
 /**
@@ -54,6 +56,7 @@ export function ProfileScreen({
   onParticipatedChallenges,
   onOpenPassAnalytics,
   onOpenPassPaywall,
+  onOpenAccount,
 }: Props) {
   const [profile, setProfile] = useState(() => getProfile())
   const stats = localPlayerStatsRepository.getPlayerStats()
@@ -214,6 +217,16 @@ export function ProfileScreen({
             className="mt-1 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
           >
             プロフィールを編集
+          </button>
+
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              onOpenAccount()
+            }}
+            className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
+          >
+            アカウント連携
           </button>
         </div>
 

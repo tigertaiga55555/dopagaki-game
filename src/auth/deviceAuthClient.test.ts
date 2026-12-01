@@ -125,4 +125,16 @@ describe('deviceAuthClient (Phase9: サーバー発行playerIdの採用)', () =>
     await getAuthToken()
     expect(registerCount).toBe(1)
   })
+
+  it('[Phase9続き] adoptSignedInToken: Google/Apple Sign-In完了直後に呼ばれると、以後のgetAuthToken()はfetchを経由せずその新トークンを即座に返す', async () => {
+    const { getOrCreatePlayerId } = await import('../utils/profileStorage')
+    getOrCreatePlayerId()
+    fetchImpl = async (url) => {
+      throw new Error(`fetchは呼ばれないはず: ${url}`)
+    }
+
+    const { adoptSignedInToken, getAuthToken } = await import('./deviceAuthClient')
+    adoptSignedInToken('signed-in-token', Date.now() + 10 * 60_000)
+    expect(await getAuthToken()).toBe('signed-in-token')
+  })
 })

@@ -27,6 +27,7 @@ import { ParticipatedChallengesScreen } from './screens/ParticipatedChallengesSc
 import { PassAnalyticsScreen } from './screens/PassAnalyticsScreen'
 import { PassPaywallScreen } from './screens/PassPaywallScreen'
 import { PlayScreen } from './screens/PlayScreen'
+import { AccountScreen } from './screens/AccountScreen'
 import { ProfileEditScreen } from './screens/ProfileEditScreen'
 import { ProfileScreen } from './screens/ProfileScreen'
 import { RankingScreen } from './screens/RankingScreen'
@@ -460,6 +461,7 @@ export default function App() {
     popScreen()
   }, [popScreen])
   const openAchievements = useCallback(() => pushScreen('achievements'), [pushScreen])
+  const openAccount = useCallback(() => pushScreen('account'), [pushScreen])
   const openRanking = useCallback(() => pushScreen('ranking'), [pushScreen])
   const openSentChallenges = useCallback(() => pushScreen('challengeSentList'), [pushScreen])
   const openParticipatedChallenges = useCallback(() => pushScreen('challengeParticipatedList'), [pushScreen])
@@ -752,9 +754,11 @@ export default function App() {
               onParticipatedChallenges={openParticipatedChallenges}
               onOpenPassAnalytics={openPassAnalytics}
               onOpenPassPaywall={() => openPassPaywall('profile')}
+              onOpenAccount={openAccount}
             />
           )}
           {screen === 'profileEdit' && <ProfileEditScreen onDone={handleProfileEditDone} />}
+          {screen === 'account' && <AccountScreen onBack={popScreen} onHome={goHome} />}
           {screen === 'achievements' && <AchievementScreen onBack={popScreen} onHome={goHome} />}
           {screen === 'ranking' && <RankingScreen onBack={popScreen} onHome={goHome} />}
           {screen === 'passAnalytics' && <PassAnalyticsScreen onBack={popScreen} onHome={goHome} />}

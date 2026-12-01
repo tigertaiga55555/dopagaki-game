@@ -122,3 +122,17 @@ export async function getWsAuthQueryParam(): Promise<string> {
   const token = await getAuthToken()
   return token ? `&token=${encodeURIComponent(token)}` : ''
 }
+
+/**
+ * [Phase9続き] Google/Apple Sign-In導入: /api/auth/google・/api/auth/appleは
+ * サインイン完了直後、新しい状態（account紐付け済み）を反映した新トークンを
+ * 即座に返す（completeProviderSignIn、worker/index.ts）。このトークンをここで
+ * 即座にキャッシュへ採用しないと、次のauthFetch呼び出しがこのcachedTokenの
+ * まだ有効期限内の古いトークン（サインインの裏でlinkDeviceToAccountが
+ * deviceTokenVersionを進めたため、サーバー側では既に失効済み）を使い続けてしまい、
+ * サインイン直後の一時的な401窓が生まれる——auth/providerSignIn.tsの
+ * completeSignIn()から、サーバーの成功レスポンスを受け取った直後に呼ぶ。
+ */
+export function adoptSignedInToken(token: string, expiresAtMs: number): void {
+  cachedToken = { token, playerId: getOrCreatePlayerId(), expiresAtMs }
+}

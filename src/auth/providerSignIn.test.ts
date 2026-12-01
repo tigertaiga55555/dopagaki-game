@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getAccountDisplayState } from '../utils/accountStorage'
+
+/**
+ * [Phase9続き] Google/Apple Sign-In実装ラウンド: nonce取得→completeSignIn→（任意）
+ * linkProviderの一連のクライアント側オーケストレーションを検証する。サーバー側
+ * （worker/index.ts）は変更していないため、ここではそのエンドポイント群を
+ * fetchモックで模擬するだけで十分（実際のサーバー契約はindex.test.tsで既に
+ * 検証済み）。
+ */
+
+function installFakeLocalStorage(): void {
+  const store = new Map<string, string>()
+  globalThis.localStorage = {
+    getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value))
+    },
+    removeItem: (key: string) => {
+      store.delete(key)
+    },
+    clear: () => store.clear(),
+    key: (index: number) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size
+    },
+  }
+}
+
+function installFakeWindow(): void {
+  ;(globalThis as unknown as { window: unknown }).window = { location: { origin: 'https://example.com' } }
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
+}
+
+function fakeIdToken(email: string | null): string {
+  const header = btoa(JSON.stringify({ alg: 'RS256' }))
+  const payload = btoa(JSON.stringify(email ? { email } : {}))
+  return `${header}.${payload}.sig`
+}
+
+describe('providerSignIn (Google/Apple Sign-In: nonce -> google/apple -> link)', () => {
+  let fetchImpl: (url: string, init?: RequestInit) => Promise<Response>
+
+  beforeEach(() => {
+    installFakeLocalStorage()
+    installFakeWindow()
+    // ゲストの device-token交換（authFetchが内部で叩く）は、この一連のテストでは
+    // 成否を問わない——authFetchはトークンが取れなければ単に無認証でfetchするだけで、
+    // 対象のURL自体には必ずリクエストが飛ぶため、検証対象のエンドポイントへの
+    // 到達は妨げられない。
+    fetchImpl = async () => jsonResponse(503, { ok: false, error: 'not_configured' })
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => fetchImpl(url, init))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('requestSignInNonce: サーバーが200+nonceを返せばそのnonceを返す', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/auth/nonce')) return jsonResponse(200, { ok: true, nonce: 'nonce-abc' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { requestSignInNonce } = await import('./providerSignIn')
+    expect(await requestSignInNonce()).toBe('nonce-abc')
+  })
+
+  it('requestSignInNonce: 401/503等はnullを返す（ゲスト認証がまだ使えない環境でも例外を投げない）', async () => {
+    fetchImpl = async () => jsonResponse(401, { ok: false, error: 'unauthorized' })
+    const { requestSignInNonce } = await import('./providerSignIn')
+    expect(await requestSignInNonce()).toBeNull()
+  })
+
+  it('completeSignIn: 成功時はaccountIdを返し、accountStorageへ記録し、以後のauthFetchが新トークンを使う', async () => {
+    const idToken = fakeIdToken('foo@example.com')
+    fetchImpl = async (url) => {
+      if (url.includes('/api/auth/google')) {
+        return jsonResponse(200, { ok: true, accountId: 'acc-1', token: 'new-token-after-signin', expiresAtMs: Date.now() + 10 * 60_000 })
+      }
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { completeSignIn } = await import('./providerSignIn')
+    const { getAuthToken } = await import('./deviceAuthClient')
+
+    const result = await completeSignIn('google', idToken)
+    expect(result).toEqual({ ok: true, accountId: 'acc-1' })
+    expect(getAccountDisplayState()).toEqual({ accountId: 'acc-1', providers: [{ provider: 'google', email: 'foo@example.com' }] })
+
+    // adoptSignedInTokenにより、再登録/再交換を経由せず直接この新トークンが返る。
+    expect(await getAuthToken()).toBe('new-token-after-signin')
+  })
+
+  it('completeSignIn: サーバーがok:falseを返す場合は失敗理由を返し、何も記録しない', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/auth/google')) return jsonResponse(401, { ok: false, error: 'nonce_mismatch' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { completeSignIn } = await import('./providerSignIn')
+    const result = await completeSignIn('google', fakeIdToken('foo@example.com'))
+    expect(result).toEqual({ ok: false, reason: 'nonce_mismatch' })
+    expect(getAccountDisplayState()).toBeNull()
+  })
+
+  it('linkProvider: 成功時はaccountStorageへ追加のproviderを記録する', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/auth/link')) return jsonResponse(200, { ok: true })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { linkProvider } = await import('./providerSignIn')
+    const result = await linkProvider('apple', fakeIdToken('foo@icloud.com'), 'acc-1')
+    expect(result).toEqual({ ok: true })
+    expect(getAccountDisplayState()).toEqual({ accountId: 'acc-1', providers: [{ provider: 'apple', email: 'foo@icloud.com' }] })
+  })
+
+  it('linkProvider: already_linked_elsewhereはそのまま失敗理由として返す', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/auth/link')) return jsonResponse(409, { ok: false, error: 'already_linked_elsewhere' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { linkProvider } = await import('./providerSignIn')
+    const result = await linkProvider('apple', fakeIdToken(null), 'acc-1')
+    expect(result).toEqual({ ok: false, reason: 'already_linked_elsewhere' })
+  })
+})

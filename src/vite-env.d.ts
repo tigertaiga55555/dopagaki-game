@@ -14,6 +14,15 @@ declare const __DOPAGAKI_PREVIEW_ENABLED__: boolean
  * 差し替えるためのビルド時環境変数（config/apiOrigin.ts参照）。Web向けビルドでは未使用
  * （window.location.originを使うため）。
  */
+/**
+ * [Phase9続き] Google/Apple Sign-In実装ラウンド: CEOが本物のクライアントID/Service ID等を
+ * 確定させるまでは未設定のままで良い（auth/signInConfig.ts参照。未設定時はサインイン
+ * ボタン自体を表示しない「not_configured」ロールアウト方針で、ビルド・テストは常に通る）。
+ */
 interface ImportMetaEnv {
   readonly VITE_NATIVE_API_ORIGIN?: string
+  readonly VITE_GOOGLE_WEB_CLIENT_ID?: string
+  readonly VITE_GOOGLE_IOS_CLIENT_ID?: string
+  readonly VITE_APPLE_WEB_SERVICE_ID?: string
+  readonly VITE_APPLE_WEB_REDIRECT_URI?: string
 }
