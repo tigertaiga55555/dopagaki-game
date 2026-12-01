@@ -185,6 +185,25 @@ export async function bumpDeviceTokenVersion(db: D1Database, playerId: string): 
   await db.prepare(`UPDATE device_credentials SET token_version = token_version + 1 WHERE player_id = ?`).bind(playerId).run()
 }
 
+/**
+ * このidentityが（認証チェックの時点から今この瞬間までの間に）削除されていないかの
+ * 再確認。Apple App Store Server API・AdMobの鍵サーバーへの外部ネットワーク往復を
+ * 経由する付与処理（appleIap.ts・admobSsv.ts）は、その往復の間にDELETE /api/device・
+ * DELETE /api/accountが完了してしまう可能性があり、戻ってきた後に最初の認証結果
+ * （auth）だけを信じてentitlement/Heartの行を書き込むと、既に削除されたはずの
+ * identityの下に行を復活させてしまう（TOCTOU）。往復が長い処理の直前でこれを
+ * 呼び、falseなら付与を中止する——完全なレース対策ではないが、外部ネットワーク往復の
+ * 間だけ開いていた広い窓を、この1回のD1照合だけの狭い窓まで縮める。
+ */
+export async function identityStillExists(db: D1Database, auth: AuthContext): Promise<boolean> {
+  if (auth.accountId) {
+    const row = await db.prepare(`SELECT 1 FROM accounts WHERE account_id = ?`).bind(auth.accountId).first()
+    return row !== null
+  }
+  const row = await db.prepare(`SELECT 1 FROM device_credentials WHERE player_id = ?`).bind(auth.playerId).first()
+  return row !== null
+}
+
 /** アカウント側の失効カウンタを1つ進める。アカウント削除・不正利用対応のたびに呼ぶ。 */
 export async function bumpAccountTokenVersion(db: D1Database, accountId: string): Promise<void> {
   await db.prepare(`UPDATE accounts SET token_version = token_version + 1 WHERE account_id = ?`).bind(accountId).run()

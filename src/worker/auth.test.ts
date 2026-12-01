@@ -222,6 +222,33 @@ describe('verifyWsOwnership', () => {
     const allowed = await verifyWsOwnership(wsRequest(issued.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET }, 'pid-1')
     expect(allowed).toBe(true)
   })
+
+  it('Phase7 (Phase1+2): a token issued under a previous account link is rejected for the WebSocket upgrade too, not only for HTTP (authenticateRequestと同じdual token_version検証をverifyWsOwnershipも共有していることの直接確認)', async () => {
+    const db = createAuthFakeD1Database()
+    const registered = await registerDevice(db as never, 'pid-1', Date.now())
+    if (!registered.ok) throw new Error('setup failed')
+
+    db._seedAccount('account-old', 'old@example.com')
+    db._linkDeviceToAccount('pid-1', 'account-old')
+    const issuedUnderOldAccount = await issueDeviceToken(db as never, SECRET, 'pid-1', registered.deviceSecret, Date.now())
+    if (!issuedUnderOldAccount.ok) throw new Error('setup failed')
+
+    // 旧アカウントの間に発行されたトークンは、まだWS接続としても有効。
+    const beforeSwitch = await verifyWsOwnership(wsRequest(issuedUnderOldAccount.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET }, 'pid-1')
+    expect(beforeSwitch).toBe(true)
+
+    // デバイスが別のアカウントへ切り替わる（authenticateRequestのテストと同じ操作）。
+    db._linkDeviceToAccount('pid-1', 'account-new')
+    db._bumpDeviceTokenVersion('pid-1')
+
+    // 新規のWS接続要求（＝まだ開いていない接続のupgrade）は、HTTPのauthenticateRequestと
+    // 全く同じdeviceTokenVersion不一致により拒否される——verifyWsOwnershipが独自の
+    // 緩い検証ロジックを持っていて、ここだけ旧トークンが通ってしまう、という抜けがないこと。
+    // （すでに確立済みのWebSocket接続自体を強制切断するものではない、という既知の仕様は
+    // Phase7のレビューで別途確認済み——新規upgradeの入口だけが本当の防御線になっている。）
+    const afterSwitch = await verifyWsOwnership(wsRequest(issuedUnderOldAccount.token), { CHALLENGE_DB: db as never, AUTH_SECRET: SECRET }, 'pid-1')
+    expect(afterSwitch).toBe(false)
+  })
 })
 
 describe('sha256Hex / generateDeviceSecret', () => {

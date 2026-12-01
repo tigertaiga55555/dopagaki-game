@@ -1,4 +1,5 @@
 import type { AuthContext } from './auth'
+import { identityStillExists } from './auth'
 import { grantHeart } from './entitlementsRepository'
 import { REWARDED_AD_DAILY_CAP } from '../config/adPolicyConfig'
 
@@ -154,7 +155,10 @@ function dateKeyFor(nowMs: number): string {
 
 export type ProcessSsvResult =
   | { ok: true; remaining: number }
-  | { ok: false; reason: 'invalid_signature' | 'unknown_session' | 'session_already_consumed' | 'daily_cap_reached' | 'already_granted' }
+  | {
+      ok: false
+      reason: 'invalid_signature' | 'unknown_session' | 'session_already_consumed' | 'daily_cap_reached' | 'already_granted' | 'identity_deleted'
+    }
 
 /**
  * SSVコールバックの本体処理。Google署名の検証→session_idからの受取人解決→
@@ -194,6 +198,12 @@ export async function processSsvCallback(db: D1Database, url: URL, nowMs: number
   const rewardId = transactionId ? `admob:${transactionId}` : `session:${sessionId}`
   const existingGrant = await db.prepare(`SELECT reward_id FROM ad_reward_grants WHERE reward_id = ?`).bind(rewardId).first()
   if (existingGrant) return { ok: false, reason: 'already_granted' }
+
+  // verifyGoogleSsvSignature()はGoogleの鍵配布サーバーへ毎回ネットワーク往復するため、
+  // その間に呼び出し元のidentityがDELETE /api/device・/api/accountで削除されている
+  // 可能性がある。appleIap.tsのverifyAndGrantPurchaseと同じ理由で、grantHeartの
+  // 直前に改めて存在確認する（セッションも未消費のまま残し、付与は一切行わない）。
+  if (!(await identityStillExists(db, auth))) return { ok: false, reason: 'identity_deleted' }
 
   await db.batch([
     db.prepare(`UPDATE ad_reward_sessions SET consumed_at = ? WHERE session_id = ?`).bind(nowMs, sessionId),

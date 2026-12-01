@@ -316,6 +316,10 @@ export function createAuthFakeD1Database() {
           const row = accounts.get(accountId)
           return (row ? ({ token_version: row.token_version } as unknown as T) : null)
         }
+        if (query.startsWith('SELECT 1 FROM accounts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          return (accounts.has(accountId) ? ({ '1': 1 } as unknown as T) : null)
+        }
         if (query.startsWith('SELECT account_id FROM accounts WHERE email = ?')) {
           const [email] = boundValues as [string]
           for (const [accountId, row] of accounts) if (row.email === email) return { account_id: accountId } as unknown as T
@@ -325,6 +329,10 @@ export function createAuthFakeD1Database() {
           const [playerId] = boundValues as [string]
           const row = deviceCredentials.get(playerId)
           return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT 1 FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceCredentials.has(playerId) ? ({ '1': 1 } as unknown as T) : null)
         }
         if (query.startsWith('SELECT code_hash, expires_at, attempts, consumed FROM email_otp_codes WHERE email = ?')) {
           const [email] = boundValues as [string]

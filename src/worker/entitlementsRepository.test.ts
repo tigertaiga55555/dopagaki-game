@@ -1,7 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
 import { createAuthFakeD1Database } from './authTestFakeD1'
+import { deleteDevice } from './accountDeletion'
 import type { AuthContext } from './auth'
+
+/**
+ * consumeHeart()は外部ネットワーク呼び出しを一切挟まないため、レースの窓は
+ * 「自然回復を清算する最初のgetEffectiveHeartState呼び出し」と「原子的な
+ * UPDATE ... WHERE count > 0」の間だけという、ごく短いin-process raceになる。
+ * ユニットテストで実際の並行リクエストを再現する代わりに、その最後のUPDATE文が
+ * 発行される直前にDELETE /api/deviceが完了したかのように振る舞う、fake D1の
+ * 薄いラッパーを使ってこの窓を直接シミュレートする。
+ */
+function dbThatDeletesDeviceJustBeforeConsumeUpdate(db: ReturnType<typeof createAuthFakeD1Database>, playerId: string) {
+  return {
+    prepare(query: string) {
+      if (!(query.startsWith('UPDATE device_hearts') && query.includes('count - 1'))) return db.prepare(query)
+      // fake D1のstmt.bind()は内部クロージャのstmt自身を返す実装のため、ただのオブジェクト
+      // スプレッドでrunだけ差し替えるとbind()の戻り値が元のstmtに戻ってしまい、差し替えが
+      // 効かなくなる。bind自体もこのラッパーを返すよう、チェーンを保ったまま包み直す。
+      const inner = db.prepare(query)
+      const wrapped = {
+        bind(...values: unknown[]) {
+          inner.bind(...values)
+          return wrapped
+        },
+        async run() {
+          await deleteDevice(db as never, playerId)
+          return inner.run()
+        },
+      }
+      return wrapped
+    },
+    batch: db.batch.bind(db),
+  }
+}
 
 const deviceAuth = (playerId: string): AuthContext => ({ playerId, accountId: null })
 const accountAuth = (playerId: string, accountId: string): AuthContext => ({ playerId, accountId })
@@ -91,6 +124,22 @@ describe('consumeHeart', () => {
     const successes = [first, second].filter((r) => r.ok)
     expect(successes).toHaveLength(1)
     expect(db._getDeviceHeart('pid-1')?.count).toBe(0)
+  })
+
+  it('Phase7 (Phase3+6): if DELETE /api/device completes between the regen-settle read and the atomic UPDATE, the failure is reported without resurrecting a device_hearts row for the deleted identity', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDevice('pid-1', 'fake-hash', 1)
+    db._seedDeviceHeart('pid-1', 1, now)
+
+    const racedDb = dbThatDeletesDeviceJustBeforeConsumeUpdate(db, 'pid-1')
+    const result = await consumeHeart(racedDb as never, deviceAuth('pid-1'), now)
+
+    expect(result).toEqual({ ok: false, remaining: 0, reason: 'insufficient' })
+    // deleteDeviceが行を消した後、getEffectiveHeartStateの「無ければ作る」ロジックに
+    // よって復活していないこと。
+    expect(db._getDeviceHeart('pid-1')).toBeUndefined()
+    expect(db._hasDeviceCredential('pid-1')).toBe(false)
   })
 })
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRewardSession, processSsvCallback, verifyGoogleSsvSignature } from './admobSsv'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import type { AuthContext } from './auth'
+import { deleteDevice } from './accountDeletion'
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -109,13 +110,22 @@ describe('verifyGoogleSsvSignature', () => {
   })
 })
 
-const deviceAuth = (playerId: string): AuthContext => ({ playerId, accountId: null })
+/**
+ * 本番ではprocessSsvCallbackのgrantHeart直前に追加したidentityStillExistsチェックが、
+ * createRewardSession時点で既に存在していたdevice_credentials/accounts行を見る
+ * （セッション作成はauthenticateRequest済みのリクエストからしか呼ばれない）。
+ * ここでは実際にfake D1へその行を用意しておく。
+ */
+function deviceAuth(db: ReturnType<typeof createAuthFakeD1Database>, playerId: string): AuthContext {
+  db._seedDevice(playerId, 'fake-hash', 1)
+  return { playerId, accountId: null }
+}
 
 describe('processSsvCallback (end to end)', () => {
   it('grants +1 heart when everything checks out, bound to the session recipient (not the callback body)', async () => {
     const db = createAuthFakeD1Database()
     db._seedDeviceHeart('pid-1', 2, Date.now())
-    const sessionId = await createRewardSession(db as never, deviceAuth('pid-1'), Date.now())
+    const sessionId = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), Date.now())
 
     const { url, keyId, base64PublicKey } = await buildSignedCallback({
       ad_network: '5450213213286189855',
@@ -131,7 +141,7 @@ describe('processSsvCallback (end to end)', () => {
 
   it('rejects when the signature is invalid, regardless of a valid session', async () => {
     const db = createAuthFakeD1Database()
-    const sessionId = await createRewardSession(db as never, deviceAuth('pid-1'), Date.now())
+    const sessionId = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), Date.now())
     stubKeyServer([{ keyId: 1, base64: 'irrelevant' }])
 
     const result = await processSsvCallback(db as never, new URL(`https://example.com/api/ads/ssv-callback?custom_data=${sessionId}&signature=bad&key_id=1`), Date.now())
@@ -150,7 +160,7 @@ describe('processSsvCallback (end to end)', () => {
   it('prevents replaying the same transaction_id into a second grant', async () => {
     const db = createAuthFakeD1Database()
     db._seedDeviceHeart('pid-1', 2, Date.now())
-    const session1 = await createRewardSession(db as never, deviceAuth('pid-1'), Date.now())
+    const session1 = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), Date.now())
     const first = await buildSignedCallback({ reward_amount: '1', transaction_id: 'txn-replay', custom_data: session1 })
     stubKeyServer([{ keyId: first.keyId, base64: first.base64PublicKey }])
     const firstResult = await processSsvCallback(db as never, new URL(first.url), Date.now())
@@ -158,7 +168,7 @@ describe('processSsvCallback (end to end)', () => {
 
     // 同じtransaction_idで、別のsession（別の受取人）を名乗って再送しても、reward_idの
     // 重複チェックで弾かれる(二重付与にならない)。
-    const session2 = await createRewardSession(db as never, deviceAuth('pid-2'), Date.now())
+    const session2 = await createRewardSession(db as never, deviceAuth(db, 'pid-2'), Date.now())
     const second = await buildSignedCallback({ reward_amount: '1', transaction_id: 'txn-replay', custom_data: session2 })
     stubKeyServer([{ keyId: second.keyId, base64: second.base64PublicKey }])
     const secondResult = await processSsvCallback(db as never, new URL(second.url), Date.now())
@@ -168,7 +178,7 @@ describe('processSsvCallback (end to end)', () => {
   it('rejects reusing the same session_id for a second callback', async () => {
     const db = createAuthFakeD1Database()
     db._seedDeviceHeart('pid-1', 2, Date.now())
-    const sessionId = await createRewardSession(db as never, deviceAuth('pid-1'), Date.now())
+    const sessionId = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), Date.now())
 
     const first = await buildSignedCallback({ reward_amount: '1', transaction_id: 'txn-a', custom_data: sessionId })
     stubKeyServer([{ keyId: first.keyId, base64: first.base64PublicKey }])
@@ -186,17 +196,44 @@ describe('processSsvCallback (end to end)', () => {
     db._seedDeviceHeart('pid-1', 5, now)
 
     for (let i = 0; i < 3; i++) {
-      const sessionId = await createRewardSession(db as never, deviceAuth('pid-1'), now)
+      const sessionId = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), now)
       const signed = await buildSignedCallback({ reward_amount: '1', transaction_id: `txn-cap-${i}`, custom_data: sessionId })
       stubKeyServer([{ keyId: signed.keyId, base64: signed.base64PublicKey }])
       const result = await processSsvCallback(db as never, new URL(signed.url), now)
       expect(result.ok).toBe(true)
     }
 
-    const fourthSession = await createRewardSession(db as never, deviceAuth('pid-1'), now)
+    const fourthSession = await createRewardSession(db as never, deviceAuth(db, 'pid-1'), now)
     const fourth = await buildSignedCallback({ reward_amount: '1', transaction_id: 'txn-cap-3', custom_data: fourthSession })
     stubKeyServer([{ keyId: fourth.keyId, base64: fourth.base64PublicKey }])
     const fourthResult = await processSsvCallback(db as never, new URL(fourth.url), now)
     expect(fourthResult).toEqual({ ok: false, reason: 'daily_cap_reached' })
+  })
+
+  it('Phase7 (Phase5+6): if the recipient deletes their own device while verifyGoogleSsvSignature\'s key-server round-trip is in flight, the grant is rejected instead of resurrecting a deleted identity\'s heart row', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-deleted-mid-flight')
+    db._seedDeviceHeart(auth.playerId, 2, Date.now())
+    const sessionId = await createRewardSession(db as never, auth, Date.now())
+
+    const { url, keyId, base64PublicKey } = await buildSignedCallback({
+      ad_network: '5450213213286189855',
+      reward_amount: '1',
+      transaction_id: 'txn-ssv-deleted-mid-flight',
+      custom_data: sessionId,
+    })
+
+    // verifyGoogleSsvSignature()がGoogleの鍵配布サーバーへネットワーク往復している間に、
+    // 別のリクエスト（DELETE /api/device）がこのidentityの行を削除し終える、という
+    // レースを再現する: 鍵取得のfetchモック自体の中で削除を実行してから鍵を返す。
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await deleteDevice(db as never, auth.playerId)
+      return new Response(JSON.stringify({ keys: [{ keyId, pem: '', base64: base64PublicKey }] }), { status: 200 })
+    }))
+
+    const result = await processSsvCallback(db as never, new URL(url), Date.now())
+    expect(result).toEqual({ ok: false, reason: 'identity_deleted' })
+    // 削除されたはずのplayer_idへ向けて、device_heartsの行が復活していないこと。
+    expect(db._getDeviceHeart(auth.playerId)).toBeUndefined()
   })
 })

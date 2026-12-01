@@ -11,6 +11,7 @@ import {
 import { getPassState } from './entitlementsRepository'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import type { AuthContext } from './auth'
+import { deleteDevice } from './accountDeletion'
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -47,7 +48,17 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const deviceAuth = (playerId: string): AuthContext => ({ playerId, accountId: null })
+/**
+ * 本番ではverifyAndGrantPurchaseが呼ばれる時点でauthenticateRequest()が既に
+ * device_credentials/accountsの行の存在を確認済み（＝identityStillExistsが
+ * 真になるのは当然の前提）。ユニットテストではauthenticateRequestを経由せず
+ * AuthContextを直接組み立てるため、Phase7で追加したidentityStillExistsチェックに
+ * 対応して、ここでも実際にfake D1へdevice_credentials行を用意しておく。
+ */
+function deviceAuth(db: ReturnType<typeof createAuthFakeD1Database>, playerId: string): AuthContext {
+  db._seedDevice(playerId, 'fake-hash', 1)
+  return { playerId, accountId: null }
+}
 
 describe('deriveAppAccountToken / expectedAppAccountTokenIdentity', () => {
   it('is deterministic: the same identity always yields the same UUID', async () => {
@@ -128,7 +139,7 @@ describe('fetchTransactionInfo', () => {
 describe('verifyAndGrantPurchase', () => {
   it('grants DOPA_PASS when the transaction matches the expected product/bundle/appAccountToken', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
 
     vi.stubGlobal(
@@ -159,7 +170,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('rejects a transaction whose appAccountToken belongs to a different identity (anti-impersonation)', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const someoneElsesToken = await deriveAppAccountToken('device:someone-else')
 
     vi.stubGlobal(
@@ -190,7 +201,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('restore-after-device-change: a guest who already verified this transaction under an old device identity can re-verify it under a brand-new device identity and still get granted', async () => {
     const db = createAuthFakeD1Database()
-    const oldDeviceAuth = deviceAuth('pid-old-device')
+    const oldDeviceAuth = deviceAuth(db, 'pid-old-device')
     const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
 
     vi.stubGlobal(
@@ -219,7 +230,7 @@ describe('verifyAndGrantPurchase', () => {
 
     // 2回目: 機種変更した新しいデバイス（全く別のplayerId、appAccountTokenは当然不一致）が、
     // StoreKitのrestoreで同じtransactionIdを取得し、同じtransactionIdで検証を試みる。
-    const newDeviceAuth = deviceAuth('pid-new-device-after-upgrade')
+    const newDeviceAuth = deviceAuth(db, 'pid-new-device-after-upgrade')
     const restored = await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-1', Date.now())
     expect(restored).toEqual({ ok: true, alreadyProcessed: false })
 
@@ -235,7 +246,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('restore-after-device-change path does not grant for a transactionId that was never verified by anyone (true impersonation, not restore)', async () => {
     const db = createAuthFakeD1Database()
-    const attackerAuth = deviceAuth('pid-attacker')
+    const attackerAuth = deviceAuth(db, 'pid-attacker')
     const victimToken = await deriveAppAccountToken('device:pid-real-victim')
 
     vi.stubGlobal(
@@ -269,7 +280,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('a refund on the original purchase also revokes the pass from every identity that restored it', async () => {
     const db = createAuthFakeD1Database()
-    const oldDeviceAuth = deviceAuth('pid-old-device-2')
+    const oldDeviceAuth = deviceAuth(db, 'pid-old-device-2')
     const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
 
     vi.stubGlobal(
@@ -293,7 +304,7 @@ describe('verifyAndGrantPurchase', () => {
     )
 
     await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-refund', Date.now())
-    const newDeviceAuth = deviceAuth('pid-new-device-2')
+    const newDeviceAuth = deviceAuth(db, 'pid-new-device-2')
     await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-refund', Date.now())
     expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(true)
     expect((await getPassState(db as never, newDeviceAuth)).owned).toBe(true)
@@ -306,7 +317,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('rejects a transaction for a different product id', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
 
     vi.stubGlobal(
@@ -335,7 +346,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('rejects a revoked (refunded) transaction without granting anything', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
 
     vi.stubGlobal(
@@ -367,7 +378,7 @@ describe('verifyAndGrantPurchase', () => {
 
   it('is idempotent: re-verifying the same already-processed transaction does not double-grant or error', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
 
     vi.stubGlobal(
@@ -395,12 +406,106 @@ describe('verifyAndGrantPurchase', () => {
     expect(first).toEqual({ ok: true, alreadyProcessed: false })
     expect(second).toEqual({ ok: true, alreadyProcessed: true })
   })
+
+  it('Phase7 (Phase4+6): if the caller deletes their own device while Apple\'s API round-trip is in flight, the grant is rejected instead of resurrecting a deleted identity\'s entitlement row', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-deleted-mid-flight')
+    const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+
+    // fetchTransactionInfo()のApple App Store Server APIへのネットワーク往復中に、
+    // 別のリクエスト（DELETE /api/device）がこのidentityの行を削除し終える、という
+    // レースを再現する: fetchのモック自体の中で削除を実行してから応答を返す。
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await deleteDevice(db as never, auth.playerId)
+        return new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-deleted-mid-flight',
+              originalTransactionId: 'txn-deleted-mid-flight',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: expectedToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, testEnv, auth, 'txn-deleted-mid-flight', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'identity_deleted' })
+    // 削除されたはずのplayer_idへ向けて、device_entitlementsの行が復活していないこと。
+    expect((await getPassState(db as never, auth)).owned).toBe(false)
+  })
+
+  it('Phase7 (Phase4+6): the restore-after-device-change rescue path also rejects a grant if the restoring identity is deleted mid-flight', async () => {
+    const db = createAuthFakeD1Database()
+    const oldDeviceAuth = deviceAuth(db, 'pid-old-device-3')
+    const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-restore-deleted',
+              originalTransactionId: 'orig-restore-deleted',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: oldToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+    // 1回目: 元のデバイスで正規に購入・検証済み（restore救済の対象になる記録を作る）。
+    await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-deleted', Date.now())
+
+    // 2回目: 機種変更した新しいデバイスがrestoreを試みるが、Apple API往復の最中に
+    // 当の新デバイス自身がDELETE /api/deviceで削除される（アプリをアンインストールした
+    // 直後にバックグラウンドでrestoreが走っていた、等のシナリオ）。
+    const newDeviceAuth = deviceAuth(db, 'pid-new-device-3')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await deleteDevice(db as never, newDeviceAuth.playerId)
+        return new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-restore-deleted',
+              originalTransactionId: 'orig-restore-deleted',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: oldToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+
+    const restored = await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-deleted', Date.now())
+    expect(restored).toEqual({ ok: false, reason: 'identity_deleted' })
+    expect((await getPassState(db as never, newDeviceAuth)).owned).toBe(false)
+    // 元のデバイス側の正規の付与自体は無関係に残っている。
+    expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(true)
+  })
 })
 
 describe('revokePassForOriginalTransaction', () => {
   it('revokes the DOPA_PASS entitlement of whoever owned the refunded original transaction', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth('pid-1')
+    const auth = deviceAuth(db, 'pid-1')
     const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
 
     vi.stubGlobal(

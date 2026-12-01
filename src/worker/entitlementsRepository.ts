@@ -182,8 +182,13 @@ export async function consumeHeart(db: D1Database, auth: AuthContext, nowMs: num
         .run()
 
   if (!result.meta || result.meta.changes === 0) {
-    const current = await getEffectiveHeartState(db, auth, nowMs)
-    return { ok: false, remaining: current.count, reason: 'insufficient' }
+    // ここで改めてgetEffectiveHeartState()を呼ばない——もし行が無い理由が「本当にcount=0」
+    // ではなく「このリクエストの処理中にDELETE /api/device・/api/accountが先に完了した」
+    // 場合、getEffectiveHeartStateの「行が無ければ作る」ロジックが、既に削除されたはずの
+    // identityへ向けてdevice_hearts/account_heartsの行を復活させてしまう
+    // （削除直後のレースでのみ発生する、ごく小さな既知の穴を閉じる）。残高を報告する
+    // だけの目的でDBへ書き込みを発生させる必要は無いため、常に0を返す。
+    return { ok: false, remaining: 0, reason: 'insufficient' }
   }
   const after = await getEffectiveHeartState(db, auth, nowMs)
   return { ok: true, remaining: after.count, bypassed: false }

@@ -1,4 +1,5 @@
 import type { AuthContext } from './auth'
+import { identityStillExists } from './auth'
 import { grantPass } from './entitlementsRepository'
 
 /**
@@ -197,7 +198,10 @@ export function expectedAppAccountTokenIdentity(auth: AuthContext): string {
 
 export type VerifyPurchaseResult =
   | { ok: true; alreadyProcessed: boolean }
-  | { ok: false; reason: 'apple_lookup_failed' | 'wrong_product' | 'wrong_bundle' | 'token_mismatch' | 'revoked' | 'not_configured' }
+  | {
+      ok: false
+      reason: 'apple_lookup_failed' | 'wrong_product' | 'wrong_bundle' | 'token_mismatch' | 'revoked' | 'not_configured' | 'identity_deleted'
+    }
 
 /**
  * 購入検証のエントリポイント。Apple直接pull→商品ID/バンドルID/リファンド状態の検証→
@@ -227,6 +231,13 @@ export async function verifyAndGrantPurchase(
 
   const existing = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(info.transactionId).first()
   if (existing) return { ok: true, alreadyProcessed: true }
+
+  // fetchTransactionInfo()のApple App Store Server APIへのネットワーク往復中に、
+  // 呼び出し元のidentity（device_credentials/accounts行）がDELETE /api/device・/api/account
+  // により既に削除されている可能性がある。その場合ここでgrantPassすると、
+  // 削除されたはずのidentityへ向けてaccount_entitlements/device_entitlementsの行が
+  // 復活してしまう（削除直後のレースでのみ発生する既知の穴を閉じる）。
+  if (!(await identityStillExists(db, auth))) return { ok: false, reason: 'identity_deleted' }
 
   await db
     .prepare(
@@ -275,6 +286,10 @@ async function handleRestoreOnTokenMismatch(
     .bind(info.transactionId, info.originalTransactionId)
     .first()
   if (!existingForTransaction) return { ok: false, reason: 'token_mismatch' }
+
+  // こちらもverifyAndGrantPurchase本体と同じ理由で、Apple側へのネットワーク往復中に
+  // 呼び出し元のidentityが削除されていないか、grantPassの直前に改めて確認する。
+  if (!(await identityStillExists(db, auth))) return { ok: false, reason: 'identity_deleted' }
 
   const restoreRecordId = `${info.transactionId}:restored:${auth.accountId ?? auth.playerId}`
   const alreadyRestoredHere = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(restoreRecordId).first()
