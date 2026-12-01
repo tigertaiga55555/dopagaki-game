@@ -870,13 +870,37 @@ function fakePrivateRoomNamespace() {
   }
 }
 
+/**
+ * Phase9（セキュリティ強化ラウンド、item 3）: handleCreatePrivateRoom/handleSendRoomInviteが
+ * authenticateRequest()必須になったため、本物の/api/auth/device-tokenエンドポイントを
+ * 経由してBearerトークンを発行する。testFakeD1.ts側に追加したdevice_credentials/accounts
+ * 最小実装（_seedDevice）を使う——authTestFakeD1.tsのregisterAndGetDeviceTokenと同じ発想だが、
+ * private_rooms/friendships等を持つこちらのfake D1専用。
+ */
+async function issueTestAuthToken(env: { CHALLENGE_DB: never; AUTH_SECRET: string }, playerId: string): Promise<string> {
+  const { generateDeviceSecret, sha256Hex } = await import('./auth')
+  const deviceSecret = generateDeviceSecret()
+  const deviceSecretHash = await sha256Hex(deviceSecret)
+  ;(env.CHALLENGE_DB as unknown as ReturnType<typeof createFakeD1Database>)._seedDevice(playerId, deviceSecretHash)
+  const tokenRes = await worker.fetch(
+    new Request('https://example.com/api/auth/device-token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId, deviceSecret }),
+    }),
+    env,
+  )
+  const { token } = (await tokenRes.json()) as { token: string }
+  return token
+}
+
 describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラウンド item 15 PRIVATE ROOM)', () => {
-  it('CHALLENGE_DB/PRIVATE_ROOMのいずれかが無ければnot_configuredを返す', async () => {
+  it('CHALLENGE_DB/PRIVATE_ROOM/AUTH_SECRETのいずれかが無ければnot_configuredを返す', async () => {
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host1', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+        body: JSON.stringify({ hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
       }),
       {} as never,
     )
@@ -885,26 +909,47 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     if (!body.ok) expect(body.error).toBe('not_configured')
   })
 
-  it('hostPlayerId/hostProfile欠落は400 invalid_input', async () => {
+  it('認証無しでは401 unauthorized（hostPlayerIdをbodyで詐称できない）', async () => {
     const db = createFakeD1Database()
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
-    const res = await worker.fetch(
-      new Request('https://example.com/api/rooms/private', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) }),
-      env,
-    )
-    expect(res.status).toBe(400)
-  })
-
-  it('DOPA PASS未所持のhostPlayerIdは403 pass_required（クライアント側のpaywallゲートに依存しない）', async () => {
-    const db = createFakeD1Database()
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' as never }
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'no-pass-host', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+        body: JSON.stringify({ hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
       }),
       env,
+    )
+    expect(res.status).toBe(401)
+  })
+
+  it('hostProfile欠落は400 invalid_input', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    db._seedDeviceEntitlement('host1', 1000)
+    const token = await issueTestAuthToken(env, 'host1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({}),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('DOPA PASS未所持の認証済みplayerIdは403 pass_required（クライアント側のpaywallゲートに依存しない）', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'no-pass-host')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+      }),
+      env as never,
     )
     expect(res.status).toBe(403)
     const body = (await res.json()) as ChallengeApiResult<never>
@@ -912,17 +957,35 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     if (!body.ok) expect(body.error).toBe('pass_required')
   })
 
-  it('新規ホストの作成は201・roomCodeを返す（DOPA PASS所持者）', async () => {
+  it('他人のhostPlayerIdをbodyで送っても無視され、自分自身の認証済みplayerIdでルームが作られる（なりすまし不可）', async () => {
     const db = createFakeD1Database()
-    db._seedDeviceEntitlement('host1', 1000)
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    db._seedDeviceEntitlement('real-pass-owner', 1000) // 攻撃者が詐称しようとする、PASSを本当に持つ別人
+    const attackerToken = await issueTestAuthToken(env, 'attacker') // 攻撃者自身はPASS未所持
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host1', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${attackerToken}` },
+        body: JSON.stringify({ hostPlayerId: 'real-pass-owner', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
       }),
-      env,
+      env as never,
+    )
+    // bodyのhostPlayerId(='real-pass-owner')は無視され、トークンのplayerId(='attacker')で判定されるため403になる。
+    expect(res.status).toBe(403)
+  })
+
+  it('新規ホストの作成は201・roomCodeを返す（DOPA PASS所持者）', async () => {
+    const db = createFakeD1Database()
+    db._seedDeviceEntitlement('host1', 1000)
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+      }),
+      env as never,
     )
     expect(res.status).toBe(201)
     const body = (await res.json()) as ChallengeApiResult<{ roomCode: string }>
@@ -930,18 +993,20 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     expect(typeof body.value.roomCode).toBe('string')
   })
 
-  it('アカウント連携済みhostPlayerIdはアカウント単位のDOPA PASSでも作成できる', async () => {
+  it('アカウント連携済みplayerIdはアカウント単位のDOPA PASSでも作成できる', async () => {
     const db = createFakeD1Database()
+    db._seedAccount('acct-1')
     db._linkDeviceToAccount('host-linked', 'acct-1')
     db._seedAccountEntitlement('acct-1', 1000)
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host-linked')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host-linked', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
       }),
-      env,
+      env as never,
     )
     expect(res.status).toBe(201)
   })
@@ -949,16 +1014,17 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
   it('同じホストが2回目に作成を試みると、既存roomCodeへ戻す（新規作成しない）', async () => {
     const db = createFakeD1Database()
     db._seedDeviceEntitlement('host1', 1000)
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const profile = { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
 
     const first = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host1', hostProfile: profile }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: profile }),
       }),
-      env,
+      env as never,
     )
     const firstBody = (await first.json()) as ChallengeApiResult<{ roomCode: string }>
     if (!firstBody.ok) throw new Error('expected success')
@@ -966,10 +1032,10 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     const second = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host1', hostProfile: profile }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: profile }),
       }),
-      env,
+      env as never,
     )
     expect(second.status).toBe(200)
     const secondBody = (await second.json()) as ChallengeApiResult<{ roomCode: string }>
@@ -988,24 +1054,25 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
   it('GET /api/rooms/private/active/:hostPlayerId: 作成前はnull、作成後はそのroomCode', async () => {
     const db = createFakeD1Database()
     db._seedDeviceEntitlement('host1', 1000)
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
 
-    const before = await worker.fetch(new Request('https://example.com/api/rooms/private/active/host1'), env)
+    const before = await worker.fetch(new Request('https://example.com/api/rooms/private/active/host1'), env as never)
     expect(await before.json()).toEqual({ ok: true, roomCode: null })
 
     const profile = { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
     const created = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ hostPlayerId: 'host1', hostProfile: profile }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hostProfile: profile }),
       }),
-      env,
+      env as never,
     )
     const createdBody = (await created.json()) as ChallengeApiResult<{ roomCode: string }>
     if (!createdBody.ok) throw new Error('expected success')
 
-    const after = await worker.fetch(new Request('https://example.com/api/rooms/private/active/host1'), env)
+    const after = await worker.fetch(new Request('https://example.com/api/rooms/private/active/host1'), env as never)
     expect(await after.json()).toEqual({ ok: true, roomCode: createdBody.value.roomCode })
   })
 
@@ -1306,32 +1373,49 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     await seedHostedRoom(db, 'host1', 'ABCDEF')
     db._seedFriendship('host1', 'friend1')
     db._seedPublicProfile('host1', 'ホスト太郎')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: true })
     const repo = createD1PrivateRoomRepository(db as never)
     expect(await repo.listPendingInvitesForPlayer('friend1')).toEqual([{ roomCode: 'ABCDEF', fromPlayerId: 'host1', createdAt: expect.any(Number) }])
   })
 
-  it('ホストでない人が送ろうとするとnot_host', async () => {
+  it('認証無しでは401 unauthorized（fromPlayerIdをbodyで詐称できない）', async () => {
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
-    db._seedFriendship('guest1', 'friend1')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' as never }
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'guest1', toPlayerId: 'friend1' }),
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
       env,
+    )
+    expect(res.status).toBe(401)
+  })
+
+  it('ホストでない人が送ろうとするとnot_host（他人のfromPlayerIdを詐称してもトークンのplayerIdが使われるので無意味）', async () => {
+    const db = createFakeD1Database()
+    await seedHostedRoom(db, 'host1', 'ABCDEF')
+    db._seedFriendship('guest1', 'friend1')
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'guest1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
+      }),
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'not_host' })
   })
@@ -1339,14 +1423,15 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
   it('フレンドでない相手にはnot_friends', async () => {
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'stranger1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'stranger1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'not_friends' })
   })
@@ -1357,14 +1442,15 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     db._seedFriendship('host1', 'friend1')
     const repo = createD1PrivateRoomRepository(db as never)
     await repo.recordMembership('friend1', 'ABCDEF', 1000)
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(2) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(2) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'already_member' })
   })
@@ -1373,14 +1459,15 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
     db._seedFriendship('host1', 'friend1')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(8) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(8) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'full' })
   })
@@ -1389,14 +1476,15 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
     db._seedFriendship('host1', 'friend1')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1, true) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1, true) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'room_closed' })
   })
@@ -1404,14 +1492,15 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
   it('自分自身へはself_invite', async () => {
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'host1' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ toPlayerId: 'host1' }),
       }),
-      env,
+      env as never,
     )
     expect(await res.json()).toEqual({ ok: false, reason: 'self_invite' })
   })
@@ -1420,15 +1509,16 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     const db = createFakeD1Database()
     await seedHostedRoom(db, 'host1', 'ABCDEF')
     db._seedFriendship('host1', 'friend1')
-    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never }
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomStatusNamespace(1) as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(env, 'host1')
     const send = () =>
       worker.fetch(
         new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+          headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ toPlayerId: 'friend1' }),
         }),
-        env,
+        env as never,
       )
     await send()
     const second = await send()
@@ -1437,12 +1527,12 @@ describe('worker fetch handler: POST /api/rooms/private/:roomCode/invite (item 7
     expect(await repo.listPendingInvitesForPlayer('friend1')).toHaveLength(1)
   })
 
-  it('CHALLENGE_DB/PRIVATE_ROOMのいずれかが無ければnot_configured', async () => {
+  it('CHALLENGE_DB/PRIVATE_ROOM/AUTH_SECRETのいずれかが無ければnot_configured', async () => {
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private/ABCDEF/invite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fromPlayerId: 'host1', toPlayerId: 'friend1' }),
+        body: JSON.stringify({ toPlayerId: 'friend1' }),
       }),
       {} as never,
     )

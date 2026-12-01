@@ -17,7 +17,7 @@ import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
-import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, lookupLinkedAccountId, registerDevice } from './auth'
+import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
 import {
   findOrCreateAccountByProviderIdentity,
   issueAuthNonce,
@@ -398,7 +398,6 @@ async function handleGetBattlePerformance(playerId: string, env: Env): Promise<R
 }
 
 interface CreatePrivateRoomBody {
-  hostPlayerId: string
   hostProfile: BattleOpponentProfile
 }
 
@@ -410,36 +409,37 @@ interface CreatePrivateRoomBody {
  * claimRoomForHostが既存行の制約違反を検出した場合、新規ルームを作らず既存のroomCodeを
  * そのまま返す——「2つ目を作ろうとしたら既存の部屋へ戻す」という仕様をここで満たす。
  *
- * 注記（最終報告書にも誠実に記載する既知のギャップ）: DOPA PASSを実際に所有しているかの
- * 検証自体は、今回まだ存在しないアカウント／決済認証システムの都合上、クライアント側の
- * 主張（entitlementRepository.ts）に依存したままである。サーバー側で確実に強制できるのは
- * 「同じhostPlayerIdから2つ目の有効な部屋は作れない」という部分だけであり、
- * 「このhostPlayerId自体が本当にPASS所有者か」はこのラウンドではまだ検証できない
- * （実際の決済プロバイダ統合時に、この関数の先頭に差し込むだけで済む、意図的に
- * 分離されたチェックポイント）。
+ * Phase9（セキュリティ強化ラウンド、item3+4）: 独立レビューで発見——以前はDOPA PASS所有
+ * チェックをクライアント主張のhostPlayerIdに対して行っていたため、PASSを実際に所有する
+ * 他人のplayerIdをbodyに詐称するだけで、その人物になりすましてルームを作成・占有できた
+ * （所有確認が「本物」になった後も、確認対象の身元自体が未確認だった）。authenticateRequest()
+ * で検証済みのBearerトークンからplayerId/accountIdを取得し、それ以外のいかなる値も
+ * 「このリクエストの主体は誰か」の判断には使わない——hostPlayerIdはもうbodyで受け取らない。
  */
 async function handleCreatePrivateRoom(request: Request, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB || !env.PRIVATE_ROOM) {
+  if (!env.CHALLENGE_DB || !env.PRIVATE_ROOM || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Private room backend is not configured on this environment yet' })
   }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
   const body = (await request.json()) as Partial<CreatePrivateRoomBody>
-  if (typeof body.hostPlayerId !== 'string' || body.hostPlayerId.length === 0 || !body.hostProfile) {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'hostPlayerId and hostProfile are required' })
+  if (!body.hostProfile) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'hostProfile is required' })
   }
+  const hostPlayerId = auth.playerId
 
   // クライアント側のpaywallゲートはUXのためのものに過ぎず、それをバイパスした直接リクエストを
-  // 防げない。ルーム作成という有料機能の実際の許可判定は、必ずここ(サーバー側)でDOPA PASSの
-  // 実所有状態を見て行う。hostPlayerIdがアカウント連携済みであれば、そのアカウント単位のPASSも
-  // 見る(アカウント経由で購入したユーザーが別デバイスから作成する場合も正しく許可するため)。
-  const hostAccountId = await lookupLinkedAccountId(env.CHALLENGE_DB, body.hostPlayerId)
-  const pass = await getPassState(env.CHALLENGE_DB, { playerId: body.hostPlayerId, accountId: hostAccountId })
+  // 防げない。ルーム作成という有料機能の実際の許可判定は、必ずここ(サーバー側)で認証済み
+  // identityのDOPA PASS実所有状態を見て行う（accountId連携済みなら自動的にアカウント単位）。
+  const pass = await getPassState(env.CHALLENGE_DB, auth)
   if (!pass.owned) {
     return json({ ok: false, error: 'pass_required' }, 403)
   }
 
   const repo = createD1PrivateRoomRepository(env.CHALLENGE_DB)
   const roomCode = generateRoomCode()
-  const claim = await repo.claimRoomForHost(body.hostPlayerId, roomCode, Date.now())
+  const claim = await repo.claimRoomForHost(hostPlayerId, roomCode, Date.now())
   const finalRoomCode = claim.ok ? roomCode : claim.existingRoomCode
 
   if (claim.ok) {
@@ -447,7 +447,7 @@ async function handleCreatePrivateRoom(request: Request, env: Env): Promise<Resp
     await stub.fetch('https://private-room.internal/internal/create', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ roomCode: finalRoomCode, hostPlayerId: body.hostPlayerId, hostProfile: body.hostProfile }),
+      body: JSON.stringify({ roomCode: finalRoomCode, hostPlayerId, hostProfile: body.hostProfile }),
     })
   }
 
@@ -491,7 +491,6 @@ async function handlePrivateRoomStatus(roomCode: string, env: Env): Promise<Resp
 }
 
 interface SendRoomInviteBody {
-  fromPlayerId: string
   toPlayerId: string
 }
 
@@ -507,28 +506,38 @@ export type SendRoomInviteReason = 'not_host' | 'not_friends' | 'already_member'
  * 満たせば必ずD1へ永続化する（オンライン/オフラインに関わらず常に書き込む——
  * 「今すぐ気づいてもらう」ためのライブpushは、この永続化が成功した場合の追加の
  * 最適化に過ぎず、ライブpushの成否が招待そのものの成否を左右しない）。
+ *
+ * Phase9（セキュリティ強化ラウンド、item3）: 独立レビューで発見——以前はfromPlayerIdを
+ * body主張のまま信用していたため、誰でも他人のfromPlayerIdを詐称して「ホスト本人として」
+ * 招待を送信できた（not_hostチェック自体は正しくても、チェック対象の身元が未確認だった）。
+ * handleCreatePrivateRoomと同じく、authenticateRequest()で検証済みのplayerIdのみを
+ * 送信者の身元として使う——fromPlayerIdはもうbodyで受け取らない。
  */
 async function handleSendRoomInvite(request: Request, roomCode: string, env: Env): Promise<Response> {
-  if (!env.CHALLENGE_DB || !env.PRIVATE_ROOM) {
+  if (!env.CHALLENGE_DB || !env.PRIVATE_ROOM || !env.AUTH_SECRET) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Private room backend is not configured on this environment yet' })
   }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+  const fromPlayerId = auth.playerId
+
   const body = (await request.json().catch(() => null)) as Partial<SendRoomInviteBody> | null
-  if (!body || typeof body.fromPlayerId !== 'string' || typeof body.toPlayerId !== 'string') {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'fromPlayerId and toPlayerId are required' })
+  if (!body || typeof body.toPlayerId !== 'string') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'toPlayerId is required' })
   }
-  if (body.fromPlayerId === body.toPlayerId) {
+  if (fromPlayerId === body.toPlayerId) {
     return json({ ok: false, reason: 'self_invite' satisfies SendRoomInviteReason }, 200)
   }
 
   const roomRepo = createD1PrivateRoomRepository(env.CHALLENGE_DB)
   const friendsRepo = createD1FriendsRepository(env.CHALLENGE_DB)
 
-  const hostRoomCode = await roomRepo.getActiveRoomForHost(body.fromPlayerId)
+  const hostRoomCode = await roomRepo.getActiveRoomForHost(fromPlayerId)
   if (hostRoomCode !== roomCode) {
     return json({ ok: false, reason: 'not_host' satisfies SendRoomInviteReason }, 200)
   }
 
-  const friends = await friendsRepo.areFriends(body.fromPlayerId, body.toPlayerId)
+  const friends = await friendsRepo.areFriends(fromPlayerId, body.toPlayerId)
   if (!friends) {
     return json({ ok: false, reason: 'not_friends' satisfies SendRoomInviteReason }, 200)
   }
@@ -548,11 +557,11 @@ async function handleSendRoomInvite(request: Request, roomCode: string, env: Env
     return json({ ok: false, reason: 'full' satisfies SendRoomInviteReason }, 200)
   }
 
-  await roomRepo.createRoomInvite(roomCode, body.fromPlayerId, body.toPlayerId, Date.now())
+  await roomRepo.createRoomInvite(roomCode, fromPlayerId, body.toPlayerId, Date.now())
 
   // ベストエフォートのライブpush（失敗しても招待自体の成否には影響しない——上でD1へ永続化済み）。
   if (env.PRESENCE_HUB) {
-    const fromProfile = await friendsRepo.getPublicProfile(body.fromPlayerId)
+    const fromProfile = await friendsRepo.getPublicProfile(fromPlayerId)
     if (fromProfile) {
       const presenceStub = env.PRESENCE_HUB.get(env.PRESENCE_HUB.idFromName('global'))
       await presenceStub

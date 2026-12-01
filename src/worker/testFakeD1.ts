@@ -34,6 +34,11 @@ export function createFakeD1Database() {
   const deviceEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>()
   const accountEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>()
   const accountDevices = new Map<string, string>()
+  // Phase 9（セキュリティ強化ラウンド、item 3）: handleCreatePrivateRoom/handleSendRoomInviteが
+  // authenticateRequest()必須になったため、本物の/api/auth/device-tokenエンドポイントを
+  // 経由してトークンを発行できるよう、device_credentials/accountsの最小限の読み書きを追加する。
+  const deviceCredentials = new Map<string, { device_secret_hash: string; token_version: number }>()
+  const accounts = new Map<string, { token_version: number }>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -231,6 +236,20 @@ export function createFakeD1Database() {
           const [accountId] = boundValues as [string]
           return (accountEntitlements.get(accountId) as T | undefined) ?? null
         }
+        if (query.startsWith('SELECT device_secret_hash, token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceCredentials.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT token_version FROM device_credentials WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          const row = deviceCredentials.get(playerId)
+          return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT token_version FROM accounts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          const row = accounts.get(accountId)
+          return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
         if (query.startsWith('SELECT * FROM challenges WHERE id = ?')) {
           const id = boundValues[0] as string
           return (rows.get(id) as T | undefined) ?? null
@@ -345,6 +364,13 @@ export function createFakeD1Database() {
     /** Phase 9 item 4: テストのセットアップ専用——このplayerIdをaccountIdに連携済みとして登録する近道。 */
     _linkDeviceToAccount(playerId: string, accountId: string) {
       accountDevices.set(playerId, accountId)
+    },
+    /** Phase 9 item 3: テストのセットアップ専用——/api/auth/device-tokenで本物のトークンを発行できるようにする近道。 */
+    _seedDevice(playerId: string, deviceSecretHash: string, tokenVersion = 1) {
+      deviceCredentials.set(playerId, { device_secret_hash: deviceSecretHash, token_version: tokenVersion })
+    },
+    _seedAccount(accountId: string, tokenVersion = 1) {
+      accounts.set(accountId, { token_version: tokenVersion })
     },
     /** item 75-77: テストのセットアップ専用——getPublicProfileが何かを返すようにする近道。 */
     _seedPublicProfile(playerId: string, nickname: string) {
