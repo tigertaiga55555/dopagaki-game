@@ -2,6 +2,16 @@ name = "dopagaki-game"
 compatibility_date = "2026-10-21"
 main = "src/worker/index.ts"
 
+[vars]
+# iOS化・認証基盤ラウンド（設計書§9）: Worker実行時に「Production環境かどうか」を
+# 判定するための非シークレット変数。vite.config.tsのisProductionBuild()はクライアント
+# バンドル側の判定（ビルド時にWORKERS_CI_BRANCHを見る）であり、Workerランタイム側には
+# 対応する判定手段が無かったため追加した。QA専用のDOPA PASS付与エンドポイント
+# （/api/dev/grant-pass）はこの値が"preview"の時だけ動作する——本番用のwrangler.toml
+# 環境（将来CEOが追加する際）がこの値を"production"等へ変えるか省略するだけで、
+# 既存の確認用コードをそのまま残してもProductionでは到達不能になる。
+ENVIRONMENT = "preview"
+
 [assets]
 directory = "./dist"
 not_found_handling = "single-page-application"

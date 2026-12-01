@@ -1793,6 +1793,130 @@ describe('worker fetch handler: POST /api/auth/otp/request・POST /api/auth/otp/
   })
 })
 
+async function registerAndGetDeviceToken(env: { CHALLENGE_DB: never; AUTH_SECRET: string }, playerId: string): Promise<string> {
+  const registerRes = await worker.fetch(
+    new Request('https://example.com/api/device/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId }),
+    }),
+    env,
+  )
+  const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+  const tokenRes = await worker.fetch(
+    new Request('https://example.com/api/auth/device-token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId, deviceSecret }),
+    }),
+    env,
+  )
+  const { token } = (await tokenRes.json()) as { token: string }
+  return token
+}
+
+describe('worker fetch handler: /api/me/state・/api/me/heart/*・/api/dev/grant-pass（iOS化・認証基盤ラウンド、設計書§9,10）', () => {
+  it('認証無しでは/api/me/stateは401', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/me/state'), { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('新規デバイスは所持PASS無し・Heart5個から始まる', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(new Request('https://example.com/api/me/state', { headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: boolean; pass: { owned: boolean }; heart: { count: number } }
+    expect(body.pass.owned).toBe(false)
+    expect(body.heart.count).toBe(5)
+  })
+
+  it('/api/dev/grant-passでPASSを付与できる(Previewのみ)。付与後は/api/me/heart/consumeが残高を変えない', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret', ENVIRONMENT: 'preview' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+
+    const grantRes = await worker.fetch(
+      new Request('https://example.com/api/dev/grant-pass', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ isLaunchCampaignPurchaser: false }),
+      }),
+      env as never,
+    )
+    expect(grantRes.status).toBe(200)
+
+    const consumeRes = await worker.fetch(
+      new Request('https://example.com/api/me/heart/consume', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
+      env as never,
+    )
+    const consumeBody = (await consumeRes.json()) as { ok: boolean; bypassed: boolean; remaining: number }
+    expect(consumeBody).toEqual({ ok: true, bypassed: true, remaining: 5 })
+  })
+
+  it('/api/dev/grant-passはENVIRONMENT!==previewの間は404（本番相当では到達不能）', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } // ENVIRONMENT未設定
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/dev/grant-pass', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({}),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(404)
+  })
+
+  it('非所有者がHeart0個の状態で消費しようとすると409になる', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    db._seedDeviceHeart('pid-1', 0, Date.now())
+    const res = await worker.fetch(
+      new Request('https://example.com/api/me/heart/consume', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
+      env as never,
+    )
+    expect(res.status).toBe(409)
+  })
+
+  it('/api/me/heart/grantはsourceがrewarded_ad/share_rewardでなければ400', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/me/heart/grant', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ source: 'something_else' }),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('/api/me/heart/grant(source: rewarded_ad)は+1する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    db._seedDeviceHeart('pid-1', 5, Date.now())
+    const res = await worker.fetch(
+      new Request('https://example.com/api/me/heart/grant', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ source: 'rewarded_ad' }),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: boolean; remaining: number }
+    expect(body.remaining).toBe(6)
+  })
+})
+
 describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
   it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
     const res = await worker.fetch(

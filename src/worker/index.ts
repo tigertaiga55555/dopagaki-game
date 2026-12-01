@@ -19,6 +19,7 @@ import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
 import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
 import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
+import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -792,6 +793,10 @@ async function handleVerifyOtp(request: Request, env: Env): Promise<Response> {
   const nowMs = Date.now()
   const accountId = await findOrCreateAccountByEmail(env.CHALLENGE_DB, body.email, nowMs)
   await linkDeviceToAccount(env.CHALLENGE_DB, auth.playerId, accountId, nowMs)
+  // デバイス単体で貯めていたDOPA PASS・Heartを、アカウント側へ「コピー」する（移動ではない
+  // ——device側の行はIAP restore等のために残す）。既にアカウント側に実績がある場合は
+  // 二重クレジットしない（promoteDeviceToAccount内部のON CONFLICT DO NOTHING等）。
+  await promoteDeviceToAccount(env.CHALLENGE_DB, auth.playerId, accountId, nowMs)
 
   // 連携直後、クライアントが2回目のリクエストを往復させずに済むよう、新しい状態を
   // 反映した新トークンをここで即座に発行する（直前にbumpDeviceTokenVersionしたばかりの
@@ -802,6 +807,87 @@ async function handleVerifyOtp(request: Request, env: Env): Promise<Response> {
     .first<{ token_version: number }>()
   const token = await buildTokenForPlayer(env.CHALLENGE_DB, env.AUTH_SECRET, auth.playerId, deviceRow?.token_version ?? 1, nowMs)
   return json({ ok: true, accountId, token, expiresAtMs: nowMs + TOKEN_TTL_MS }, 200)
+}
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§9,10）: このユーザー（ゲスト=デバイス単位／
+ * アカウント連携済み=アカウント単位）の、サーバー権威のDOPA PASS所有状態＋Heart残高。
+ * クライアントのlocalStorageの値は一切参照しない——必ず認証済みのplayerId/accountIdから
+ * D1上の実データだけを返す。
+ */
+async function handleGetMeState(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const nowMs = Date.now()
+  const [pass, heart] = await Promise.all([getPassState(env.CHALLENGE_DB, auth), getEffectiveHeartState(env.CHALLENGE_DB, auth, nowMs)])
+  return json({ ok: true, pass, heart }, 200)
+}
+
+/**
+ * countdown開始時のHeart消費。DOPA PASS所有者は残高を変更せず常に成功する
+ * （entitlementsRepository.consumeHeart参照）。原子的な条件付きUPDATEのため、
+ * 同じ識別子への同時リクエストが二重に消費を成功させることはない。
+ */
+async function handleConsumeHeart(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const result = await consumeHeart(env.CHALLENGE_DB, auth, Date.now())
+  if (!result.ok) return json({ ok: false, error: result.reason, remaining: result.remaining }, 409)
+  return json({ ok: true, remaining: result.remaining, bypassed: result.bypassed }, 200)
+}
+
+type GrantHeartSource = 'rewarded_ad' | 'share_reward'
+function isGrantHeartSource(value: unknown): value is GrantHeartSource {
+  return value === 'rewarded_ad' || value === 'share_reward'
+}
+
+/**
+ * リワード広告視聴・X結果シェア報酬の+1付与。1日の上限は呼び出し元の既存クライアント側
+ * カウンター（utils/rewardedAdStorage.ts・share/shareRewardRepository.ts）がこのラウンドでは
+ * まだ引き続き管理する——広告視聴自体の真正性検証（AdMob SSV）はPhase5で別途行う。
+ * ここでは「サーバーのHeart残高を実際に動かす」唯一の経路だけを提供する。
+ */
+async function handleGrantHeart(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ source: string }> | null
+  if (!body || !isGrantHeartSource(body.source)) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'source must be rewarded_ad or share_reward' })
+  }
+
+  const state = await grantHeart(env.CHALLENGE_DB, auth, Date.now(), 1)
+  return json({ ok: true, remaining: state.count }, 200)
+}
+
+/**
+ * QA専用: DOPA PASSの付与（実決済を一切介さない）。env.ENVIRONMENT !== 'preview'の間は
+ * 404を返し、本番相当の環境では到達不能にする（wrangler.toml参照）。
+ */
+async function handleDevGrantPass(request: Request, env: Env): Promise<Response> {
+  if (env.ENVIRONMENT !== 'preview') {
+    return json({ ok: false, error: 'not_found' }, 404)
+  }
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ isLaunchCampaignPurchaser: boolean }> | null
+  await grantPass(env.CHALLENGE_DB, auth, Date.now(), 'qa_dev', body?.isLaunchCampaignPurchaser === true)
+  return json({ ok: true }, 200)
 }
 
 /**
@@ -922,6 +1008,20 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/auth/otp/verify' && request.method === 'POST') {
       return handleVerifyOtp(request, env)
+    }
+
+    // iOS化・認証基盤ラウンド（設計書§9,10）: DOPA PASS/Heartのserver-authoritative API。
+    if (url.pathname === '/api/me/state' && request.method === 'GET') {
+      return handleGetMeState(request, env)
+    }
+    if (url.pathname === '/api/me/heart/consume' && request.method === 'POST') {
+      return handleConsumeHeart(request, env)
+    }
+    if (url.pathname === '/api/me/heart/grant' && request.method === 'POST') {
+      return handleGrantHeart(request, env)
+    }
+    if (url.pathname === '/api/dev/grant-pass' && request.method === 'POST') {
+      return handleDevGrantPass(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する

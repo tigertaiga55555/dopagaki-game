@@ -35,6 +35,8 @@ declare global {
     RESEND_API_KEY?: string
     /** 同上: 送信元アドレス（Resendで検証済みの独自ドメインをCEOが設定する想定）。未設定時はResendのテスト用送信元を使う。 */
     RESEND_FROM_ADDRESS?: string
+    /** iOS化・認証基盤ラウンド（設計書§9）: wrangler.tomlの[vars]由来。"preview"の時だけQA専用エンドポイントが動作する。 */
+    ENVIRONMENT?: string
   }
 }
 

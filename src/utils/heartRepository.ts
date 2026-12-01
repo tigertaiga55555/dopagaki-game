@@ -23,9 +23,9 @@
  * 状態をUIには一切出さない）。
  */
 
-export const HEART_CAP = 5
-export const HEART_REGEN_MS = 20 * 60 * 1000
-const HEART_INITIAL_COUNT = 5
+import { HEART_CAP, HEART_INITIAL_COUNT, HEART_REGEN_MS, settleHeartState } from '../heart/heartEngine'
+
+export { HEART_CAP, HEART_REGEN_MS }
 
 const HEART_STATE_KEY = 'dopagaki:heartStateV1'
 
@@ -68,20 +68,8 @@ function loadOrInitState(now: number): StoredHeartState {
   return initial
 }
 
-/**
- * 自然回復の清算。所持数がHEART_CAP以上なら何もしない（一時停止中）。HEART_CAP未満の
- * 間だけ、経過時間からHEART_REGEN_MSごとに1回復させ、消費しきれなかった余り時間は
- * `lastUpdateAt`を`ticks * HEART_REGEN_MS`ぶんだけ進めることで保持する（次回アクセス時に
- * 続きから数えられるようにするため、`now`へ丸めて進めない）。
- */
-function settle(state: StoredHeartState, now: number): StoredHeartState {
-  if (state.count >= HEART_CAP) return state
-  const elapsed = now - state.lastUpdateAt
-  if (elapsed <= 0) return state
-  const ticks = Math.floor(elapsed / HEART_REGEN_MS)
-  if (ticks <= 0) return state
-  return { count: Math.min(HEART_CAP, state.count + ticks), lastUpdateAt: state.lastUpdateAt + ticks * HEART_REGEN_MS }
-}
+/** 自然回復の清算本体はheart/heartEngine.ts（サーバー側と共有する純粋関数）へ委譲する。 */
+const settle = settleHeartState
 
 export interface HeartRepository {
   /** 自然回復を清算した上での、現在の所持Heart数（5を超えて持てる設計のため上限なし）。 */

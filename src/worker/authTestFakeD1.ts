@@ -14,6 +14,10 @@ export function createAuthFakeD1Database() {
   const accounts = new Map<string, { email: string; token_version: number }>()
   const accountDevices = new Map<string, string>() // player_id -> account_id
   const otpCodes = new Map<string, { code_hash: string; expires_at: number; attempts: number; requested_at: number; consumed: number }>()
+  const deviceEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>() // player_id -> DOPA_PASS row
+  const accountEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>() // account_id -> DOPA_PASS row
+  const deviceHearts = new Map<string, { count: number; last_update_at: number }>()
+  const accountHearts = new Map<string, { count: number; last_update_at: number }>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -79,9 +83,87 @@ export function createAuthFakeD1Database() {
           if (row) row.consumed = 1
           return { success: true, meta: {} }
         }
+        if (query.startsWith('INSERT INTO account_entitlements')) {
+          const [accountId, grantedAt, , metadataJson] = boundValues as [string, number, string, string]
+          if (!accountEntitlements.has(accountId)) accountEntitlements.set(accountId, { granted_at: grantedAt, metadata_json: metadataJson })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('INSERT INTO device_entitlements')) {
+          const [playerId, grantedAt, , metadataJson] = boundValues as [string, number, string, string]
+          if (!deviceEntitlements.has(playerId)) deviceEntitlements.set(playerId, { granted_at: grantedAt, metadata_json: metadataJson })
+          return { success: true, meta: {} }
+        }
+        if (query.includes('UPDATE account_hearts') && query.includes('count = ?')) {
+          const [count, lastUpdateAt, accountId] = boundValues as [number, number, string]
+          accountHearts.set(accountId, { count, last_update_at: lastUpdateAt })
+          return { success: true, meta: {} }
+        }
+        if (query.includes('UPDATE device_hearts') && query.includes('count = ?')) {
+          const [count, lastUpdateAt, playerId] = boundValues as [number, number, string]
+          deviceHearts.set(playerId, { count, last_update_at: lastUpdateAt })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('INSERT INTO account_hearts')) {
+          const [accountId, count, lastUpdateAt] = boundValues as [string, number, number]
+          if (!accountHearts.has(accountId)) accountHearts.set(accountId, { count, last_update_at: lastUpdateAt })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('INSERT INTO device_hearts')) {
+          const [playerId, count, lastUpdateAt] = boundValues as [string, number, number]
+          if (!deviceHearts.has(playerId)) deviceHearts.set(playerId, { count, last_update_at: lastUpdateAt })
+          return { success: true, meta: {} }
+        }
+        if (query.includes('UPDATE account_hearts') && query.includes('count - 1')) {
+          const [heartCap, nowMs, accountId] = boundValues as [number, number, string]
+          const row = accountHearts.get(accountId)
+          if (!row || row.count <= 0) return { success: true, meta: { changes: 0 } }
+          const wasAtOrAboveCap = row.count >= heartCap
+          accountHearts.set(accountId, { count: row.count - 1, last_update_at: wasAtOrAboveCap ? nowMs : row.last_update_at })
+          return { success: true, meta: { changes: 1 } }
+        }
+        if (query.includes('UPDATE device_hearts') && query.includes('count - 1')) {
+          const [heartCap, nowMs, playerId] = boundValues as [number, number, string]
+          const row = deviceHearts.get(playerId)
+          if (!row || row.count <= 0) return { success: true, meta: { changes: 0 } }
+          const wasAtOrAboveCap = row.count >= heartCap
+          deviceHearts.set(playerId, { count: row.count - 1, last_update_at: wasAtOrAboveCap ? nowMs : row.last_update_at })
+          return { success: true, meta: { changes: 1 } }
+        }
+        if (query.includes('UPDATE account_hearts') && query.includes('count + ?')) {
+          const [delta, accountId] = boundValues as [number, string]
+          const row = accountHearts.get(accountId)
+          if (row) row.count += delta
+          return { success: true, meta: {} }
+        }
+        if (query.includes('UPDATE device_hearts') && query.includes('count + ?')) {
+          const [delta, playerId] = boundValues as [number, string]
+          const row = deviceHearts.get(playerId)
+          if (row) row.count += delta
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
+        if (query.startsWith('SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          return (accountEntitlements.get(accountId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT granted_at, metadata_json FROM device_entitlements WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceEntitlements.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT count, last_update_at FROM account_hearts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          return (accountHearts.get(accountId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT count, last_update_at FROM device_hearts WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceHearts.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT 1 FROM account_hearts WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          return (accountHearts.has(accountId) ? ({ '1': 1 } as unknown as T) : null)
+        }
         if (query.startsWith('SELECT device_secret_hash, token_version FROM device_credentials WHERE player_id = ?')) {
           const [playerId] = boundValues as [string]
           return (deviceCredentials.get(playerId) as T | undefined) ?? null
@@ -153,6 +235,24 @@ export function createAuthFakeD1Database() {
     },
     _getOtp(email: string) {
       return otpCodes.get(email)
+    },
+    _seedDeviceHeart(playerId: string, count: number, lastUpdateAt: number) {
+      deviceHearts.set(playerId, { count, last_update_at: lastUpdateAt })
+    },
+    _seedAccountHeart(accountId: string, count: number, lastUpdateAt: number) {
+      accountHearts.set(accountId, { count, last_update_at: lastUpdateAt })
+    },
+    _getDeviceHeart(playerId: string) {
+      return deviceHearts.get(playerId)
+    },
+    _getAccountHeart(accountId: string) {
+      return accountHearts.get(accountId)
+    },
+    _seedDeviceEntitlement(playerId: string, grantedAt: number, metadataJson: string | null = null) {
+      deviceEntitlements.set(playerId, { granted_at: grantedAt, metadata_json: metadataJson })
+    },
+    _getAccountEntitlement(accountId: string) {
+      return accountEntitlements.get(accountId)
     },
   }
 }

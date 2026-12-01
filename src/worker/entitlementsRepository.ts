@@ -1,0 +1,236 @@
+import { HEART_CAP, HEART_INITIAL_COUNT, settleHeartState } from '../heart/heartEngine'
+import type { AuthContext } from './auth'
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§9,10）: DOPA PASS（entitlement）とHeart残高の
+ * server-authoritative実装。クライアントのlocalStorage（payment/entitlementRepository.ts・
+ * utils/heartRepository.ts）は今後「表示用キャッシュ」に位置付けが変わる——このファイルが
+ * 書き込む値こそが唯一の真実であり、クライアントが自己申告した値を信用して何かを
+ * 許可することは一切しない。
+ *
+ * 権威の所在: AuthContext.accountIdが無い（アカウント未連携のゲスト）間はplayerId単位
+ * （device_*テーブル）が権威。アカウント連携後はaccountId単位（account_*テーブル）が
+ * 権威になり、そのアカウントに紐付く全デバイスで共有される。
+ */
+
+export type GrantPassSource = 'qa_dev' | 'iap_apple' | 'launch_campaign' | 'promotion_from_device'
+
+export interface EffectivePassState {
+  owned: boolean
+  grantedAt: number | null
+  isLaunchCampaignPurchaser: boolean
+}
+
+interface PassRow {
+  granted_at: number
+  metadata_json: string | null
+}
+
+function parsePassMetadata(metadataJson: string | null): { isLaunchCampaignPurchaser: boolean } {
+  try {
+    const parsed = metadataJson ? (JSON.parse(metadataJson) as { isLaunchCampaignPurchaser?: unknown }) : {}
+    return { isLaunchCampaignPurchaser: parsed.isLaunchCampaignPurchaser === true }
+  } catch {
+    return { isLaunchCampaignPurchaser: false }
+  }
+}
+
+function rowToPassState(row: PassRow | null): EffectivePassState {
+  if (!row) return { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }
+  return { owned: true, grantedAt: row.granted_at, ...parsePassMetadata(row.metadata_json) }
+}
+
+export async function getPassState(db: D1Database, auth: AuthContext): Promise<EffectivePassState> {
+  if (auth.accountId) {
+    const row = await db
+      .prepare(`SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ? AND entitlement_key = 'DOPA_PASS'`)
+      .bind(auth.accountId)
+      .first<PassRow>()
+    return rowToPassState(row)
+  }
+  const row = await db
+    .prepare(`SELECT granted_at, metadata_json FROM device_entitlements WHERE player_id = ? AND entitlement_key = 'DOPA_PASS'`)
+    .bind(auth.playerId)
+    .first<PassRow>()
+  return rowToPassState(row)
+}
+
+/**
+ * DOPA_PASSの付与。ON CONFLICT DO NOTHINGにより、既に付与済みのplayerId/accountIdへ
+ * 再度呼んでも何も起こらない（エラーにもならない）——Apple IAPの検証リトライ・
+ * サーバー通知の再送があっても二重付与にならないことの土台（Phase4で利用）。
+ */
+export async function grantPass(
+  db: D1Database,
+  auth: AuthContext,
+  nowMs: number,
+  source: GrantPassSource,
+  isLaunchCampaignPurchaser: boolean,
+): Promise<void> {
+  const metadata = JSON.stringify({ isLaunchCampaignPurchaser })
+  if (auth.accountId) {
+    await db
+      .prepare(
+        `INSERT INTO account_entitlements (account_id, entitlement_key, granted_at, source, metadata_json)
+         VALUES (?, 'DOPA_PASS', ?, ?, ?) ON CONFLICT (account_id, entitlement_key) DO NOTHING`,
+      )
+      .bind(auth.accountId, nowMs, source, metadata)
+      .run()
+    return
+  }
+  await db
+    .prepare(
+      `INSERT INTO device_entitlements (player_id, entitlement_key, granted_at, source, metadata_json)
+       VALUES (?, 'DOPA_PASS', ?, ?, ?) ON CONFLICT (player_id, entitlement_key) DO NOTHING`,
+    )
+    .bind(auth.playerId, nowMs, source, metadata)
+    .run()
+}
+
+export interface EffectiveHeartState {
+  count: number
+  lastUpdateAt: number
+}
+
+async function readHeartRow(db: D1Database, auth: AuthContext): Promise<EffectiveHeartState | null> {
+  if (auth.accountId) {
+    const row = await db.prepare(`SELECT count, last_update_at FROM account_hearts WHERE account_id = ?`).bind(auth.accountId).first<{ count: number; last_update_at: number }>()
+    return row ? { count: row.count, lastUpdateAt: row.last_update_at } : null
+  }
+  const row = await db.prepare(`SELECT count, last_update_at FROM device_hearts WHERE player_id = ?`).bind(auth.playerId).first<{ count: number; last_update_at: number }>()
+  return row ? { count: row.count, lastUpdateAt: row.last_update_at } : null
+}
+
+async function writeHeartRow(db: D1Database, auth: AuthContext, state: EffectiveHeartState): Promise<void> {
+  if (auth.accountId) {
+    await db.prepare(`UPDATE account_hearts SET count = ?, last_update_at = ? WHERE account_id = ?`).bind(state.count, state.lastUpdateAt, auth.accountId).run()
+  } else {
+    await db.prepare(`UPDATE device_hearts SET count = ?, last_update_at = ? WHERE player_id = ?`).bind(state.count, state.lastUpdateAt, auth.playerId).run()
+  }
+}
+
+async function initHeartRowIfMissing(db: D1Database, auth: AuthContext, nowMs: number): Promise<EffectiveHeartState> {
+  const initial: EffectiveHeartState = { count: HEART_INITIAL_COUNT, lastUpdateAt: nowMs }
+  if (auth.accountId) {
+    await db
+      .prepare(`INSERT INTO account_hearts (account_id, count, last_update_at) VALUES (?, ?, ?) ON CONFLICT (account_id) DO NOTHING`)
+      .bind(auth.accountId, initial.count, initial.lastUpdateAt)
+      .run()
+  } else {
+    await db
+      .prepare(`INSERT INTO device_hearts (player_id, count, last_update_at) VALUES (?, ?, ?) ON CONFLICT (player_id) DO NOTHING`)
+      .bind(auth.playerId, initial.count, initial.lastUpdateAt)
+      .run()
+  }
+  return initial
+}
+
+/**
+ * 自然回復を清算した上での、現在のHeart状態。既存行が無ければ初期値（5個）で作成する
+ * （item 18と同じ「既存/新規ユーザーの区別なく初回は5個から」という挙動を、サーバー側でも
+ * そのまま再現する）。清算によって値が変わった場合はD1へ書き戻す。
+ */
+export async function getEffectiveHeartState(db: D1Database, auth: AuthContext, nowMs: number): Promise<EffectiveHeartState> {
+  const existing = await readHeartRow(db, auth)
+  const base = existing ?? (await initHeartRowIfMissing(db, auth, nowMs))
+  const settled = settleHeartState(base, nowMs)
+  if (settled.count !== base.count || settled.lastUpdateAt !== base.lastUpdateAt) {
+    await writeHeartRow(db, auth, settled)
+  }
+  return settled
+}
+
+export type ConsumeHeartResult = { ok: true; remaining: number; bypassed: boolean } | { ok: false; remaining: number; reason: 'insufficient' }
+
+/**
+ * countdown開始時の1個消費。DOPA_PASS所有者は残高を一切変更せず常にok（既存の
+ * `bypass`概念と同じ）。それ以外は、自然回復をまず清算した上で、1本の条件付きUPDATE
+ * （`count > 0`の行だけを対象に、CASE式でlastUpdateAtの更新も同じ文の中で決定する）で
+ * 原子的に減らす——read-then-writeではないため、同一playerId/accountIdへの同時リクエスト
+ * が二重に消費を成功させることは構造的に起こらない（2本目のUPDATEはcount>0を満たさず
+ * 0行しか更新しない）。
+ */
+export async function consumeHeart(db: D1Database, auth: AuthContext, nowMs: number): Promise<ConsumeHeartResult> {
+  const pass = await getPassState(db, auth)
+  if (pass.owned) {
+    const state = await getEffectiveHeartState(db, auth, nowMs)
+    return { ok: true, remaining: state.count, bypassed: true }
+  }
+
+  // 自然回復の清算を先に反映させる（この時点のcountがHEART_CAP以上なら、次のUPDATEの
+  // CASE式はlast_update_atを更新しない分岐を取る——既存クライアント実装と同じ挙動）。
+  await getEffectiveHeartState(db, auth, nowMs)
+
+  const result = auth.accountId
+    ? await db
+        .prepare(
+          `UPDATE account_hearts
+             SET count = count - 1,
+                 last_update_at = CASE WHEN count >= ? THEN ? ELSE last_update_at END
+           WHERE account_id = ? AND count > 0`,
+        )
+        .bind(HEART_CAP, nowMs, auth.accountId)
+        .run()
+    : await db
+        .prepare(
+          `UPDATE device_hearts
+             SET count = count - 1,
+                 last_update_at = CASE WHEN count >= ? THEN ? ELSE last_update_at END
+           WHERE player_id = ? AND count > 0`,
+        )
+        .bind(HEART_CAP, nowMs, auth.playerId)
+        .run()
+
+  if (!result.meta || result.meta.changes === 0) {
+    const current = await getEffectiveHeartState(db, auth, nowMs)
+    return { ok: false, remaining: current.count, reason: 'insufficient' }
+  }
+  const after = await getEffectiveHeartState(db, auth, nowMs)
+  return { ok: true, remaining: after.count, bypassed: false }
+}
+
+/**
+ * リワード広告視聴・X結果シェア報酬など、無条件の+1付与（1日の上限は呼び出し元の
+ * エンドポイント側で別途管理する）。HEART_CAPを超えて持てる既存の設計をそのまま保つ
+ * （lastUpdateAtを更新しない単純な加算のため、settleHeartStateの「count>=CAPの間は
+ * 回復停止」ロジックが自然に働く）。
+ */
+export async function grantHeart(db: D1Database, auth: AuthContext, nowMs: number, delta = 1): Promise<EffectiveHeartState> {
+  await getEffectiveHeartState(db, auth, nowMs)
+  if (auth.accountId) {
+    await db.prepare(`UPDATE account_hearts SET count = count + ? WHERE account_id = ?`).bind(delta, auth.accountId).run()
+  } else {
+    await db.prepare(`UPDATE device_hearts SET count = count + ? WHERE player_id = ?`).bind(delta, auth.playerId).run()
+  }
+  return getEffectiveHeartState(db, auth, nowMs)
+}
+
+/**
+ * アカウント連携の直後に1回だけ呼ぶ、「コピー（移動ではない）」による昇格。
+ *
+ * - DOPA_PASS: デバイス側が所有していて、かつアカウント側がまだ持っていない場合だけ、
+ *   アカウント側へも付与する（ON CONFLICT DO NOTHINGのため、既にアカウント側が
+ *   所有していれば何も変わらない＝デバイス側の付与が上書きで消えることもない）。
+ * - Heart: アカウント側にまだheart行が無い場合だけ、デバイス側の清算済みの残高を
+ *   アカウントの初期値としてコピーする。既にアカウント側に行があるなら触れない
+ *   （同じデバイスの再リンクや、別デバイスをさらに連携した場合に、Heartが
+ *   二重にクレジットされることを防ぐ）。
+ * - device側の行は削除しない（Apple IAP restore・デバイス変更・アカウント削除後の
+ *   復元のために、デバイス単体の記録を残しておく）。
+ */
+export async function promoteDeviceToAccount(db: D1Database, playerId: string, accountId: string, nowMs: number): Promise<void> {
+  const deviceAuth: AuthContext = { playerId, accountId: null }
+  const devicePass = await getPassState(db, deviceAuth)
+  if (devicePass.owned) {
+    await grantPass(db, { playerId, accountId }, nowMs, 'promotion_from_device', devicePass.isLaunchCampaignPurchaser)
+  }
+
+  const accountHasHeartRow = await db.prepare(`SELECT 1 FROM account_hearts WHERE account_id = ?`).bind(accountId).first()
+  if (!accountHasHeartRow) {
+    const deviceHeartState = await getEffectiveHeartState(db, deviceAuth, nowMs)
+    await db
+      .prepare(`INSERT INTO account_hearts (account_id, count, last_update_at) VALUES (?, ?, ?) ON CONFLICT (account_id) DO NOTHING`)
+      .bind(accountId, deviceHeartState.count, deviceHeartState.lastUpdateAt)
+      .run()
+  }
+}
