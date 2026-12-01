@@ -17,7 +17,7 @@ import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
-import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
+import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, lookupLinkedAccountId, registerDevice } from './auth'
 import {
   findOrCreateAccountByProviderIdentity,
   issueAuthNonce,
@@ -425,6 +425,16 @@ async function handleCreatePrivateRoom(request: Request, env: Env): Promise<Resp
   const body = (await request.json()) as Partial<CreatePrivateRoomBody>
   if (typeof body.hostPlayerId !== 'string' || body.hostPlayerId.length === 0 || !body.hostProfile) {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'hostPlayerId and hostProfile are required' })
+  }
+
+  // クライアント側のpaywallゲートはUXのためのものに過ぎず、それをバイパスした直接リクエストを
+  // 防げない。ルーム作成という有料機能の実際の許可判定は、必ずここ(サーバー側)でDOPA PASSの
+  // 実所有状態を見て行う。hostPlayerIdがアカウント連携済みであれば、そのアカウント単位のPASSも
+  // 見る(アカウント経由で購入したユーザーが別デバイスから作成する場合も正しく許可するため)。
+  const hostAccountId = await lookupLinkedAccountId(env.CHALLENGE_DB, body.hostPlayerId)
+  const pass = await getPassState(env.CHALLENGE_DB, { playerId: body.hostPlayerId, accountId: hostAccountId })
+  if (!pass.owned) {
+    return json({ ok: false, error: 'pass_required' }, 403)
   }
 
   const repo = createD1PrivateRoomRepository(env.CHALLENGE_DB)

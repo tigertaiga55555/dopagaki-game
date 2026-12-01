@@ -28,6 +28,12 @@ export function createFakeD1Database() {
   const friendships = new Set<string>()
   const publicProfiles = new Map<string, Record<string, unknown>>()
   const friendshipKey = (a: string, b: string) => (a < b ? `${a}::${b}` : `${b}::${a}`)
+  // Phase 9（セキュリティ強化ラウンド、item 4）: ルーム作成のサーバー側DOPA PASSチェックの
+  // テストに必要な最小限のentitlements/account_devices。既存のchallenge/private-room
+  // クエリ照合には一切影響しない。
+  const deviceEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>()
+  const accountEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>()
+  const accountDevices = new Map<string, string>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -212,6 +218,19 @@ export function createFakeD1Database() {
           const [playerId] = boundValues as [string]
           return (publicProfiles.get(playerId) as T | undefined) ?? null
         }
+        if (query.startsWith('SELECT account_id FROM account_devices WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          const accountId = accountDevices.get(playerId)
+          return (accountId ? ({ account_id: accountId } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT granted_at, metadata_json FROM device_entitlements WHERE player_id = ?')) {
+          const [playerId] = boundValues as [string]
+          return (deviceEntitlements.get(playerId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ?')) {
+          const [accountId] = boundValues as [string]
+          return (accountEntitlements.get(accountId) as T | undefined) ?? null
+        }
         if (query.startsWith('SELECT * FROM challenges WHERE id = ?')) {
           const id = boundValues[0] as string
           return (rows.get(id) as T | undefined) ?? null
@@ -314,6 +333,18 @@ export function createFakeD1Database() {
     /** item 75-77: テストのセットアップ専用——SQL経由ではなく直接friendshipsへ入れる近道。 */
     _seedFriendship(a: string, b: string) {
       friendships.add(friendshipKey(a, b))
+    },
+    /** Phase 9 item 4: テストのセットアップ専用——このplayerId(デバイス単位)にDOPA PASSを付与する近道。 */
+    _seedDeviceEntitlement(playerId: string, grantedAt: number, metadataJson: string | null = null) {
+      deviceEntitlements.set(playerId, { granted_at: grantedAt, metadata_json: metadataJson })
+    },
+    /** Phase 9 item 4: テストのセットアップ専用——このaccountId単位にDOPA PASSを付与する近道。 */
+    _seedAccountEntitlement(accountId: string, grantedAt: number, metadataJson: string | null = null) {
+      accountEntitlements.set(accountId, { granted_at: grantedAt, metadata_json: metadataJson })
+    },
+    /** Phase 9 item 4: テストのセットアップ専用——このplayerIdをaccountIdに連携済みとして登録する近道。 */
+    _linkDeviceToAccount(playerId: string, accountId: string) {
+      accountDevices.set(playerId, accountId)
     },
     /** item 75-77: テストのセットアップ専用——getPublicProfileが何かを返すようにする近道。 */
     _seedPublicProfile(playerId: string, nickname: string) {

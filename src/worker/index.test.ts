@@ -895,8 +895,26 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     expect(res.status).toBe(400)
   })
 
-  it('新規ホストの作成は201・roomCodeを返す', async () => {
+  it('DOPA PASS未所持のhostPlayerIdは403 pass_required（クライアント側のpaywallゲートに依存しない）', async () => {
     const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hostPlayerId: 'no-pass-host', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+      }),
+      env,
+    )
+    expect(res.status).toBe(403)
+    const body = (await res.json()) as ChallengeApiResult<never>
+    expect(body.ok).toBe(false)
+    if (!body.ok) expect(body.error).toBe('pass_required')
+  })
+
+  it('新規ホストの作成は201・roomCodeを返す（DOPA PASS所持者）', async () => {
+    const db = createFakeD1Database()
+    db._seedDeviceEntitlement('host1', 1000)
     const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
     const res = await worker.fetch(
       new Request('https://example.com/api/rooms/private', {
@@ -912,8 +930,25 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
     expect(typeof body.value.roomCode).toBe('string')
   })
 
+  it('アカウント連携済みhostPlayerIdはアカウント単位のDOPA PASSでも作成できる', async () => {
+    const db = createFakeD1Database()
+    db._linkDeviceToAccount('host-linked', 'acct-1')
+    db._seedAccountEntitlement('acct-1', 1000)
+    const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
+    const res = await worker.fetch(
+      new Request('https://example.com/api/rooms/private', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hostPlayerId: 'host-linked', hostProfile: { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null } }),
+      }),
+      env,
+    )
+    expect(res.status).toBe(201)
+  })
+
   it('同じホストが2回目に作成を試みると、既存roomCodeへ戻す（新規作成しない）', async () => {
     const db = createFakeD1Database()
+    db._seedDeviceEntitlement('host1', 1000)
     const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
     const profile = { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
 
@@ -952,6 +987,7 @@ describe('worker fetch handler: POST/GET /api/rooms/private (DOPA PASS基盤ラ�
 
   it('GET /api/rooms/private/active/:hostPlayerId: 作成前はnull、作成後はそのroomCode', async () => {
     const db = createFakeD1Database()
+    db._seedDeviceEntitlement('host1', 1000)
     const env = { CHALLENGE_DB: db as never, PRIVATE_ROOM: fakePrivateRoomNamespace() as never }
 
     const before = await worker.fetch(new Request('https://example.com/api/rooms/private/active/host1'), env)
