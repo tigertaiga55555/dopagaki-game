@@ -1,4 +1,5 @@
 import { HEART_CAP, HEART_INITIAL_COUNT, settleHeartState } from '../heart/heartEngine'
+import { SHARE_REWARD_DAILY_CAP } from '../config/shareRewardConfig'
 import type { AuthContext } from './auth'
 
 /**
@@ -208,6 +209,55 @@ export async function grantHeart(db: D1Database, auth: AuthContext, nowMs: numbe
     await db.prepare(`UPDATE device_hearts SET count = count + ? WHERE player_id = ?`).bind(delta, auth.playerId).run()
   }
   return getEffectiveHeartState(db, auth, nowMs)
+}
+
+export type GrantShareRewardResult = { ok: true; remaining: number } | { ok: false; reason: 'already_granted' | 'daily_cap_reached' }
+
+function dateKeyFor(nowMs: number): string {
+  return new Date(nowMs).toISOString().slice(0, 10)
+}
+
+/**
+ * 独立レビューで発見された問題への対応: X結果シェア報酬（+1 Heart）は、AdMob SSVの
+ * ような「視聴イベントそのものを暗号学的に検証する」手段が存在しないため
+ * （Xに実際にシェアしたかどうかをサーバー側から確認する方法がない）、client側の
+ * 自己申告を最終的には信頼するしかない。だが以前の実装はそれを無条件に信頼した上、
+ * サーバー側の上限も一切持たなかった——curl/devtoolsから何度でも叩けば無限に
+ * +1 Heartを得られた。
+ *
+ * ここではconfig/shareRewardConfig.tsのSHARE_REWARD_DAILY_CAP（1日2回）をサーバー側
+ * でも強制し、かつreward_id（share:<resultId>:<identity>）をPRIMARY KEYにすることで
+ * 「同じ結果を何度シェアしても2回目以降は付与しない」という既存クライアント側の
+ * ルール（1結果につき1回まで）もサーバー側で裏切らないようにする。admobSsv.tsの
+ * ad_reward_grantsと全く同じ「reward_id重複防止 + 日次件数カウント」パターンだが、
+ * ユーザー指示の「広告3回＋シェア2回は独立」という設計を保つため、意図的に別の
+ * テーブル（share_reward_grants）へ分けている。
+ */
+export async function grantShareReward(db: D1Database, auth: AuthContext, nowMs: number, resultId: string): Promise<GrantShareRewardResult> {
+  const rewardId = `share:${resultId}:${auth.accountId ?? auth.playerId}`
+  const existing = await db.prepare(`SELECT reward_id FROM share_reward_grants WHERE reward_id = ?`).bind(rewardId).first()
+  if (existing) return { ok: false, reason: 'already_granted' }
+
+  const todayKey = dateKeyFor(nowMs)
+  const todayStartMs = Date.parse(`${todayKey}T00:00:00.000Z`)
+  const grantedTodayCount = auth.accountId
+    ? await db
+        .prepare(`SELECT COUNT(*) as cnt FROM share_reward_grants WHERE account_id = ? AND granted_at >= ?`)
+        .bind(auth.accountId, todayStartMs)
+        .first<{ cnt: number }>()
+    : await db
+        .prepare(`SELECT COUNT(*) as cnt FROM share_reward_grants WHERE player_id = ? AND granted_at >= ?`)
+        .bind(auth.playerId, todayStartMs)
+        .first<{ cnt: number }>()
+  if ((grantedTodayCount?.cnt ?? 0) >= SHARE_REWARD_DAILY_CAP) return { ok: false, reason: 'daily_cap_reached' }
+
+  await db
+    .prepare(`INSERT INTO share_reward_grants (reward_id, player_id, account_id, granted_at) VALUES (?, ?, ?, ?)`)
+    .bind(rewardId, auth.accountId ? null : auth.playerId, auth.accountId, nowMs)
+    .run()
+
+  const state = await grantHeart(db, auth, nowMs, 1)
+  return { ok: true, remaining: state.count }
 }
 
 /**

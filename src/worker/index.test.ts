@@ -1917,7 +1917,7 @@ describe('worker fetch handler: /api/me/state・/api/me/heart/*・/api/dev/grant
     expect(res.status).toBe(409)
   })
 
-  it('/api/me/heart/grantはsourceがrewarded_ad/share_rewardでなければ400', async () => {
+  it('/api/me/heart/grantはsourceがshare_rewardでなければ400', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
     const token = await registerAndGetDeviceToken(env, 'pid-1')
@@ -1932,7 +1932,13 @@ describe('worker fetch handler: /api/me/state・/api/me/heart/*・/api/dev/grant
     expect(res.status).toBe(400)
   })
 
-  it('/api/me/heart/grant(source: rewarded_ad)は+1する', async () => {
+  /**
+   * 独立レビューで発見された問題への対応: 'rewarded_ad'はこのエンドポイントから撤去済み
+   * （正規の経路はAdMob SSV: GET /api/ads/reward-session + GET /api/ads/ssv-callback）。
+   * ここでsource: 'rewarded_ad'を送っても、無条件に+1していた以前の挙動ではなく400になる
+   * ことを確認する。
+   */
+  it('/api/me/heart/grant(source: rewarded_ad)はもう受け付けない(400) ——正規の経路はAdMob SSV', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
     const token = await registerAndGetDeviceToken(env, 'pid-1')
@@ -1945,9 +1951,80 @@ describe('worker fetch handler: /api/me/state・/api/me/heart/*・/api/dev/grant
       }),
       env as never,
     )
+    expect(res.status).toBe(400)
+    expect(db._getDeviceHeart('pid-1')?.count).toBe(5)
+  })
+
+  it('/api/me/heart/grant(source: share_reward)はresultId必須で、+1する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    db._seedDeviceHeart('pid-1', 5, Date.now())
+
+    const missingResultId = await worker.fetch(
+      new Request('https://example.com/api/me/heart/grant', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ source: 'share_reward' }),
+      }),
+      env as never,
+    )
+    expect(missingResultId.status).toBe(400)
+
+    const res = await worker.fetch(
+      new Request('https://example.com/api/me/heart/grant', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ source: 'share_reward', resultId: 'result-1' }),
+      }),
+      env as never,
+    )
     expect(res.status).toBe(200)
     const body = (await res.json()) as { ok: boolean; remaining: number }
     expect(body.remaining).toBe(6)
+  })
+
+  it('/api/me/heart/grant(source: share_reward)は同じresultIdの2回目を付与しない(409)', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    db._seedDeviceHeart('pid-1', 5, Date.now())
+
+    const request = () =>
+      worker.fetch(
+        new Request('https://example.com/api/me/heart/grant', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ source: 'share_reward', resultId: 'same-result' }),
+        }),
+        env as never,
+      )
+    expect((await request()).status).toBe(200)
+    const second = await request()
+    expect(second.status).toBe(409)
+    expect(db._getDeviceHeart('pid-1')?.count).toBe(6)
+  })
+
+  it('/api/me/heart/grant(source: share_reward)は1日2回の上限を超えると409(curl/devtoolsで無限に叩けない)', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    db._seedDeviceHeart('pid-1', 5, Date.now())
+
+    const grant = (resultId: string) =>
+      worker.fetch(
+        new Request('https://example.com/api/me/heart/grant', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ source: 'share_reward', resultId }),
+        }),
+        env as never,
+      )
+    expect((await grant('r1')).status).toBe(200)
+    expect((await grant('r2')).status).toBe(200)
+    const third = await grant('r3')
+    expect(third.status).toBe(409)
+    expect(db._getDeviceHeart('pid-1')?.count).toBe(7)
   })
 })
 

@@ -24,6 +24,7 @@ export function createAuthFakeD1Database() {
   >()
   const adRewardSessions = new Map<string, { player_id: string | null; account_id: string | null; consumed_at: number | null }>()
   const adRewardGrants = new Map<string, { player_id: string | null; account_id: string | null; granted_at: number }>()
+  const shareRewardGrants = new Map<string, { player_id: string | null; account_id: string | null; granted_at: number }>()
   // iOS化・認証基盤ラウンド（設計書§10、アカウント/デバイス削除）: friends/プロフィール系の
   // 削除確認用の最小限の状態（testFakeD1.ts/friendsTestFakeD1.tsとは別の、このファイル専用の
   // 簡易モデル。読み書きの全パターンは持たず、削除カスケードのテストに必要な分だけ）。
@@ -191,6 +192,11 @@ export function createAuthFakeD1Database() {
           adRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
           return { success: true, meta: {} }
         }
+        if (query.startsWith('INSERT INTO share_reward_grants')) {
+          const [rewardId, playerId, accountId, grantedAt] = boundValues as [string, string | null, string | null, number]
+          shareRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
+          return { success: true, meta: {} }
+        }
         if (query.startsWith('DELETE FROM device_credentials WHERE player_id = ?')) {
           const [playerId] = boundValues as [string]
           deviceCredentials.delete(playerId)
@@ -269,6 +275,20 @@ export function createAuthFakeD1Database() {
         if (query.startsWith('SELECT reward_id FROM ad_reward_grants WHERE reward_id = ?')) {
           const [rewardId] = boundValues as [string]
           return (adRewardGrants.has(rewardId) ? ({ reward_id: rewardId } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM share_reward_grants WHERE account_id = ? AND granted_at >= ?')) {
+          const [accountId, since] = boundValues as [string, number]
+          const cnt = [...shareRewardGrants.values()].filter((g) => g.account_id === accountId && g.granted_at >= since).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM share_reward_grants WHERE player_id = ? AND granted_at >= ?')) {
+          const [playerId, since] = boundValues as [string, number]
+          const cnt = [...shareRewardGrants.values()].filter((g) => g.player_id === playerId && g.granted_at >= since).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT reward_id FROM share_reward_grants WHERE reward_id = ?')) {
+          const [rewardId] = boundValues as [string]
+          return (shareRewardGrants.has(rewardId) ? ({ reward_id: rewardId } as unknown as T) : null)
         }
         if (query.startsWith('SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?')) {
           const [transactionId, originalTransactionId] = boundValues as [string, string]
@@ -447,6 +467,12 @@ export function createAuthFakeD1Database() {
     },
     _getAccountDevices(accountId: string) {
       return [...accountDevices.entries()].filter(([, aId]) => aId === accountId).map(([playerId]) => playerId)
+    },
+    _seedShareRewardGrant(rewardId: string, playerId: string | null, accountId: string | null, grantedAt: number) {
+      shareRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
+    },
+    _countShareRewardGrants() {
+      return shareRewardGrants.size
     },
   }
 }

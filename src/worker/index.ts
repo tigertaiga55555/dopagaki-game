@@ -19,7 +19,7 @@ import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
 import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
 import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
-import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
+import { consumeHeart, getEffectiveHeartState, getPassState, grantPass, grantShareReward, promoteDeviceToAccount } from './entitlementsRepository'
 import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
 import { createRewardSession, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
@@ -847,16 +847,23 @@ async function handleConsumeHeart(request: Request, env: Env): Promise<Response>
   return json({ ok: true, remaining: result.remaining, bypassed: result.bypassed }, 200)
 }
 
-type GrantHeartSource = 'rewarded_ad' | 'share_reward'
-function isGrantHeartSource(value: unknown): value is GrantHeartSource {
-  return value === 'rewarded_ad' || value === 'share_reward'
-}
-
 /**
- * リワード広告視聴・X結果シェア報酬の+1付与。1日の上限は呼び出し元の既存クライアント側
- * カウンター（utils/rewardedAdStorage.ts・share/shareRewardRepository.ts）がこのラウンドでは
- * まだ引き続き管理する——広告視聴自体の真正性検証（AdMob SSV）はPhase5で別途行う。
- * ここでは「サーバーのHeart残高を実際に動かす」唯一の経路だけを提供する。
+ * 独立レビューで発見された問題への対応（item 2）: 以前はsourceが'rewarded_ad'/'share_reward'の
+ * どちらでも、呼び出し元の自己申告をそのまま信じて無条件に+1していた——真正性の検証も
+ * サーバー側の上限も無く、認証済みトークンさえあればcurl/devtoolsから何度でも叩いて
+ * 無限に無料Heartを得られた。
+ *
+ * 'rewarded_ad'はこのエンドポイントからは完全に撤去した。Phase5で実装済みのAdMob SSV
+ * （GET /api/ads/reward-session → 広告視聴 → GET /api/ads/ssv-callback、Googleの署名で
+ * 実際の視聴イベントを検証し、recipient bindingで受取人を固定した上でgrantHeartする）が
+ * 既に正規かつ唯一の「広告視聴によるHeart付与」経路であるため、ここへ重複した無検証の
+ * 経路を残す理由が無い。
+ *
+ * 'share_reward'はX上で実際にシェアしたかどうかをサーバー側から暗号学的に証明する手段が
+ * 存在しないため、client側の自己申告自体は今回も信頼するしかない——ただし
+ * entitlementsRepository.grantShareReward()が、config/shareRewardConfig.tsの
+ * SHARE_REWARD_DAILY_CAP（1日2回）をサーバー側で強制し、かつresultIdごとの重複付与も
+ * 防ぐ。
  */
 async function handleGrantHeart(request: Request, env: Env): Promise<Response> {
   if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
@@ -865,13 +872,21 @@ async function handleGrantHeart(request: Request, env: Env): Promise<Response> {
   const auth = await authenticateRequest(request, env)
   if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
 
-  const body = (await request.json().catch(() => null)) as Partial<{ source: string }> | null
-  if (!body || !isGrantHeartSource(body.source)) {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'source must be rewarded_ad or share_reward' })
+  const body = (await request.json().catch(() => null)) as Partial<{ source: string; resultId: string }> | null
+  if (!body || body.source !== 'share_reward') {
+    return errorResponse({
+      ok: false,
+      error: 'invalid_input',
+      message: "source must be 'share_reward' (rewarded_ad grants go through /api/ads/reward-session + /api/ads/ssv-callback instead)",
+    })
+  }
+  if (typeof body.resultId !== 'string' || body.resultId.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'resultId is required for share_reward' })
   }
 
-  const state = await grantHeart(env.CHALLENGE_DB, auth, Date.now(), 1)
-  return json({ ok: true, remaining: state.count }, 200)
+  const result = await grantShareReward(env.CHALLENGE_DB, auth, Date.now(), body.resultId)
+  if (!result.ok) return json({ ok: false, error: result.reason }, 409)
+  return json({ ok: true, remaining: result.remaining }, 200)
 }
 
 /**

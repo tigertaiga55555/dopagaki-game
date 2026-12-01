@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
+import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, grantShareReward, promoteDeviceToAccount } from './entitlementsRepository'
+import { SHARE_REWARD_DAILY_CAP } from '../config/shareRewardConfig'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import { deleteDevice } from './accountDeletion'
 import type { AuthContext } from './auth'
@@ -150,6 +151,57 @@ describe('grantHeart', () => {
     db._seedDeviceHeart('pid-1', 5, now)
     const state = await grantHeart(db as never, deviceAuth('pid-1'), now, 1)
     expect(state.count).toBe(6)
+  })
+})
+
+describe('grantShareReward', () => {
+  it('grants +1 heart for a fresh resultId', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDeviceHeart('pid-1', 2, now)
+    const result = await grantShareReward(db as never, deviceAuth('pid-1'), now, 'result-1')
+    expect(result).toEqual({ ok: true, remaining: 3 })
+  })
+
+  it('rejects re-granting for the same resultId (no double-grant for re-sharing the same result)', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDeviceHeart('pid-1', 2, now)
+    await grantShareReward(db as never, deviceAuth('pid-1'), now, 'result-1')
+    const second = await grantShareReward(db as never, deviceAuth('pid-1'), now, 'result-1')
+    expect(second).toEqual({ ok: false, reason: 'already_granted' })
+    expect(db._getDeviceHeart('pid-1')?.count).toBe(3)
+  })
+
+  /**
+   * 独立レビューで発見された問題への対応: このサーバー側の日次上限が無ければ、
+   * 認証済みトークンさえあれば異なるresultIdを使って何度でも叩き、無限に+1 Heartを
+   * 得ることができた。SHARE_REWARD_DAILY_CAP（1日2回）を超えると必ず拒否されることを
+   * 直接確認する。
+   */
+  it("enforces SHARE_REWARD_DAILY_CAP even across distinct resultIds (can't bypass by varying resultId)", async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDeviceHeart('pid-1', 2, now)
+    for (let i = 0; i < SHARE_REWARD_DAILY_CAP; i++) {
+      const result = await grantShareReward(db as never, deviceAuth('pid-1'), now, `result-${i}`)
+      expect(result.ok).toBe(true)
+    }
+    const overCap = await grantShareReward(db as never, deviceAuth('pid-1'), now, 'result-over-cap')
+    expect(overCap).toEqual({ ok: false, reason: 'daily_cap_reached' })
+    expect(db._getDeviceHeart('pid-1')?.count).toBe(2 + SHARE_REWARD_DAILY_CAP)
+  })
+
+  it('tracks the rewarded_ad daily cap (admobSsv.ts) independently from the share_reward cap', async () => {
+    const db = createAuthFakeD1Database()
+    const now = Date.now()
+    db._seedDeviceHeart('pid-1', 0, now)
+    for (let i = 0; i < SHARE_REWARD_DAILY_CAP; i++) {
+      await grantShareReward(db as never, deviceAuth('pid-1'), now, `result-${i}`)
+    }
+    // share_reward側の上限に達しても、ad_reward_grants（AdMob SSV側）の記録には一切触れない
+    // ——count()で数える対象テーブルが完全に分離していることの確認。
+    expect(db._countShareRewardGrants()).toBe(SHARE_REWARD_DAILY_CAP)
   })
 })
 
