@@ -20,6 +20,7 @@ import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml }
 import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, issueDeviceToken, registerDevice } from './auth'
 import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
 import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
+import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -891,6 +892,91 @@ async function handleDevGrantPass(request: Request, env: Env): Promise<Response>
 }
 
 /**
+ * iOS化・認証基盤ラウンド（設計書§11）: StoreKit2のpurchase()に渡すappAccountToken
+ * （UUID）を、現在の認証済みidentityから決定的に導出して返す。サーバー側に
+ * 「誰がどのUUIDを使っているか」を別途保存する必要がない——購入検証時に
+ * 同じ計算をもう一度行うだけで期待値が得られる。
+ */
+async function handleGetIapAppAccountToken(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const token = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+  return json({ ok: true, appAccountToken: token }, 200)
+}
+
+/**
+ * 購入直後、クライアントがStoreKit2から得たtransactionIdをここへ送る。実際の検証は
+ * appleIap.verifyAndGrantPurchase（Appleへの直接pull + 商品ID/バンドルID/
+ * appAccountToken/リファンド状態の確認）に委譲する。restorePurchases()も、
+ * 同じtransactionIdを再送するだけで同じこの関数を通る（既に処理済みなら
+ * alreadyProcessed:trueを返すだけで、二重付与にはならない）。
+ */
+async function handleVerifyIapPurchase(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Entitlement backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ transactionId: string }> | null
+  if (!body || typeof body.transactionId !== 'string' || body.transactionId.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'transactionId is required' })
+  }
+
+  const result = await verifyAndGrantPurchase(env.CHALLENGE_DB, env, auth, body.transactionId, Date.now())
+  if (!result.ok) {
+    const status = result.reason === 'not_configured' ? 503 : 400
+    return json({ ok: false, error: result.reason }, status)
+  }
+  return json({ ok: true, alreadyProcessed: result.alreadyProcessed }, 200)
+}
+
+/**
+ * Apple Server Notifications V2。届いたペイロードは信用の起点にせず、REFUND/REVOKEの
+ * originalTransactionIdを「再確認のきっかけ」として使い、実際の剥奪は
+ * appleIap.revokePassForOriginalTransaction（このWorker自身のiap_transactions記録に
+ * 基づく）で行う。Appleはこのエンドポイントに到達性確認（テスト通知）も送ってくるため、
+ * パース不能なペイロードでも常に200を返す（Appleのリトライを無駄に誘発しない）。
+ */
+/** JWSの中身（署名検証はしない——handleIapNotificationでの用途はauth.ts冒頭のコメント参照）をデコードするだけの関数。 */
+function decodeUnverifiedJwsPayload<T>(jws: string): T | null {
+  const parts = jws.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return JSON.parse(new TextDecoder().decode(bytes)) as T
+  } catch {
+    return null
+  }
+}
+
+async function handleIapNotification(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB) return json({ ok: true }, 200)
+
+  const body = (await request.json().catch(() => null)) as Partial<{ signedPayload: string }> | null
+  if (!body || typeof body.signedPayload !== 'string') return json({ ok: true }, 200)
+
+  const notification = decodeUnverifiedJwsPayload<{ notificationType?: string; data?: { signedTransactionInfo?: string } }>(body.signedPayload)
+  if (!notification || (notification.notificationType !== 'REFUND' && notification.notificationType !== 'REVOKE')) {
+    return json({ ok: true }, 200)
+  }
+  const transactionInfo = notification.data?.signedTransactionInfo
+  if (!transactionInfo) return json({ ok: true }, 200)
+  const transactionPayload = decodeUnverifiedJwsPayload<{ originalTransactionId?: string }>(transactionInfo)
+  if (transactionPayload?.originalTransactionId) {
+    await revokePassForOriginalTransaction(env.CHALLENGE_DB, transactionPayload.originalTransactionId, Date.now())
+  }
+  return json({ ok: true }, 200)
+}
+
+/**
  * iOS化・認証基盤ラウンド（設計書§5）: CapacitorのWKWebView（`capacitor://localhost`）
  * からの実機fetchは、Web版（同一オリジン）とは異なりCORSの対象になる。Authorization
  * ヘッダを読むエンドポイントがあるため `*` は使わず、isAllowedOrigin()で明示的に
@@ -1022,6 +1108,17 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/dev/grant-pass' && request.method === 'POST') {
       return handleDevGrantPass(request, env)
+    }
+
+    // iOS化・認証基盤ラウンド（設計書§11）: Apple IAP。
+    if (url.pathname === '/api/iap/app-account-token' && request.method === 'GET') {
+      return handleGetIapAppAccountToken(request, env)
+    }
+    if (url.pathname === '/api/iap/verify' && request.method === 'POST') {
+      return handleVerifyIapPurchase(request, env)
+    }
+    if (url.pathname === '/api/iap/notifications' && request.method === 'POST') {
+      return handleIapNotification(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する

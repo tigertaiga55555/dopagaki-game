@@ -18,6 +18,10 @@ export function createAuthFakeD1Database() {
   const accountEntitlements = new Map<string, { granted_at: number; metadata_json: string | null }>() // account_id -> DOPA_PASS row
   const deviceHearts = new Map<string, { count: number; last_update_at: number }>()
   const accountHearts = new Map<string, { count: number; last_update_at: number }>()
+  const iapTransactions = new Map<
+    string,
+    { original_transaction_id: string; player_id: string | null; account_id: string | null; revoked_at: number | null }
+  >()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -141,9 +145,34 @@ export function createAuthFakeD1Database() {
           if (row) row.count += delta
           return { success: true, meta: {} }
         }
+        if (query.startsWith('INSERT INTO iap_transactions')) {
+          const [transactionId, originalTransactionId, , playerId, accountId] = boundValues as [string, string, string, string | null, string | null]
+          iapTransactions.set(transactionId, { original_transaction_id: originalTransactionId, player_id: playerId, account_id: accountId, revoked_at: null })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE iap_transactions SET revoked_at = ? WHERE transaction_id = ?')) {
+          const [revokedAt, transactionId] = boundValues as [number, string]
+          const row = iapTransactions.get(transactionId)
+          if (row) row.revoked_at = revokedAt
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith(`DELETE FROM account_entitlements WHERE account_id = ? AND entitlement_key = 'DOPA_PASS'`)) {
+          const [accountId] = boundValues as [string]
+          accountEntitlements.delete(accountId)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith(`DELETE FROM device_entitlements WHERE player_id = ? AND entitlement_key = 'DOPA_PASS'`)) {
+          const [playerId] = boundValues as [string]
+          deviceEntitlements.delete(playerId)
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
+        if (query.startsWith('SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?')) {
+          const [transactionId] = boundValues as [string]
+          return (iapTransactions.has(transactionId) ? ({ transaction_id: transactionId } as unknown as T) : null)
+        }
         if (query.startsWith('SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ?')) {
           const [accountId] = boundValues as [string]
           return (accountEntitlements.get(accountId) as T | undefined) ?? null
@@ -199,7 +228,14 @@ export function createAuthFakeD1Database() {
         }
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
       },
-      async all() {
+      async all<T>() {
+        if (query.startsWith('SELECT transaction_id, player_id, account_id FROM iap_transactions WHERE original_transaction_id = ?')) {
+          const [originalTransactionId] = boundValues as [string]
+          const results = [...iapTransactions.entries()]
+            .filter(([, row]) => row.original_transaction_id === originalTransactionId && row.revoked_at === null)
+            .map(([transactionId, row]) => ({ transaction_id: transactionId, player_id: row.player_id, account_id: row.account_id }))
+          return { results: results as T[], success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported all() query: ${query}`)
       },
     }

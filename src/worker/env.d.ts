@@ -37,6 +37,17 @@ declare global {
     RESEND_FROM_ADDRESS?: string
     /** iOS化・認証基盤ラウンド（設計書§9）: wrangler.tomlの[vars]由来。"preview"の時だけQA専用エンドポイントが動作する。 */
     ENVIRONMENT?: string
+    /**
+     * iOS化・認証基盤ラウンド（設計書§11）: Apple IAP検証用。App Store Connect API Keyとは
+     * 別物の「In-App Purchase Key」（App Store Connect > ユーザーとアクセス > 統合 >
+     * In-App Purchaseのキー、で発行）。KEY_CONTENTは.p8ファイルの中身をBase64エンコード
+     * した文字列（既存のAPP_STORE_CONNECT_KEY_CONTENTと同じ流儀）。
+     */
+    APPLE_IAP_KEY_ID?: string
+    APPLE_IAP_ISSUER_ID?: string
+    APPLE_IAP_KEY_CONTENT?: string
+    /** 既存のBundle ID（com.yugonakai.dopagakigame）。App Store Server APIレスポンスのbundleId照合に使う。 */
+    APPLE_BUNDLE_ID?: string
   }
 }
 

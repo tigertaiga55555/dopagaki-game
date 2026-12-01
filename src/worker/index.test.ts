@@ -1917,6 +1917,52 @@ describe('worker fetch handler: /api/me/state・/api/me/heart/*・/api/dev/grant
   })
 })
 
+describe('worker fetch handler: /api/iap/*（iOS化・認証基盤ラウンド、設計書§11）', () => {
+  it('認証無しで/api/iap/app-account-tokenは401', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/iap/app-account-token'), { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('認証済みなら決定的なappAccountTokenを返す', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(new Request('https://example.com/api/iap/app-account-token', { headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: boolean; appAccountToken: string }
+    expect(body.appAccountToken).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('APPLE_IAP_*未設定の間は/api/iap/verifyが503 not_configuredを返す', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/iap/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ transactionId: 'txn-1' }),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(503)
+  })
+
+  it('/api/iap/notificationsはパース不能なペイロードでも常に200を返す(Appleの到達性確認通知を含む)', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/iap/notifications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ signedPayload: 'not-a-real-jws' }),
+      }),
+      { CHALLENGE_DB: db as never } as never,
+    )
+    expect(res.status).toBe(200)
+  })
+})
+
 describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
   it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
     const res = await worker.fetch(

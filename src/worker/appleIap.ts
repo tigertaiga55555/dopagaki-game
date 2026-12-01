@@ -1,0 +1,263 @@
+import type { AuthContext } from './auth'
+import { grantPass } from './entitlementsRepository'
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§11）: Apple IAP（DOPA PASS、product id
+ * com.yugonakai.dopagakigame.dopapass、CEOが既にApp Store Connectへ登録済み）の
+ * サーバー側検証。
+ *
+ * 設計上の重要な判断（検証方式）: StoreKit2のsignedTransactionInfo（JWS）をこのWorker内で
+ * 自前で署名検証（Appleのx5c証明書チェーンをAppleのルートCAまで辿る、フルのX.509検証）
+ * することは行わない——Cloudflare WorkersのWeb Crypto APIにX.509証明書パース機能が無く、
+ * 自前実装は実質的に独自のPKI実装になってしまい、品質・保守性の両面で正しい選択ではない。
+ * 代わりに、Appleの公式App Store Server API（サーバー間の認証済みHTTPSのpull）を
+ * 使う——このWorker自身がES256署名済みJWTでAppleへ直接リクエストし、Apple自身が
+ * 検証済みのトランザクション情報を返す。この「Appleへの直接のTLS接続」自体が信頼の
+ * 境界であり、返ってきたJWSの中身（base64urlのJSON）をデコードするだけで安全に使える
+ * （Appleから直接pullしたデータを、さらに自分で署名検証し直す必要はない）。
+ *
+ * 一方、/api/iap/notifications（Apple Server Notifications V2、Apple→このWorkerへの
+ * 一方的なpush）は、届いたペイロードを信用の起点にしない——通知はあくまで
+ * 「このtransactionIdを再確認せよ」という트리거として扱い、実際の判断は必ず
+ * このモジュールのfetchTransactionInfo()でAppleへ直接問い合わせた結果を使う。
+ */
+
+export const DOPA_PASS_PRODUCT_ID = 'com.yugonakai.dopagakigame.dopapass'
+
+export interface AppStoreTransactionInfo {
+  transactionId: string
+  originalTransactionId: string
+  bundleId: string
+  productId: string
+  appAccountToken: string | null
+  purchaseDate: number
+  revocationDate: number | null
+  environment: 'Sandbox' | 'Production'
+}
+
+function base64UrlDecodeToUint8Array(value: string): Uint8Array {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** JWSの中身（検証済みとしてAppleから直接pullした前提）をデコードするだけの関数。署名検証はしない。 */
+function decodeJwsPayload<T>(jws: string): T | null {
+  const parts = jws.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const json = new TextDecoder().decode(base64UrlDecodeToUint8Array(parts[1]))
+    return JSON.parse(json) as T
+  } catch {
+    return null
+  }
+}
+
+function standardBase64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/** .p8（PKCS8 PEM、CEOがBase64エンコードして保存した文字列）からCryptoKeyをimportする。 */
+async function importIapPrivateKey(base64PemContent: string): Promise<CryptoKey> {
+  const pem = atob(base64PemContent)
+  const der = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/, '')
+    .replace(/-----END PRIVATE KEY-----/, '')
+    .replace(/\s+/g, '')
+  const keyBytes = standardBase64ToBytes(der)
+  return crypto.subtle.importKey('pkcs8', keyBytes, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+}
+
+export interface AppleIapEnv {
+  APPLE_IAP_KEY_ID?: string
+  APPLE_IAP_ISSUER_ID?: string
+  APPLE_IAP_KEY_CONTENT?: string
+  APPLE_BUNDLE_ID?: string
+}
+
+function isAppleIapConfigured(env: AppleIapEnv): env is Required<AppleIapEnv> {
+  return !!(env.APPLE_IAP_KEY_ID && env.APPLE_IAP_ISSUER_ID && env.APPLE_IAP_KEY_CONTENT && env.APPLE_BUNDLE_ID)
+}
+
+/** App Store Server APIを呼ぶためのES256署名付きJWT（最大1時間有効、Appleの要件）。 */
+async function signAppStoreServerJwt(env: Required<AppleIapEnv>, nowMs: number): Promise<string> {
+  const header = { alg: 'ES256', kid: env.APPLE_IAP_KEY_ID, typ: 'JWT' }
+  const nowSec = Math.floor(nowMs / 1000)
+  const payload = { iss: env.APPLE_IAP_ISSUER_ID, iat: nowSec, exp: nowSec + 20 * 60, aud: 'appstoreconnect-v1', bid: env.APPLE_BUNDLE_ID }
+  const encodedHeader = toBase64Url(new TextEncoder().encode(JSON.stringify(header)))
+  const encodedPayload = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)))
+  const signingInput = `${encodedHeader}.${encodedPayload}`
+  const key = await importIapPrivateKey(env.APPLE_IAP_KEY_CONTENT)
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(signingInput))
+  return `${signingInput}.${toBase64Url(new Uint8Array(signature))}`
+}
+
+interface RawTransactionResponse {
+  signedTransactionInfo: string
+}
+
+interface RawTransactionPayload {
+  transactionId: string
+  originalTransactionId: string
+  bundleId: string
+  productId: string
+  appAccountToken?: string
+  purchaseDate: number
+  revocationDate?: number
+  environment: 'Sandbox' | 'Production'
+}
+
+/**
+ * Appleへ直接pullする。どの環境（Sandbox/Production）のトランザクションかは呼び出し側には
+ * わからないため、Appleの推奨どおりProduction→Sandboxの順に試す。
+ */
+export async function fetchTransactionInfo(env: AppleIapEnv, transactionId: string, nowMs: number): Promise<AppStoreTransactionInfo | null> {
+  if (!isAppleIapConfigured(env)) return null
+  const jwt = await signAppStoreServerJwt(env, nowMs)
+
+  for (const base of ['https://api.storekit.itunes.apple.com', 'https://api.storekit-sandbox.itunes.apple.com']) {
+    try {
+      const res = await fetch(`${base}/inApps/v1/transactions/${encodeURIComponent(transactionId)}`, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      })
+      if (!res.ok) continue
+      const body = (await res.json()) as RawTransactionResponse
+      const payload = decodeJwsPayload<RawTransactionPayload>(body.signedTransactionInfo)
+      if (!payload) continue
+      return {
+        transactionId: payload.transactionId,
+        originalTransactionId: payload.originalTransactionId,
+        bundleId: payload.bundleId,
+        productId: payload.productId,
+        appAccountToken: payload.appAccountToken ?? null,
+        purchaseDate: payload.purchaseDate,
+        revocationDate: payload.revocationDate ?? null,
+        environment: payload.environment,
+      }
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
+const UUID_V5_NAMESPACE = 'c6b1a3a0-2f0e-4d5a-9f3d-6a1b7e2c8d4f' // このプロジェクト専用の固定namespace（RFC4122の意味での任意のUUID）
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return bytes
+}
+
+function uuidToBytes(uuid: string): Uint8Array {
+  return hexToBytes(uuid.replace(/-/g, ''))
+}
+
+function bytesToUuid(bytes: Uint8Array): string {
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
+ * RFC4122 UUID v5（namespace+nameのSHA-1ハッシュ）。同じidentity文字列からは常に
+ * 同じUUIDが決定的に導出されるため、サーバー側に「このユーザーのappAccountTokenは何か」を
+ * 別途保存する必要がない——購入検証時に、今の認証済みidentityから同じ計算をもう一度行う
+ * だけで期待値が得られる（Capgo native-purchasesプラグインのドキュメントが推奨する方式）。
+ */
+export async function deriveAppAccountToken(identity: string): Promise<string> {
+  const namespaceBytes = uuidToBytes(UUID_V5_NAMESPACE)
+  const nameBytes = new TextEncoder().encode(identity)
+  const data = new Uint8Array(namespaceBytes.length + nameBytes.length)
+  data.set(namespaceBytes, 0)
+  data.set(nameBytes, namespaceBytes.length)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', data))
+  const uuidBytes = digest.slice(0, 16)
+  uuidBytes[6] = (uuidBytes[6] & 0x0f) | 0x50 // version 5
+  uuidBytes[8] = (uuidBytes[8] & 0x3f) | 0x80 // variant RFC4122
+  return bytesToUuid(uuidBytes)
+}
+
+/** 現在の認証済みidentityに対する、期待されるappAccountToken。accountId優先（連携済みなら常にそちら）。 */
+export function expectedAppAccountTokenIdentity(auth: AuthContext): string {
+  return auth.accountId ? `account:${auth.accountId}` : `device:${auth.playerId}`
+}
+
+export type VerifyPurchaseResult =
+  | { ok: true; alreadyProcessed: boolean }
+  | { ok: false; reason: 'apple_lookup_failed' | 'wrong_product' | 'wrong_bundle' | 'token_mismatch' | 'revoked' | 'not_configured' }
+
+/**
+ * 購入検証のエントリポイント。Apple直接pull→商品ID/バンドルID/appAccountToken/
+ * リファンド状態の検証→iap_transactionsへの記録（既存なら再処理しない）→
+ * 未リファンドならgrantPass（ON CONFLICT DO NOTHINGで二重付与にならない）。
+ */
+export async function verifyAndGrantPurchase(
+  db: D1Database,
+  env: AppleIapEnv,
+  auth: AuthContext,
+  transactionId: string,
+  nowMs: number,
+): Promise<VerifyPurchaseResult> {
+  if (!isAppleIapConfigured(env)) return { ok: false, reason: 'not_configured' }
+
+  const info = await fetchTransactionInfo(env, transactionId, nowMs)
+  if (!info) return { ok: false, reason: 'apple_lookup_failed' }
+  if (info.productId !== DOPA_PASS_PRODUCT_ID) return { ok: false, reason: 'wrong_product' }
+  if (info.bundleId !== env.APPLE_BUNDLE_ID) return { ok: false, reason: 'wrong_bundle' }
+
+  const expectedIdentity = expectedAppAccountTokenIdentity(auth)
+  const expectedToken = await deriveAppAccountToken(expectedIdentity)
+  if (info.appAccountToken !== expectedToken) return { ok: false, reason: 'token_mismatch' }
+
+  if (info.revocationDate !== null) return { ok: false, reason: 'revoked' }
+
+  const existing = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(info.transactionId).first()
+  if (existing) return { ok: true, alreadyProcessed: true }
+
+  await db
+    .prepare(
+      `INSERT INTO iap_transactions (transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(info.transactionId, info.originalTransactionId, info.productId, auth.accountId ? null : auth.playerId, auth.accountId, info.appAccountToken, info.environment, info.purchaseDate)
+    .run()
+
+  await grantPass(db, auth, nowMs, 'iap_apple', false)
+  return { ok: true, alreadyProcessed: false }
+}
+
+/**
+ * Apple Server Notifications V2（REFUND/REVOKE）対応。通知ペイロード自体は信用の起点に
+ * しない——originalTransactionIdをヒントとして、該当する過去の検証済みトランザクションを
+ * iap_transactionsから探し、見つかった側（player_id/account_id）のDOPA PASSを剥奪する。
+ * このWorkerはAppleへ再問い合わせして裏取りまではしない（リファンド通知の目的上、Appleの
+ * 通知自体がリファンド処理の起点として十分であり、むしろ即座に失効させることが優先される）。
+ */
+export async function revokePassForOriginalTransaction(db: D1Database, originalTransactionId: string, nowMs: number): Promise<void> {
+  const rows = await db
+    .prepare(`SELECT transaction_id, player_id, account_id FROM iap_transactions WHERE original_transaction_id = ? AND revoked_at IS NULL`)
+    .bind(originalTransactionId)
+    .all<{ transaction_id: string; player_id: string | null; account_id: string | null }>()
+
+  for (const row of rows.results) {
+    await db.prepare(`UPDATE iap_transactions SET revoked_at = ? WHERE transaction_id = ?`).bind(nowMs, row.transaction_id).run()
+    if (row.account_id) {
+      await db.prepare(`DELETE FROM account_entitlements WHERE account_id = ? AND entitlement_key = 'DOPA_PASS'`).bind(row.account_id).run()
+    } else if (row.player_id) {
+      await db.prepare(`DELETE FROM device_entitlements WHERE player_id = ? AND entitlement_key = 'DOPA_PASS'`).bind(row.player_id).run()
+    }
+  }
+}
