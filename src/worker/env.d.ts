@@ -63,6 +63,12 @@ declare global {
     APPLE_IAP_KEY_CONTENT?: string
     /** 既存のBundle ID（com.yugonakai.dopagakigame）。App Store Server APIレスポンスのbundleId照合に使う。 */
     APPLE_BUNDLE_ID?: string
+    /**
+     * Phase 9（セキュリティ強化ラウンド、item 6）: 本番では未設定（Sandboxトランザクションを
+     * 拒否）、Preview/QAでは'true'（wrangler.tomlの[vars]由来）。本物の課金が一切発生しない
+     * Sandboxトランザクションで本番のDOPA PASSが付与される事態を防ぐ。
+     */
+    APPLE_IAP_ALLOW_SANDBOX?: string
   }
 }
 

@@ -199,6 +199,69 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(false)
   })
 
+  it('Phase 9 item 6: rejects a Sandbox transaction when APPLE_IAP_ALLOW_SANDBOX is not set (production default)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-1')
+    const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-sandbox-reject',
+              originalTransactionId: 'txn-sandbox-reject',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: expectedToken,
+              purchaseDate: 1000,
+              environment: 'Sandbox',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    // testEnvにはAPPLE_IAP_ALLOW_SANDBOXが無い（本番相当）。
+    const result = await verifyAndGrantPurchase(db as never, testEnv, auth, 'txn-sandbox-reject', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'sandbox_not_allowed' })
+    const pass = await getPassState(db as never, auth)
+    expect(pass.owned).toBe(false)
+  })
+
+  it('Phase 9 item 6: accepts a Sandbox transaction when APPLE_IAP_ALLOW_SANDBOX=true (Preview/QA)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-1')
+    const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-sandbox-ok',
+              originalTransactionId: 'txn-sandbox-ok',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: expectedToken,
+              purchaseDate: 1000,
+              environment: 'Sandbox',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, { ...testEnv, APPLE_IAP_ALLOW_SANDBOX: 'true' }, auth, 'txn-sandbox-ok', Date.now())
+    expect(result).toEqual({ ok: true, alreadyProcessed: false })
+    const pass = await getPassState(db as never, auth)
+    expect(pass.owned).toBe(true)
+  })
+
   it('restore-after-device-change: a guest who already verified this transaction under an old device identity can re-verify it under a brand-new device identity and still get granted', async () => {
     const db = createAuthFakeD1Database()
     const oldDeviceAuth = deviceAuth(db, 'pid-old-device')

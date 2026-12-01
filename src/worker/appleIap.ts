@@ -98,6 +98,13 @@ export interface AppleIapEnv {
   APPLE_IAP_ISSUER_ID?: string
   APPLE_IAP_KEY_CONTENT?: string
   APPLE_BUNDLE_ID?: string
+  /**
+   * Phase 9（セキュリティ強化ラウンド、item 6）: 本番では未設定（false扱い）、Preview/QAでは
+   * 'true'。App Store SandboxのテストトランザクションはProduction環境のAppleアカウントでも
+   * 作れてしまうため、本番でこれを許可したままだと「本物のApp Storeで一度も課金していない」
+   * Sandboxトランザクションで本番のDOPA PASSが付与されてしまう。
+   */
+  APPLE_IAP_ALLOW_SANDBOX?: string
 }
 
 function isAppleIapConfigured(env: AppleIapEnv): env is Required<AppleIapEnv> {
@@ -222,6 +229,7 @@ export type VerifyPurchaseResult =
         | 'not_configured'
         | 'identity_deleted'
         | 'restore_limit_reached'
+        | 'sandbox_not_allowed'
     }
 
 /**
@@ -243,6 +251,7 @@ export async function verifyAndGrantPurchase(
   if (info.productId !== DOPA_PASS_PRODUCT_ID) return { ok: false, reason: 'wrong_product' }
   if (info.bundleId !== env.APPLE_BUNDLE_ID) return { ok: false, reason: 'wrong_bundle' }
   if (info.revocationDate !== null) return { ok: false, reason: 'revoked' }
+  if (info.environment === 'Sandbox' && env.APPLE_IAP_ALLOW_SANDBOX !== 'true') return { ok: false, reason: 'sandbox_not_allowed' }
 
   const expectedIdentity = expectedAppAccountTokenIdentity(auth)
   const expectedToken = await deriveAppAccountToken(expectedIdentity)

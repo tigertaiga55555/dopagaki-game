@@ -11,6 +11,10 @@ main = "src/worker/index.ts"
 # 環境（将来CEOが追加する際）がこの値を"production"等へ変えるか省略するだけで、
 # 既存の確認用コードをそのまま残してもProductionでは到達不能になる。
 ENVIRONMENT = "preview"
+# Phase 9（セキュリティ強化ラウンド、item 6）: PreviewはApp Store Sandboxでの検証に使うため
+# Sandboxトランザクションの受理を明示的に許可する。本番用wrangler.toml環境（将来CEOが追加する
+# 際）はこの変数を省略すること——未設定時はappleIap.tsがSandboxトランザクションを拒否する。
+APPLE_IAP_ALLOW_SANDBOX = "true"
 
 [assets]
 directory = "./dist"
