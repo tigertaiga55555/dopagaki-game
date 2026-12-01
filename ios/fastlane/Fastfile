@@ -1,0 +1,63 @@
+# iOS化ラウンド（作業A）: GitHub Actions の macOS runner から
+# ビルド → 署名 → TestFlightアップロードまで到達するための最小構成。
+#
+# 署名方式は fastlane match（readonly）を採用する。CI実行のたびに新しい証明書/
+# プロビジョニングプロファイルを発行する「xcodebuild -allowProvisioningUpdates」方式は、
+# Appleの証明書発行数上限に繰り返しのCI実行で抵触しうるため避け、1つの証明書を
+# 専用の非公開Gitリポジトリで使い回すmatch方式を初回から採用する。
+#
+# 必要なGitHub Secrets（CEO確認事項、詳細はAuditレポート⑥・設計書§7参照）:
+#   APPLE_TEAM_ID                 - Apple Developer PortalのTeam ID（10桁）
+#   APP_STORE_CONNECT_KEY_ID      - App Store Connect APIキーのKey ID
+#   APP_STORE_CONNECT_ISSUER_ID   - 同Issuer ID
+#   APP_STORE_CONNECT_KEY_CONTENT - 同.p8ファイルの中身をBase64エンコードしたもの
+#   MATCH_GIT_URL                 - 証明書を保管する専用の非公開Gitリポジトリ（新規作成が必要）
+#   MATCH_PASSWORD                - match暗号化用パスフレーズ（CEOが新規に決める）
+#
+# 1つでも未設定の間は .github/workflows/ios-testflight.yml 側でこのlaneの実行自体を
+# スキップする（空のSecretsでmatch/fastlaneを呼んで失敗させない）。
+
+default_platform(:ios)
+
+XCODE_PROJECT = "App/App.xcodeproj"
+XCODE_SCHEME = "App"
+
+platform :ios do
+  desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
+  private_lane :authenticate_and_sync_signing do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT"),
+      is_key_content_base64: true,
+    )
+    match(
+      type: "appstore",
+      readonly: true,
+      git_url: ENV.fetch("MATCH_GIT_URL"),
+    )
+  end
+
+  desc "署名確認込みでビルドのみ行う（TestFlightへはアップロードしない、動作確認用）"
+  lane :build_only do
+    authenticate_and_sync_signing
+    build_app(
+      project: XCODE_PROJECT,
+      scheme: XCODE_SCHEME,
+      export_method: "app-store",
+    )
+  end
+
+  desc "ビルドしてTestFlightへアップロードする"
+  lane :beta do
+    authenticate_and_sync_signing
+    build_app(
+      project: XCODE_PROJECT,
+      scheme: XCODE_SCHEME,
+      export_method: "app-store",
+    )
+    upload_to_testflight(
+      skip_waiting_for_build_processing: true,
+    )
+  end
+end

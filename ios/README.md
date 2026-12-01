@@ -27,3 +27,26 @@ Capacitor 8以降のデフォルトはSwift Package Manager（`CapApp-SPM/`）�
 fatal error）。このリポジトリのCI（`.github/workflows/cloudflare-preview-ver6.yml`）は現状Node 22を
 使っており、Web側のビルド・デプロイには影響しないが、CI上で`npx cap sync`等を将来実行する場合は
 Node 24へのアップグレードが必要。
+
+## TestFlightまでのビルドパイプライン（GitHub Actions）
+
+`.github/workflows/ios-testflight.yml`（Node 24・macOS runner・`workflow_dispatch`のみ）が
+`npm run build` → `npx cap sync ios` → `fastlane beta`（署名はmatch readonly、
+TestFlightへアップロード）まで一気通貫で実行する。署名は`ios/fastlane/Fastfile`、
+アカウント情報は`ios/fastlane/Appfile`参照。
+
+以下のGitHub Secretsが全て揃うまでは、このワークフローは警告を出して自動的に
+スキップする（空のSecretsでmatch/fastlaneを呼んで失敗させない設計）:
+
+| Secret名 | 内容 | 備考 |
+| --- | --- | --- |
+| `APPLE_TEAM_ID` | Apple Developer PortalのTeam ID（10桁） | CEO確認事項 |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect APIキーのKey ID | CEOが発行 |
+| `APP_STORE_CONNECT_ISSUER_ID` | 同Issuer ID | 同上 |
+| `APP_STORE_CONNECT_KEY_CONTENT` | 同`.p8`ファイルをBase64エンコードした文字列 | 同上 |
+| `MATCH_GIT_URL` | 署名証明書を保管する専用の非公開Gitリポジトリ | 新規作成が必要 |
+| `MATCH_PASSWORD` | match暗号化用パスフレーズ | CEOが新規に決める |
+
+Xcode側の署名方式は「`xcodebuild -allowProvisioningUpdates`による都度自動発行」ではなく
+`fastlane match`を採用した。CI実行のたびに新しい証明書を発行する方式は、Appleの証明書発行数
+上限に繰り返しのCI実行で抵触しうるため避けた。
