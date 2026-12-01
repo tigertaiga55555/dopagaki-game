@@ -726,9 +726,35 @@ async function handleRegisterDevice(request: Request, env: Env): Promise<Respons
   }
   const result = await registerDevice(env.CHALLENGE_DB, body.playerId, Date.now())
   if (!result.ok) {
-    // 既にこのplayerIdが登録済み（別デバイスが先に同じplayerIdを名乗った、または
-    // このデバイス自身の再送）。device_credentials.player_idがPRIMARY KEYのため、
-    // ここで誰かが他人のplayerIdを横取りすることは構造的に起こらない。
+    // 独立レビューで発見された問題への対応(item 5)——以前のコメントは不正確だった。
+    // device_credentials.player_idのPRIMARY KEY制約が構造的に防ぐのは「同じplayerIdの
+    // 2回目以降の登録」だけであり、「誰が1回目の登録を取るか」という競争自体は一切
+    // 防がない。つまり、このplayerIdの本当の所有者がまだ一度も/api/device/registerを
+    // 呼んでいない状態で、何らかの経路でそのplayerIdを知った第三者が先に呼べば、
+    // その第三者がこのplayerIdの唯一の正規なdeviceSecretを握ることになる
+    // （本来の所有者は後から呼んでも常にalready_registeredになり、二度と自分の
+    // playerIdを取り戻せない——実質的なアカウント乗っ取り）。
+    //
+    // playerId自体は、本来この認証基盤のために秘匿されるべき値ではないにも
+    // かかわらず、既存のゲーム機能がいくつかの経路で無認証のままクライアントへ
+    // 露出させている：GET /api/challenges/:id（公開・無認証、creatorPlayerIdを
+    // そのまま返す）、友達と対戦（PRIVATE ROOM）のルーム状態broadcast
+    // （members[].playerId、同室の全メンバーへ送られる）、GET /api/players/:playerId/
+    // profile（友達リスト・ルームメンバーカードから呼ばれる、playerId自体がURLパス）。
+    // つまりこの競争は理論上の脆弱性ではなく、既に流通している実在のplayerIdに対して
+    // 今すぐ成立する。
+    //
+    // 現時点ではクライアント側がこれらの新しい認証エンドポイント（/api/device/register
+    // 含む、Phase1-6で追加した全エンドポイント）を一切呼んでいないため、今はまだ
+    // 実際には誰も登録していない（悪用の実害は無い）。しかし「クライアントをこの
+    // 認証基盤に繋ぎ込み、AUTH_SECRETを本番で有効化する」ロールアウト当日には、
+    // 既存の全Preview利用者のplayerIdが一斉に「未登録」の状態からスタートする
+    // ——その瞬間が、上記の経路で既にplayerIdを知っている第三者にとって唯一かつ
+    // 決定的な横取りの機会になる。CEOへの引き継ぎ事項: ロールアウト当日は
+    // 「クライアント配布直後に即座に全既存playerIdを登録させる」「あるいは
+    // サーバー側で既存playerId一覧を事前に一括登録しておく」等の対策を検討する必要が
+    // あり、本ラウンドでは意図的に実装していない（既存のゲーム機能・公開APIの形を
+    // 変えずに済む範囲に留めるため）。
     return json({ ok: false, error: 'already_registered' }, 409)
   }
   return json({ ok: true, deviceSecret: result.deviceSecret }, 200)
