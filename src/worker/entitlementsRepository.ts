@@ -278,6 +278,47 @@ export async function promoteDeviceToAccount(db: D1Database, playerId: string, a
   const devicePass = await getPassState(db, deviceAuth)
   if (devicePass.owned) {
     await grantPass(db, { playerId, accountId }, nowMs, 'promotion_from_device', devicePass.isLaunchCampaignPurchaser)
+
+    // 独立レビューで発見された問題への対応(item 4): 上のgrantPassはaccount_entitlementsへ
+    // 直接書き込むだけで、appleIap.revokePassForOriginalTransaction()が参照する
+    // iap_transactionsには何の記録も残さない。そのためこのデバイスのPASSがApple IAP購入
+    // 由来だった場合、「ゲストとして購入→アカウント連携→Appleでリファンド」という順序を
+    // 踏むと、revokePassForOriginalTransaction()はiap_transactionsをoriginal_transaction_id
+    // で検索するためこのaccount側のコピーを見つけられず、device側だけ剥奪されてaccount側の
+    // PASSが永久に残ってしまう。
+    //
+    // ここでこのデバイス自身の（revoked_atがまだ無い）iap_transactions行を探し、見つかれば
+    // handleRestoreOnTokenMismatchの`:restored:`と同じ「コピーの記録」パターンで
+    // `:promoted:`行をaccount_id向けに追加しておく——これにより後のリファンドが
+    // 正しくこのaccount側のコピーも見つけて剥奪できるようになる。
+    const deviceTransaction = await db
+      .prepare(
+        `SELECT original_transaction_id, product_id, app_account_token, environment, purchased_at FROM iap_transactions WHERE player_id = ? AND revoked_at IS NULL`,
+      )
+      .bind(playerId)
+      .first<{ original_transaction_id: string; product_id: string; app_account_token: string | null; environment: string; purchased_at: number }>()
+    if (deviceTransaction) {
+      const promotedRecordId = `promoted:${accountId}:${deviceTransaction.original_transaction_id}`
+      const alreadyLinked = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(promotedRecordId).first()
+      if (!alreadyLinked) {
+        await db
+          .prepare(
+            `INSERT INTO iap_transactions (transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            promotedRecordId,
+            deviceTransaction.original_transaction_id,
+            deviceTransaction.product_id,
+            null,
+            accountId,
+            deviceTransaction.app_account_token,
+            deviceTransaction.environment,
+            deviceTransaction.purchased_at,
+          )
+          .run()
+      }
+    }
   }
 
   const accountHasHeartRow = await db.prepare(`SELECT 1 FROM account_hearts WHERE account_id = ?`).bind(accountId).first()

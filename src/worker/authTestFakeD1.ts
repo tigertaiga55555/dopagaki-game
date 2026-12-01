@@ -20,7 +20,16 @@ export function createAuthFakeD1Database() {
   const accountHearts = new Map<string, { count: number; last_update_at: number }>()
   const iapTransactions = new Map<
     string,
-    { original_transaction_id: string; player_id: string | null; account_id: string | null; revoked_at: number | null }
+    {
+      original_transaction_id: string
+      product_id: string
+      player_id: string | null
+      account_id: string | null
+      app_account_token: string | null
+      environment: string
+      purchased_at: number
+      revoked_at: number | null
+    }
   >()
   const adRewardSessions = new Map<string, { player_id: string | null; account_id: string | null; consumed_at: number | null }>()
   const adRewardGrants = new Map<string, { player_id: string | null; account_id: string | null; granted_at: number }>()
@@ -156,8 +165,26 @@ export function createAuthFakeD1Database() {
           return { success: true, meta: {} }
         }
         if (query.startsWith('INSERT INTO iap_transactions')) {
-          const [transactionId, originalTransactionId, , playerId, accountId] = boundValues as [string, string, string, string | null, string | null]
-          iapTransactions.set(transactionId, { original_transaction_id: originalTransactionId, player_id: playerId, account_id: accountId, revoked_at: null })
+          const [transactionId, originalTransactionId, productId, playerId, accountId, appAccountToken, environment, purchasedAt] = boundValues as [
+            string,
+            string,
+            string,
+            string | null,
+            string | null,
+            string | null,
+            string,
+            number,
+          ]
+          iapTransactions.set(transactionId, {
+            original_transaction_id: originalTransactionId,
+            product_id: productId,
+            player_id: playerId,
+            account_id: accountId,
+            app_account_token: appAccountToken,
+            environment,
+            purchased_at: purchasedAt,
+            revoked_at: null,
+          })
           return { success: true, meta: {} }
         }
         if (query.startsWith('UPDATE iap_transactions SET revoked_at = ? WHERE transaction_id = ?')) {
@@ -308,6 +335,21 @@ export function createAuthFakeD1Database() {
             ([id, row]) => row.original_transaction_id === originalTransactionId && id.includes(':restored:'),
           ).length
           return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT original_transaction_id, product_id, app_account_token, environment, purchased_at FROM iap_transactions WHERE player_id = ? AND revoked_at IS NULL')) {
+          const [playerId] = boundValues as [string]
+          for (const row of iapTransactions.values()) {
+            if (row.player_id === playerId && row.revoked_at === null) {
+              return {
+                original_transaction_id: row.original_transaction_id,
+                product_id: row.product_id,
+                app_account_token: row.app_account_token,
+                environment: row.environment,
+                purchased_at: row.purchased_at,
+              } as unknown as T
+            }
+          }
+          return null
         }
         if (query.startsWith('SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ?')) {
           const [accountId] = boundValues as [string]

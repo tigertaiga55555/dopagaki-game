@@ -8,7 +8,7 @@ import {
   verifyAndGrantPurchase,
   type AppleIapEnv,
 } from './appleIap'
-import { getPassState } from './entitlementsRepository'
+import { getPassState, promoteDeviceToAccount } from './entitlementsRepository'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import type { AuthContext } from './auth'
 import { deleteDevice } from './accountDeletion'
@@ -587,6 +587,57 @@ describe('revokePassForOriginalTransaction', () => {
 
     await revokePassForOriginalTransaction(db as never, 'orig-txn-1', Date.now())
     expect((await getPassState(db as never, auth)).owned).toBe(false)
+  })
+
+  /**
+   * 独立レビューで発見された問題への対応(item 4): 「ゲストとしてApple IAP購入→
+   * アカウント連携(promoteDeviceToAccount)→Appleでリファンド」という順序を踏んだ場合、
+   * promoteDeviceToAccountがaccount_entitlementsへ直接grantPassするだけで
+   * iap_transactionsに何の記録も残さなかったため、revokePassForOriginalTransactionが
+   * account側のコピーを見つけられず、device側だけ剥奪されてaccount側のPASSが
+   * 永久に残ってしまっていた。promoteDeviceToAccountが`:promoted:`の追跡行を
+   * iap_transactionsへ追加するようになったことで、リファンドがaccount側のコピーも
+   * 正しく見つけて剥奪できることを確認する。
+   */
+  it('a refund also revokes the PASS that was copied into a linked account via promoteDeviceToAccount', async () => {
+    const db = createAuthFakeD1Database()
+    const guestAuth = deviceAuth(db, 'pid-guest-promoted')
+    const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(guestAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-promoted-refund',
+              originalTransactionId: 'orig-promoted-refund',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: expectedToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+    // ゲストとして正規に購入。
+    await verifyAndGrantPurchase(db as never, testEnv, guestAuth, 'txn-promoted-refund', Date.now())
+    expect((await getPassState(db as never, guestAuth)).owned).toBe(true)
+
+    // その後アカウントへ連携し、PASSがaccount側へコピーされる。
+    const accountId = 'account-promoted-refund'
+    await promoteDeviceToAccount(db as never, guestAuth.playerId, accountId, Date.now())
+    const accountAuth = { playerId: guestAuth.playerId, accountId }
+    expect((await getPassState(db as never, accountAuth)).owned).toBe(true)
+
+    // Appleで元の購入がリファンドされる。account側のコピーも、device側と同じく
+    // 正しく剥奪されなければならない。
+    await revokePassForOriginalTransaction(db as never, 'orig-promoted-refund', Date.now())
+    expect((await getPassState(db as never, guestAuth)).owned).toBe(false)
+    expect((await getPassState(db as never, accountAuth)).owned).toBe(false)
   })
 
   it('does nothing when no transaction matches the given originalTransactionId', async () => {
