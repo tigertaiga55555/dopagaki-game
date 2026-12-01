@@ -73,7 +73,7 @@ export const remoteChallengeDataSource: ChallengeDataSource = {
       if (options?.playerId) params.set('playerId', options.playerId)
       if (options?.limit) params.set('limit', String(options.limit))
       const qs = params.toString()
-      const response = await fetch(`${getApiOrigin()}/api/challenges/${encodeURIComponent(challengeId)}/attempts${qs ? `?${qs}` : ''}`)
+      const response = await authFetch(`${getApiOrigin()}/api/challenges/${encodeURIComponent(challengeId)}/attempts${qs ? `?${qs}` : ''}`)
       return parseJsonResponse<ChallengeAttemptListResult>(response)
     } catch {
       return { ok: false, error: 'internal_error', message: 'network error while fetching attempts' }

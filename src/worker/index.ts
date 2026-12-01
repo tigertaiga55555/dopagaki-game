@@ -135,10 +135,24 @@ async function handleGetChallenge(id: string, db: D1Database): Promise<Response>
  * ここでChallengeレコードのcreatorScoreと突き合わせてサーバー側だけで確定させる
  * （クライアントが勝敗を自己申告できる余地を残さない）。
  */
-async function handleCreateAttempt(request: Request, challengeId: string, db: D1Database): Promise<Response> {
+/**
+ * Phase9（セキュリティ強化ラウンド、item3; コーディネーターの精査範囲で許可）: 独立レビューで
+ * 発見——input.playerId（body主張）をそのまま「この挑戦を行った本人」として記録していたため、
+ * 誰でも他人のplayerIdを詐称してattemptを作れた（相手の挑戦履歴を汚染できる）。
+ * authenticateRequest()で検証済みのplayerIdのみを行為者として使う——nickname/avatar/
+ * equippedTitle等のスナップショット項目は従来通りbodyから受け取る（勝敗判定・attempt番号
+ * 計算ロジックは一切変更しない）。クライアント(remoteChallengeDataSource.ts)は既にこの
+ * エンドポイントをauthFetch経由で呼んでいるため、クライアント側の変更は不要。
+ */
+async function handleCreateAttempt(request: Request, challengeId: string, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Challenge backend is not configured on this environment yet' })
+  }
   if (!isValidChallengeId(challengeId)) {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'invalid challenge id' })
   }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
 
   let raw: unknown
   try {
@@ -148,6 +162,7 @@ async function handleCreateAttempt(request: Request, challengeId: string, db: D1
   }
 
   try {
+    const db = env.CHALLENGE_DB
     const challengeRepo = createD1ChallengeRepository(db)
     // Ver.6 Phase 8（ENDLESS Challenge）: 入力検証にmode（performance必須か/scoreの意味）が
     // 必要になったため、検証より先にChallenge本体を取得する構成へ変更した。
@@ -162,7 +177,7 @@ async function handleCreateAttempt(request: Request, challengeId: string, db: D1
     }
 
     const attemptRepo = createD1ChallengeAttemptRepository(db)
-    const input = validation.value
+    const input = { ...validation.value, playerId: auth.playerId }
 
     // Ver.6 Phase 5.3（Challenge勝敗判定強化）／Ver.6 Phase 8（ENDLESS Challenge・DRAW仕様追加）:
     // 勝敗は必ずサーバー側で確定する（クライアントのwin/lose/draw自己申告は一切信用しない。
@@ -258,10 +273,22 @@ async function handleGetSummaries(request: Request, db: D1Database): Promise<Res
  * 自分（playerId）が実際に挑戦済みのものだけを対象に、ホスト情報・ホストの基準記録・
  * 自分の挑戦回数・自分の最新result（挑戦者視点のまま）を一括取得する。
  * handleGetSummariesと同じくN+1を避け、challenges・challenge_attemptsそれぞれ
- * 1回のクエリで済ませる。playerIdによる公開検索ではなく、クライアントが既に知っている
- * Challenge ID集合＋自分自身のplayerIdに対する問い合わせなので、新しい権限上の懸念はない。
+ * 1回のクエリで済ませる。
+ *
+ * Phase9（セキュリティ強化ラウンド、item3; コーディネーターの精査範囲で許可）: 以前は
+ * body主張のplayerIdをそのまま「誰の挑戦記録を見るか」として使っていたため、誰でも
+ * 他人のplayerIdを指定するだけでその人の挑戦履歴（どのChallengeに挑み何回で突破したか）を
+ * 覗けた。authenticateRequest()必須化+auth.playerIdのみを使う——bodyのplayerIdは
+ * もう受け取らない。クライアント(remoteChallengeDataSource.ts)は既にauthFetch経由で
+ * 呼んでいるため、クライアント側の変更は不要。
  */
-async function handleGetParticipatedSummaries(request: Request, db: D1Database): Promise<Response> {
+async function handleGetParticipatedSummaries(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Challenge backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
   let raw: unknown
   try {
     raw = await request.json()
@@ -269,20 +296,18 @@ async function handleGetParticipatedSummaries(request: Request, db: D1Database):
     return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
   }
 
-  const body = raw as Partial<{ ids: unknown; playerId: unknown }>
+  const body = raw as Partial<{ ids: unknown }>
   if (!Array.isArray(body.ids) || body.ids.length === 0 || !body.ids.every((id) => typeof id === 'string')) {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'ids must be a non-empty array of strings' })
   }
-  if (typeof body.playerId !== 'string' || body.playerId.length === 0) {
-    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId is required' })
-  }
-  const playerId = body.playerId
+  const playerId = auth.playerId
   const ids = (body.ids as string[]).filter(isValidChallengeId).slice(0, MAX_SUMMARY_IDS)
   if (ids.length === 0) {
     return json({ ok: true, value: [] } satisfies ChallengeApiResult<ParticipatedChallengeSummary[]>, 200)
   }
 
   try {
+    const db = env.CHALLENGE_DB
     const challengeRepo = createD1ChallengeRepository(db)
     const attemptRepo = createD1ChallengeAttemptRepository(db)
     const [challenges, myAggregates] = await Promise.all([
@@ -320,17 +345,34 @@ async function handleGetParticipatedSummaries(request: Request, db: D1Database):
  * 全挑戦者ぶんの最新行を返す。limitは常に無料ユーザー既定（10）〜上限（50）でクランプし、
  * DOPA PASS等の将来実装でもこのクランプ値を変えるだけで済むようにする。
  */
-async function handleGetAttempts(request: Request, challengeId: string, db: D1Database): Promise<Response> {
+/**
+ * Phase9（セキュリティ強化ラウンド、item3; コーディネーターの精査範囲で許可）: このエンドポイントは
+ * 元々2つの異なる用途を1つのクエリパラメータで切り替えていた——playerId省略時はChallenge作成者が
+ * 「全挑戦者ぶんの最新行」を見る概観（既存の「Challenge IDを知っている人だけが見られる」信頼モデル
+ * のまま、新しい懸念は無い）、playerId指定時は挑戦者本人が「自分の挑戦履歴」を見る用途。後者は
+ * 以前、誰でも他人のplayerIdをクエリに指定するだけでその人の挑戦履歴を覗けた——
+ * handleGetBattlePerformanceと同じ種類の欠陥。playerIdが指定された場合に限り
+ * authenticateRequest()を必須化し、クエリのplayerIdは無視してauth.playerIdだけを使う
+ * （認証に失敗すればunauthorized）。playerId省略時の概観パスは意図通り変更しない。
+ */
+async function handleGetAttempts(request: Request, challengeId: string, env: Env): Promise<Response> {
   if (!isValidChallengeId(challengeId)) {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'invalid challenge id' })
   }
 
   const url = new URL(request.url)
-  const playerId = url.searchParams.get('playerId') ?? undefined
+  const requestedPlayerId = url.searchParams.get('playerId')
+  let playerId: string | undefined
+  if (requestedPlayerId !== null) {
+    const auth = await authenticateRequest(request, env)
+    if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+    playerId = auth.playerId
+  }
   const limitParam = Number(url.searchParams.get('limit'))
   const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, MAX_ATTEMPT_LIMIT) : FREE_TIER_ATTEMPT_LIMIT
 
   try {
+    const db = env.CHALLENGE_DB!
     const challengeRepo = createD1ChallengeRepository(db)
     const challenge = await challengeRepo.getById(challengeId)
     if (!challenge) {
@@ -1511,14 +1553,14 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
 
     if (url.pathname === '/api/challenges/participated-summaries' && request.method === 'POST') {
-      return handleGetParticipatedSummaries(request, env.CHALLENGE_DB)
+      return handleGetParticipatedSummaries(request, env)
     }
 
     const attemptsMatch = /^\/api\/challenges\/([^/]+)\/attempts$/.exec(url.pathname)
     if (attemptsMatch) {
       const challengeId = decodeURIComponent(attemptsMatch[1])
-      if (request.method === 'POST') return handleCreateAttempt(request, challengeId, env.CHALLENGE_DB)
-      if (request.method === 'GET') return handleGetAttempts(request, challengeId, env.CHALLENGE_DB)
+      if (request.method === 'POST') return handleCreateAttempt(request, challengeId, env)
+      if (request.method === 'GET') return handleGetAttempts(request, challengeId, env)
     }
 
     const getMatch = /^\/api\/challenges\/([^/]+)$/.exec(url.pathname)

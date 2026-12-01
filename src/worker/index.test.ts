@@ -78,18 +78,28 @@ async function createSampleChallenge(
   return body.value
 }
 
+/**
+ * Phase9（セキュリティ強化ラウンド、item3; コーディネーターの精査範囲で許可）: handleCreateAttemptが
+ * authenticateRequest()必須になったため、overrides.playerId（従来は単にbodyの自己申告だった値）を
+ * 今度は「この呼び出しを認証するidentity」としても使う——authenticateRequest()後はbodyのplayerIdが
+ * 無視され、トークンのplayerIdだけが行為者になるため、既存の呼び出し元の意図（"このplayerIdからの
+ * 挑戦"）をそのまま保つにはこうする必要がある。
+ */
 async function postAttempt(
   env: { CHALLENGE_DB: never },
   challengeId: string,
   overrides: { performance?: Partial<ChallengePerformance> } & Record<string, unknown> = {},
 ): Promise<ChallengeAttemptRecord> {
+  const playerId = (overrides.playerId as string | undefined) ?? 'pid-challenger-1'
+  const authedEnv = { CHALLENGE_DB: env.CHALLENGE_DB, AUTH_SECRET: 'test-secret' }
+  const token = await issueTestAuthToken(authedEnv, playerId)
   const res = await worker.fetch(
     new Request(`https://example.com/api/challenges/${challengeId}/attempts`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(sampleAttemptBody(overrides)),
     }),
-    env,
+    authedEnv as never,
   )
   const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptRecord>
   if (!body.ok) throw new Error(`expected attempt create to succeed, got: ${JSON.stringify(body)}`)
@@ -378,11 +388,13 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
     const db = createFakeD1Database()
     const env = { CHALLENGE_DB: db as never }
     const challenge = await createSampleChallenge(env)
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-challenger-1')
 
     const res = await worker.fetch(
       new Request(`https://example.com/api/challenges/${challenge.id}/attempts`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           ...sampleAttemptBody({ score: 10, performance: { finalDopaPercent: 10 } }),
           result: 'win',
@@ -390,7 +402,7 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
           decidedBy: 'maxCombo',
         }),
       }),
-      env,
+      authedEnv as never,
     )
     const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptRecord>
     expect(body.ok).toBe(true)
@@ -403,14 +415,15 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
 
   it('POST attempts: 存在しないChallengeIdには404 not_foundを返す', async () => {
     const db = createFakeD1Database()
-    const env = { CHALLENGE_DB: db as never }
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-challenger-1')
     const res = await worker.fetch(
       new Request('https://example.com/api/challenges/does-not-exist/attempts', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(sampleAttemptBody()),
       }),
-      env,
+      authedEnv as never,
     )
     expect(res.status).toBe(404)
   })
@@ -419,13 +432,15 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
     const db = createFakeD1Database()
     const env = { CHALLENGE_DB: db as never }
     const challenge = await createSampleChallenge(env)
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-challenger-1')
     const res = await worker.fetch(
       new Request(`https://example.com/api/challenges/${challenge.id}/attempts`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(sampleAttemptBody({ avatar: { kind: 'preset', iconId: 'not-a-real-icon' } })),
       }),
-      env,
+      authedEnv as never,
     )
     expect(res.status).toBe(400)
   })
@@ -436,13 +451,15 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
     const challenge = await createSampleChallenge(env)
     const { performance, ...bodyWithoutPerformance } = sampleAttemptBody()
     void performance
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-challenger-1')
     const res = await worker.fetch(
       new Request(`https://example.com/api/challenges/${challenge.id}/attempts`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(bodyWithoutPerformance),
       }),
-      env,
+      authedEnv as never,
     )
     expect(res.status).toBe(400)
   })
@@ -455,9 +472,11 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
     await postAttempt(env, challenge.id, { playerId: 'pid-a', score: 100 })
     await postAttempt(env, challenge.id, { playerId: 'pid-b', score: 500 })
 
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-a')
     const res = await worker.fetch(
-      new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET' }),
-      env,
+      new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET', headers: { Authorization: `Bearer ${token}` } }),
+      authedEnv as never,
     )
     expect(res.status).toBe(200)
     const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptListResult>
@@ -465,6 +484,37 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
     if (!body.ok) throw new Error('expected attempts fetch to succeed')
     expect(body.value.attempts).toHaveLength(1)
     expect(body.value.attempts[0].playerId).toBe('pid-a')
+  })
+
+  it('GET attempts: playerIdを指定するのに認証が無ければ401（他人のplayerIdを指定しても覗けない）', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never }
+    const challenge = await createSampleChallenge(env)
+    await postAttempt(env, challenge.id, { playerId: 'pid-a', score: 100 })
+
+    const res = await worker.fetch(new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET' }), env as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('GET attempts: 認証済みでもクエリのplayerIdは無視され、必ず自分自身(トークンの持ち主)の履歴になる（なりすまし不可）', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never }
+    const challenge = await createSampleChallenge(env)
+    await postAttempt(env, challenge.id, { playerId: 'pid-a', score: 100 })
+    await postAttempt(env, challenge.id, { playerId: 'pid-b', score: 500 })
+
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const tokenForB = await issueTestAuthToken(authedEnv, 'pid-b')
+    // クエリでpid-aを指定しても、トークンの持ち主(pid-b)自身の履歴が返る。
+    const res = await worker.fetch(
+      new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET', headers: { Authorization: `Bearer ${tokenForB}` } }),
+      authedEnv as never,
+    )
+    const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptListResult>
+    expect(body.ok).toBe(true)
+    if (!body.ok) throw new Error('expected attempts fetch to succeed')
+    expect(body.value.attempts).toHaveLength(1)
+    expect(body.value.attempts[0].playerId).toBe('pid-b')
   })
 
   it('Ver.6 Phase 8: 無料履歴表示制限は5件（10→5に変更）。limit未指定だと既定の5件までしか返らず、truncated=trueになる', async () => {
@@ -476,9 +526,11 @@ describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Cha
       await postAttempt(env, challenge.id, { playerId: 'pid-a', score: 100 + i })
     }
 
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-a')
     const res = await worker.fetch(
-      new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET' }),
-      env,
+      new Request(`https://example.com/api/challenges/${challenge.id}/attempts?playerId=pid-a`, { method: 'GET', headers: { Authorization: `Bearer ${token}` } }),
+      authedEnv as never,
     )
     const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptListResult>
     expect(body.ok).toBe(true)
@@ -532,10 +584,13 @@ describe('worker fetch handler: ENDLESS Challenge (Ver.6 Phase 8)', () => {
     challengeId: string,
     overrides: Record<string, unknown> = {},
   ): Promise<ChallengeAttemptRecord> {
+    const playerId = (overrides.playerId as string | undefined) ?? 'pid-challenger-1'
+    const authedEnv = { CHALLENGE_DB: env.CHALLENGE_DB, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, playerId)
     const res = await worker.fetch(
       new Request(`https://example.com/api/challenges/${challengeId}/attempts`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           playerId: 'pid-challenger-1',
           nickname: '挑戦者太郎',
@@ -545,7 +600,7 @@ describe('worker fetch handler: ENDLESS Challenge (Ver.6 Phase 8)', () => {
           ...overrides,
         }),
       }),
-      env,
+      authedEnv as never,
     )
     const body = (await res.json()) as ChallengeApiResult<ChallengeAttemptRecord>
     if (!body.ok) throw new Error(`expected endless attempt to succeed, got: ${JSON.stringify(body)}`)
@@ -668,10 +723,12 @@ describe('worker fetch handler: ENDLESS Challenge (Ver.6 Phase 8)', () => {
     const db = createFakeD1Database()
     const env = { CHALLENGE_DB: db as never }
     const challenge = await createEndlessChallenge(env)
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-challenger-1')
     const res = await worker.fetch(
       new Request(`https://example.com/api/challenges/${challenge.id}/attempts`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           playerId: 'pid-challenger-1',
           nickname: '挑戦者太郎',
@@ -680,7 +737,7 @@ describe('worker fetch handler: ENDLESS Challenge (Ver.6 Phase 8)', () => {
           score: 38.5,
         }),
       }),
-      env,
+      authedEnv as never,
     )
     expect(res.status).toBe(400)
   })
@@ -775,13 +832,15 @@ describe('worker fetch handler: POST /api/challenges/participated-summaries (Ver
     await postAttempt(env, challengeA.id, { playerId: 'pid-other', performance: { finalDopaPercent: 500 } })
     // challengeBはpid-meが未挑戦（一覧に含まれないこと）。
 
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-me')
     const res = await worker.fetch(
       new Request('https://example.com/api/challenges/participated-summaries', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: [challengeA.id, challengeB.id, 'does-not-exist'], playerId: 'pid-me' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ids: [challengeA.id, challengeB.id, 'does-not-exist'] }),
       }),
-      env,
+      authedEnv as never,
     )
     expect(res.status).toBe(200)
     const body = (await res.json()) as ChallengeApiResult<
@@ -816,40 +875,48 @@ describe('worker fetch handler: POST /api/challenges/participated-summaries (Ver
     // 挑戦者が意図的にホストより低い記録でLOSEする。
     await postAttempt(env, challenge.id, { playerId: 'pid-me', performance: { finalDopaPercent: 1 } })
 
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-me')
     const res = await worker.fetch(
       new Request('https://example.com/api/challenges/participated-summaries', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: [challenge.id], playerId: 'pid-me' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ids: [challenge.id] }),
       }),
-      env,
+      authedEnv as never,
     )
     const body = (await res.json()) as ChallengeApiResult<{ myLatestResult: 'win' | 'lose' }[]>
     if (!body.ok) throw new Error('expected fetch to succeed')
     expect(body.value[0].myLatestResult).toBe('lose')
   })
 
-  it('idsが空配列・playerId欠落のいずれも400 invalid_inputを返す', async () => {
+  it('認証無しでは401（bodyのplayerIdはもう受け取らない——詐称できない）', async () => {
     const db = createFakeD1Database()
-    const env = { CHALLENGE_DB: db as never }
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
 
-    const noPlayerId = await worker.fetch(
+    const res = await worker.fetch(
       new Request('https://example.com/api/challenges/participated-summaries', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ids: ['some-id'] }),
       }),
-      env,
+      env as never,
     )
-    expect(noPlayerId.status).toBe(400)
+    expect(res.status).toBe(401)
+  })
+
+  it('idsが空配列は400 invalid_inputを返す', async () => {
+    const db = createFakeD1Database()
+    const authedEnv = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await issueTestAuthToken(authedEnv, 'pid-me')
 
     const emptyIds = await worker.fetch(
       new Request('https://example.com/api/challenges/participated-summaries', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: [], playerId: 'pid-me' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ids: [] }),
       }),
-      env,
+      authedEnv as never,
     )
     expect(emptyIds.status).toBe(400)
   })
