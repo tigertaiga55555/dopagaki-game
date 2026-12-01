@@ -11,7 +11,7 @@ import {
 import { getPassState, promoteDeviceToAccount } from './entitlementsRepository'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import type { AuthContext } from './auth'
-import { deleteDevice } from './accountDeletion'
+import { deleteAccount, deleteDevice } from './accountDeletion'
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -58,6 +58,17 @@ afterEach(() => {
 function deviceAuth(db: ReturnType<typeof createAuthFakeD1Database>, playerId: string): AuthContext {
   db._seedDevice(playerId, 'fake-hash', 1)
   return { playerId, accountId: null }
+}
+
+/**
+ * Phase9（セキュリティ強化ラウンド、item 5）: サインイン済み（accountIdを持つ）identity用。
+ * deviceAuthと同じくidentityStillExists用の裏付けとして、accountsにも行を用意する。
+ */
+function accountAuth(db: ReturnType<typeof createAuthFakeD1Database>, playerId: string, accountId: string): AuthContext {
+  db._seedDevice(playerId, 'fake-hash', 1)
+  db._seedAccount(accountId, null)
+  db._linkDeviceToAccount(playerId, accountId)
+  return { playerId, accountId }
 }
 
 describe('deriveAppAccountToken / expectedAppAccountTokenIdentity', () => {
@@ -168,9 +179,9 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(true)
   })
 
-  it('rejects a transaction whose appAccountToken belongs to a different identity (anti-impersonation)', async () => {
+  it('rejects a transaction whose appAccountToken belongs to a different identity (anti-impersonation, signed-in caller)', async () => {
     const db = createAuthFakeD1Database()
-    const auth = deviceAuth(db, 'pid-1')
+    const auth = accountAuth(db, 'pid-1', 'account-1')
     const someoneElsesToken = await deriveAppAccountToken('device:someone-else')
 
     vi.stubGlobal(
@@ -196,6 +207,37 @@ describe('verifyAndGrantPurchase', () => {
     const result = await verifyAndGrantPurchase(db as never, testEnv, auth, 'txn-stolen', Date.now())
     expect(result).toEqual({ ok: false, reason: 'token_mismatch' })
     const pass = await getPassState(db as never, auth)
+    expect(pass.owned).toBe(false)
+  })
+
+  it('Phase9 item5: a pure unlinked guest (no signed-in account) hitting a token mismatch is rejected with sign_in_required, even before any restore-record lookup', async () => {
+    const db = createAuthFakeD1Database()
+    const guestAuth = deviceAuth(db, 'pid-guest-no-account')
+    const someoneElsesToken = await deriveAppAccountToken('device:someone-else-2')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-guest-mismatch',
+              originalTransactionId: 'txn-guest-mismatch',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: someoneElsesToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, testEnv, guestAuth, 'txn-guest-mismatch', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'sign_in_required' })
+    const pass = await getPassState(db as never, guestAuth)
     expect(pass.owned).toBe(false)
   })
 
@@ -262,7 +304,7 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(true)
   })
 
-  it('restore-after-device-change: a guest who already verified this transaction under an old device identity can re-verify it under a brand-new device identity and still get granted', async () => {
+  it('restore-after-device-change: a signed-in user who already verified this transaction under an old device identity can re-verify it under a brand-new signed-in device identity and still get granted (Phase9 item5: restore requires sign-in)', async () => {
     const db = createAuthFakeD1Database()
     const oldDeviceAuth = deviceAuth(db, 'pid-old-device')
     const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
@@ -292,8 +334,9 @@ describe('verifyAndGrantPurchase', () => {
     expect(original).toEqual({ ok: true, alreadyProcessed: false })
 
     // 2回目: 機種変更した新しいデバイス（全く別のplayerId、appAccountTokenは当然不一致）が、
-    // StoreKitのrestoreで同じtransactionIdを取得し、同じtransactionIdで検証を試みる。
-    const newDeviceAuth = deviceAuth(db, 'pid-new-device-after-upgrade')
+    // StoreKitのrestoreで同じtransactionIdを取得し、同じtransactionIdで検証を試みる——
+    // Phase9からは、restore救済はサインイン済みidentityのみが対象になる。
+    const newDeviceAuth = accountAuth(db, 'pid-new-device-after-upgrade', 'account-restore-1')
     const restored = await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-1', Date.now())
     expect(restored).toEqual({ ok: true, alreadyProcessed: false })
 
@@ -307,9 +350,44 @@ describe('verifyAndGrantPurchase', () => {
     expect(restoredAgain).toEqual({ ok: true, alreadyProcessed: true })
   })
 
-  it('restore-after-device-change path does not grant for a transactionId that was never verified by anyone (true impersonation, not restore)', async () => {
+  it('Phase9 item5: a pure unlinked guest cannot use the same restore flow to get PASS, even with a legitimately-verified transactionId (must sign in first)', async () => {
     const db = createAuthFakeD1Database()
-    const attackerAuth = deviceAuth(db, 'pid-attacker')
+    const oldDeviceAuth = deviceAuth(db, 'pid-old-device-guest-block')
+    const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-restore-guest-block',
+              originalTransactionId: 'orig-restore-guest-block',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: oldToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-guest-block', Date.now())
+
+    // 誰か(第三者)がこのtransactionIdを知っていたとしても、サインインしていないゲストである限り
+    // 絶対にPASSを得られない——「transactionIdを知っているだけ」は購入者である証明にならない。
+    const strangerAuth = deviceAuth(db, 'pid-stranger-no-account')
+    const result = await verifyAndGrantPurchase(db as never, testEnv, strangerAuth, 'txn-restore-guest-block', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'sign_in_required' })
+    expect((await getPassState(db as never, strangerAuth)).owned).toBe(false)
+  })
+
+  it('restore-after-device-change path does not grant for a transactionId that was never verified by anyone (true impersonation, not restore; signed-in attacker)', async () => {
+    const db = createAuthFakeD1Database()
+    const attackerAuth = accountAuth(db, 'pid-attacker', 'account-attacker')
     const victimToken = await deriveAppAccountToken('device:pid-real-victim')
 
     vi.stubGlobal(
@@ -367,7 +445,7 @@ describe('verifyAndGrantPurchase', () => {
     )
 
     await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-refund', Date.now())
-    const newDeviceAuth = deviceAuth(db, 'pid-new-device-2')
+    const newDeviceAuth = accountAuth(db, 'pid-new-device-2', 'account-restore-refund')
     await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-refund', Date.now())
     expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(true)
     expect((await getPassState(db as never, newDeviceAuth)).owned).toBe(true)
@@ -532,14 +610,14 @@ describe('verifyAndGrantPurchase', () => {
     // 1回目: 元のデバイスで正規に購入・検証済み（restore救済の対象になる記録を作る）。
     await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-deleted', Date.now())
 
-    // 2回目: 機種変更した新しいデバイスがrestoreを試みるが、Apple API往復の最中に
-    // 当の新デバイス自身がDELETE /api/deviceで削除される（アプリをアンインストールした
-    // 直後にバックグラウンドでrestoreが走っていた、等のシナリオ）。
-    const newDeviceAuth = deviceAuth(db, 'pid-new-device-3')
+    // 2回目: 機種変更した新しいデバイス(サインイン済み)がrestoreを試みるが、Apple API往復の
+    // 最中に当のアカウント自身がDELETE /api/accountで削除される（Phase9からrestore救済は
+    // サインイン済みidentity限定のため、ここで消すのはdeviceではなくaccount）。
+    const newDeviceAuth = accountAuth(db, 'pid-new-device-3', 'account-restore-deleted')
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
-        await deleteDevice(db as never, newDeviceAuth.playerId)
+        await deleteAccount(db as never, newDeviceAuth.accountId!)
         return new Response(
           JSON.stringify({
             signedTransactionInfo: buildFakeJws({
@@ -598,23 +676,25 @@ describe('verifyAndGrantPurchase', () => {
     // 元のデバイスでの正規購入。
     await verifyAndGrantPurchase(db as never, testEnv, originalDeviceAuth, 'txn-fanout', Date.now())
 
-    // leaked transactionIdを知った攻撃者が、5つの異なるゲストidentityでrestoreを試みる
-    // ——全て成功する（これ自体は正当な範囲内の救済として許容する）。
+    // leaked transactionIdを知った攻撃者が、5つの異なるサインイン済みidentityでrestoreを試みる
+    // ——全て成功する（これ自体は正当な範囲内の救済として許容する。Phase9からは各攻撃者も
+    // サインイン済みでなければそもそもここへ到達できない——サインインの事実自体は防げないため、
+    // fan-out上限は引き続き必要）。
     for (let i = 0; i < 5; i++) {
-      const attackerAuth = deviceAuth(db, `pid-fanout-attacker-${i}`)
+      const attackerAuth = accountAuth(db, `pid-fanout-attacker-${i}`, `account-fanout-attacker-${i}`)
       const result = await verifyAndGrantPurchase(db as never, testEnv, attackerAuth, 'txn-fanout', Date.now())
       expect(result).toEqual({ ok: true, alreadyProcessed: false })
     }
 
     // 6個目のidentityは上限超過で拒否され、DOPA PASSは付与されない。
-    const sixthAuth = deviceAuth(db, 'pid-fanout-attacker-6th')
+    const sixthAuth = accountAuth(db, 'pid-fanout-attacker-6th', 'account-fanout-attacker-6th')
     const sixthResult = await verifyAndGrantPurchase(db as never, testEnv, sixthAuth, 'txn-fanout', Date.now())
     expect(sixthResult).toEqual({ ok: false, reason: 'restore_limit_reached' })
     expect((await getPassState(db as never, sixthAuth)).owned).toBe(false)
 
     // 一方、既に救済済みのidentityが再度restoreを呼ぶ(アプリ再起動時の毎回のrestore等)のは
     // 新規のfan-outではないため、上限に関係なく常に成功する(alreadyProcessed: true)。
-    const firstAttackerAuth = deviceAuth(db, 'pid-fanout-attacker-0')
+    const firstAttackerAuth = accountAuth(db, 'pid-fanout-attacker-0', 'account-fanout-attacker-0')
     const repeatResult = await verifyAndGrantPurchase(db as never, testEnv, firstAttackerAuth, 'txn-fanout', Date.now())
     expect(repeatResult).toEqual({ ok: true, alreadyProcessed: true })
   })

@@ -230,6 +230,7 @@ export type VerifyPurchaseResult =
         | 'identity_deleted'
         | 'restore_limit_reached'
         | 'sandbox_not_allowed'
+        | 'sign_in_required'
     }
 
 /**
@@ -311,6 +312,14 @@ async function handleRestoreOnTokenMismatch(
   info: AppStoreTransactionInfo,
   nowMs: number,
 ): Promise<VerifyPurchaseResult> {
+  // Phase9（セキュリティ強化ラウンド、item 5）: fan-out上限(MAX_RESTORE_BENEFICIARIES_PER_TRANSACTION)
+  // だけでは「leaked transactionIdを知っているだけの第三者」が購入者である証明にならない
+  // ——CEOの明示要求により、Phase8で実在のGoogle/Appleサインインが導入された今、
+  // restore救済はサインイン済み(accountIdを持つ)identityのみに限定する。純粋な未連携ゲストは
+  // ここで拒否し、まずサインインするよう案内する——正規の機種変更・再インストールは
+  // サインインする意思がある購入者を一切妨げない（アカウント単位のPASSは全デバイスで共有される）。
+  if (!auth.accountId) return { ok: false, reason: 'sign_in_required' }
+
   const existingForTransaction = await db
     .prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?`)
     .bind(info.transactionId, info.originalTransactionId)
