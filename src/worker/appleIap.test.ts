@@ -188,6 +188,122 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(false)
   })
 
+  it('restore-after-device-change: a guest who already verified this transaction under an old device identity can re-verify it under a brand-new device identity and still get granted', async () => {
+    const db = createAuthFakeD1Database()
+    const oldDeviceAuth = deviceAuth('pid-old-device')
+    const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-restore-1',
+              originalTransactionId: 'orig-restore-1',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: oldToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    // 1回目: 元のデバイスで正規に購入・検証済み。
+    const original = await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-1', Date.now())
+    expect(original).toEqual({ ok: true, alreadyProcessed: false })
+
+    // 2回目: 機種変更した新しいデバイス（全く別のplayerId、appAccountTokenは当然不一致）が、
+    // StoreKitのrestoreで同じtransactionIdを取得し、同じtransactionIdで検証を試みる。
+    const newDeviceAuth = deviceAuth('pid-new-device-after-upgrade')
+    const restored = await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-1', Date.now())
+    expect(restored).toEqual({ ok: true, alreadyProcessed: false })
+
+    const oldPass = await getPassState(db as never, oldDeviceAuth)
+    const newPass = await getPassState(db as never, newDeviceAuth)
+    expect(oldPass.owned).toBe(true)
+    expect(newPass.owned).toBe(true)
+
+    // 同じ新デバイスからの再送（アプリの再起動時にrestoreを毎回呼ぶ等）は、二重付与にはならない。
+    const restoredAgain = await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-1', Date.now())
+    expect(restoredAgain).toEqual({ ok: true, alreadyProcessed: true })
+  })
+
+  it('restore-after-device-change path does not grant for a transactionId that was never verified by anyone (true impersonation, not restore)', async () => {
+    const db = createAuthFakeD1Database()
+    const attackerAuth = deviceAuth('pid-attacker')
+    const victimToken = await deriveAppAccountToken('device:pid-real-victim')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-never-seen-before',
+              originalTransactionId: 'orig-never-seen-before',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: victimToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    // このtransactionIdはこのテストの中で一度もverifyAndGrantPurchaseを通っていない
+    // （=本来StoreKitがこのattacker側の端末に絶対に返さないはずの取引を、攻撃者が
+    // 何らかの経路で知ってしまった、という想定）。iap_transactionsに記録が無いため、
+    // restore救済の対象にならずtoken_mismatchのまま拒否される。
+    const result = await verifyAndGrantPurchase(db as never, testEnv, attackerAuth, 'txn-never-seen-before', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'token_mismatch' })
+    expect((await getPassState(db as never, attackerAuth)).owned).toBe(false)
+  })
+
+  it('a refund on the original purchase also revokes the pass from every identity that restored it', async () => {
+    const db = createAuthFakeD1Database()
+    const oldDeviceAuth = deviceAuth('pid-old-device-2')
+    const oldToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(oldDeviceAuth))
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-restore-refund',
+              originalTransactionId: 'orig-restore-refund',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: oldToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    await verifyAndGrantPurchase(db as never, testEnv, oldDeviceAuth, 'txn-restore-refund', Date.now())
+    const newDeviceAuth = deviceAuth('pid-new-device-2')
+    await verifyAndGrantPurchase(db as never, testEnv, newDeviceAuth, 'txn-restore-refund', Date.now())
+    expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(true)
+    expect((await getPassState(db as never, newDeviceAuth)).owned).toBe(true)
+
+    await revokePassForOriginalTransaction(db as never, 'orig-restore-refund', Date.now())
+
+    expect((await getPassState(db as never, oldDeviceAuth)).owned).toBe(false)
+    expect((await getPassState(db as never, newDeviceAuth)).owned).toBe(false)
+  })
+
   it('rejects a transaction for a different product id', async () => {
     const db = createAuthFakeD1Database()
     const auth = deviceAuth('pid-1')

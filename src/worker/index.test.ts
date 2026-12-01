@@ -1963,6 +1963,32 @@ describe('worker fetch handler: /api/iap/*（iOS化・認証基盤ラウンド�
   })
 })
 
+describe('worker fetch handler: /api/ads/*（iOS化・認証基盤ラウンド、設計書§13）', () => {
+  it('認証無しで/api/ads/reward-sessionは401', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/ads/reward-session'), { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never)
+    expect(res.status).toBe(401)
+  })
+
+  it('認証済みならsessionIdを発行する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(new Request('https://example.com/api/ads/reward-session', { headers: { Authorization: `Bearer ${token}` } }), env as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: boolean; sessionId: string }
+    expect(typeof body.sessionId).toBe('string')
+  })
+
+  it('/api/ads/ssv-callbackは不正な署名でも常に200を返す(Googleのリトライを誘発しない)', async () => {
+    const db = createAuthFakeD1Database()
+    const res = await worker.fetch(new Request('https://example.com/api/ads/ssv-callback?signature=bad&key_id=1'), { CHALLENGE_DB: db as never } as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: boolean; reason?: string }
+    expect(body.ok).toBe(false)
+  })
+})
+
 describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
   it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
     const res = await worker.fetch(

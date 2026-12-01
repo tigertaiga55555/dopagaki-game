@@ -211,7 +211,7 @@ export function timingSafeEqualHex(a: string, b: string): boolean {
  * 「アカウント切替時にdevice_credentials.token_versionを1つ進めるだけで、
  * 切替前に発行された全トークンを即座に失効させる」という設計の前提。
  */
-async function verifyAuthToken(token: string, env: { CHALLENGE_DB?: D1Database; AUTH_SECRET?: string }): Promise<AuthContext | null> {
+export async function verifyAuthToken(token: string, env: { CHALLENGE_DB?: D1Database; AUTH_SECRET?: string }): Promise<AuthContext | null> {
   if (!env.CHALLENGE_DB || !env.AUTH_SECRET) return null
   const payload = await verifyTokenSignature(token, env.AUTH_SECRET, Date.now())
   if (!payload) return null

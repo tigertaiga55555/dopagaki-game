@@ -22,6 +22,8 @@ export function createAuthFakeD1Database() {
     string,
     { original_transaction_id: string; player_id: string | null; account_id: string | null; revoked_at: number | null }
   >()
+  const adRewardSessions = new Map<string, { player_id: string | null; account_id: string | null; consumed_at: number | null }>()
+  const adRewardGrants = new Map<string, { player_id: string | null; account_id: string | null; granted_at: number }>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -166,9 +168,51 @@ export function createAuthFakeD1Database() {
           deviceEntitlements.delete(playerId)
           return { success: true, meta: {} }
         }
+        if (query.startsWith('INSERT INTO ad_reward_sessions')) {
+          const [sessionId, playerId, accountId] = boundValues as [string, string | null, string | null]
+          adRewardSessions.set(sessionId, { player_id: playerId, account_id: accountId, consumed_at: null })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE ad_reward_sessions SET consumed_at = ? WHERE session_id = ?')) {
+          const [consumedAt, sessionId] = boundValues as [number, string]
+          const row = adRewardSessions.get(sessionId)
+          if (row) row.consumed_at = consumedAt
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('INSERT INTO ad_reward_grants')) {
+          const [rewardId, playerId, accountId, grantedAt] = boundValues as [string, string | null, string | null, number]
+          adRewardGrants.set(rewardId, { player_id: playerId, account_id: accountId, granted_at: grantedAt })
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
+        if (query.startsWith('SELECT player_id, account_id, consumed_at FROM ad_reward_sessions WHERE session_id = ?')) {
+          const [sessionId] = boundValues as [string]
+          return (adRewardSessions.get(sessionId) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM ad_reward_grants WHERE account_id = ? AND granted_at >= ?')) {
+          const [accountId, since] = boundValues as [string, number]
+          const cnt = [...adRewardGrants.values()].filter((g) => g.account_id === accountId && g.granted_at >= since).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM ad_reward_grants WHERE player_id = ? AND granted_at >= ?')) {
+          const [playerId, since] = boundValues as [string, number]
+          const cnt = [...adRewardGrants.values()].filter((g) => g.player_id === playerId && g.granted_at >= since).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT reward_id FROM ad_reward_grants WHERE reward_id = ?')) {
+          const [rewardId] = boundValues as [string]
+          return (adRewardGrants.has(rewardId) ? ({ reward_id: rewardId } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?')) {
+          const [transactionId, originalTransactionId] = boundValues as [string, string]
+          if (iapTransactions.has(transactionId)) return { transaction_id: transactionId } as unknown as T
+          for (const [id, row] of iapTransactions) {
+            if (row.original_transaction_id === originalTransactionId) return { transaction_id: id } as unknown as T
+          }
+          return null
+        }
         if (query.startsWith('SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?')) {
           const [transactionId] = boundValues as [string]
           return (iapTransactions.has(transactionId) ? ({ transaction_id: transactionId } as unknown as T) : null)

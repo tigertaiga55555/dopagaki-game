@@ -21,6 +21,7 @@ import { TOKEN_TTL_MS, authenticateRequest, buildTokenForPlayer, corsHeaders, is
 import { findOrCreateAccountByEmail, linkDeviceToAccount, requestOtp, verifyOtpCode } from './otpAuth'
 import { consumeHeart, getEffectiveHeartState, getPassState, grantHeart, grantPass, promoteDeviceToAccount } from './entitlementsRepository'
 import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
+import { createRewardSession, processSsvCallback } from './admobSsv'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -976,6 +977,30 @@ async function handleIapNotification(request: Request, env: Env): Promise<Respon
   return json({ ok: true }, 200)
 }
 
+/** 広告視聴**開始前**に呼ぶ。この認証済みリクエストのidentityをsession_idへ結び付けて返す。 */
+async function handleCreateAdRewardSession(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ad reward backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const sessionId = await createRewardSession(env.CHALLENGE_DB, auth, Date.now())
+  return json({ ok: true, sessionId }, 200)
+}
+
+/**
+ * AdMobがGETで直接呼ぶSSVコールバック。クライアントの認証トークンは一切関与しない
+ * （Google側のURLパラメータ＋署名だけで届く）——受取人の決定はsrc/worker/admobSsv.ts
+ * のprocessSsvCallback内でsession_idを逆引きして行う。Appleのサーバー通知と同じ方針で、
+ * 処理できない/拒否したケースでもリトライを誘発しないよう常に200を返す。
+ */
+async function handleAdMobSsvCallback(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB) return json({ ok: true }, 200)
+  const result = await processSsvCallback(env.CHALLENGE_DB, new URL(request.url), Date.now())
+  return json(result, 200)
+}
+
 /**
  * iOS化・認証基盤ラウンド（設計書§5）: CapacitorのWKWebView（`capacitor://localhost`）
  * からの実機fetchは、Web版（同一オリジン）とは異なりCORSの対象になる。Authorization
@@ -1119,6 +1144,14 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/iap/notifications' && request.method === 'POST') {
       return handleIapNotification(request, env)
+    }
+
+    // iOS化・認証基盤ラウンド（設計書§13）: AdMob SSV。
+    if (url.pathname === '/api/ads/reward-session' && request.method === 'GET') {
+      return handleCreateAdRewardSession(request, env)
+    }
+    if (url.pathname === '/api/ads/ssv-callback' && request.method === 'GET') {
+      return handleAdMobSsvCallback(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する

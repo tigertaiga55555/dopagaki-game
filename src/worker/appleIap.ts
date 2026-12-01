@@ -200,9 +200,9 @@ export type VerifyPurchaseResult =
   | { ok: false; reason: 'apple_lookup_failed' | 'wrong_product' | 'wrong_bundle' | 'token_mismatch' | 'revoked' | 'not_configured' }
 
 /**
- * 購入検証のエントリポイント。Apple直接pull→商品ID/バンドルID/appAccountToken/
- * リファンド状態の検証→iap_transactionsへの記録（既存なら再処理しない）→
- * 未リファンドならgrantPass（ON CONFLICT DO NOTHINGで二重付与にならない）。
+ * 購入検証のエントリポイント。Apple直接pull→商品ID/バンドルID/リファンド状態の検証→
+ * appAccountTokenが一致すれば通常の新規購入処理、一致しなければ
+ * handleRestoreOnTokenMismatch()（デバイス変更後のrestore救済）へ。
  */
 export async function verifyAndGrantPurchase(
   db: D1Database,
@@ -217,12 +217,13 @@ export async function verifyAndGrantPurchase(
   if (!info) return { ok: false, reason: 'apple_lookup_failed' }
   if (info.productId !== DOPA_PASS_PRODUCT_ID) return { ok: false, reason: 'wrong_product' }
   if (info.bundleId !== env.APPLE_BUNDLE_ID) return { ok: false, reason: 'wrong_bundle' }
+  if (info.revocationDate !== null) return { ok: false, reason: 'revoked' }
 
   const expectedIdentity = expectedAppAccountTokenIdentity(auth)
   const expectedToken = await deriveAppAccountToken(expectedIdentity)
-  if (info.appAccountToken !== expectedToken) return { ok: false, reason: 'token_mismatch' }
-
-  if (info.revocationDate !== null) return { ok: false, reason: 'revoked' }
+  if (info.appAccountToken !== expectedToken) {
+    return handleRestoreOnTokenMismatch(db, auth, info, nowMs)
+  }
 
   const existing = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(info.transactionId).first()
   if (existing) return { ok: true, alreadyProcessed: true }
@@ -237,6 +238,58 @@ export async function verifyAndGrantPurchase(
 
   await grantPass(db, auth, nowMs, 'iap_apple', false)
   return { ok: true, alreadyProcessed: false }
+}
+
+/**
+ * appAccountTokenが現在の呼び出し元と一致しない場合の救済パス（restore-after-device-change）。
+ *
+ * ゲスト（アカウント未連携）が別デバイスへ移った場合、新しいplayerIdのappAccountTokenは
+ * 元の購入時のものと絶対に一致しない——これは詐欺の証拠ではなく、むしろ「ゲストのまま
+ * デバイスを乗り換えた」という正当なケースそのもの（連携済みアカウントなら、次の
+ * デバイスはOTPでそのアカウントへログインするだけで済み、IAPの再検証自体が発生しない）。
+ *
+ * ここで信頼の根拠にしているのは、「このtransactionIdを呼び出し元が知っている」という
+ * 事実そのもの——StoreKitのrestore（Transaction.currentEntitlements / AppStore.sync()）は、
+ * その端末に現在サインインしているApple IDが実際に購入した取引だけを返す。つまり
+ * transactionIdを知っていることは、第三者には（ネットワーク盗聴やログ漏洩等の経路を
+ * 除けば）実質的に得られない、本人であることの状況証拠になる。
+ *
+ * そのため、このtransactionId（またはoriginal_transaction_id）が過去に一度でも
+ * 正規に検証済み（iap_transactionsに記録済み）であれば、今回の呼び出し元の
+ * identityへも同じDOPA_PASSを付与する——promoteDeviceToAccountと同じ「コピー」
+ * （元の記録は消さない）。後でこの購入がリファンドされた場合、
+ * revokePassForOriginalTransaction()はoriginal_transaction_idで検索するため、
+ * ここで追加した行も含めて全ての受益者から正しく剥奪できる。
+ *
+ * 一度も検証されたことのないtransactionId（＝本当に他人の取引を偽って名乗る詐欺）は、
+ * 救済の対象にならずtoken_mismatchのまま拒否される。
+ */
+async function handleRestoreOnTokenMismatch(
+  db: D1Database,
+  auth: AuthContext,
+  info: AppStoreTransactionInfo,
+  nowMs: number,
+): Promise<VerifyPurchaseResult> {
+  const existingForTransaction = await db
+    .prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?`)
+    .bind(info.transactionId, info.originalTransactionId)
+    .first()
+  if (!existingForTransaction) return { ok: false, reason: 'token_mismatch' }
+
+  const restoreRecordId = `${info.transactionId}:restored:${auth.accountId ?? auth.playerId}`
+  const alreadyRestoredHere = await db.prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ?`).bind(restoreRecordId).first()
+  if (!alreadyRestoredHere) {
+    await db
+      .prepare(
+        `INSERT INTO iap_transactions (transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(restoreRecordId, info.originalTransactionId, info.productId, auth.accountId ? null : auth.playerId, auth.accountId, info.appAccountToken, info.environment, info.purchaseDate)
+      .run()
+  }
+
+  await grantPass(db, auth, nowMs, 'iap_apple', false)
+  return { ok: true, alreadyProcessed: !!alreadyRestoredHere }
 }
 
 /**
