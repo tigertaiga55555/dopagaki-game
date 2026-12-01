@@ -208,6 +208,21 @@ describe('worker fetch handler: /.well-known/apple-app-site-association（iOS化
   })
 })
 
+describe('worker fetch handler: プライバシーポリシー・利用規約・サポートページ（iOS化ラウンド、作業B-6）', () => {
+  it('/legal/privacy, /legal/terms, /supportはいずれも200・text/html、ドラフト表記を含む（規約2つのみ）', async () => {
+    for (const path of ['/legal/privacy', '/legal/terms']) {
+      const res = await worker.fetch(new Request(`https://example.com${path}`), {})
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toContain('text/html')
+      const html = await res.text()
+      expect(html).toContain('この文書はドラフトです')
+    }
+    const supportRes = await worker.fetch(new Request('https://example.com/support'), {})
+    expect(supportRes.status).toBe(200)
+    expect(supportRes.headers.get('content-type')).toContain('text/html')
+  })
+})
+
 describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Challenge機能完成・勝敗判定強化)', () => {
   it('WIN判定: finalDopaPercent(420)を超える値で挑戦するとresult=win、decidedBy=finalDopaPercentが返る', async () => {
     const db = createFakeD1Database()

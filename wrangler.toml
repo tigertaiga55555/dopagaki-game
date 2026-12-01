@@ -30,7 +30,7 @@ binding = "ASSETS"
 # associationも追加した。Appleの要件でこのパスはContent-Type: application/jsonで、拡張子
 # 無しのまま返す必要があり、静的アセット配信（Cloudflare Assetsの既定の拡張子無しファイルの
 # Content-Type推定）に委ねず、Worker側で明示的にヘッダーを制御するため（worker/index.ts参照）。
-run_worker_first = ["/api/*", "/s/*", "/challenge/*", "/.well-known/apple-app-site-association"]
+run_worker_first = ["/api/*", "/s/*", "/challenge/*", "/.well-known/apple-app-site-association", "/legal/privacy", "/legal/terms", "/support"]
 
 [previews]
 

@@ -16,6 +16,7 @@ import { buildChallengeImageHtml, buildResultImageHtml } from './ogImageHtml'
 import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
+import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -728,6 +729,21 @@ export default {
      */
     if (url.pathname === '/.well-known/apple-app-site-association') {
       return new Response(buildAppleAppSiteAssociation(), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
+    /**
+     * 次フェーズ（iOS化ラウンド、作業B-6）: App Store Connectのプライバシーポリシー/
+     * サポートURL欄に使う安定した実URL。SPA（React）を経由させず、素のHTMLを直接返す
+     * （審査ツール・クローラーからも確実に読めるようにするため）。
+     */
+    if (url.pathname === '/legal/privacy') {
+      return new Response(buildPrivacyPolicyHtml(), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    }
+    if (url.pathname === '/legal/terms') {
+      return new Response(buildTermsOfServiceHtml(), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    }
+    if (url.pathname === '/support') {
+      return new Response(buildSupportPageHtml(), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
     }
 
     const resultImageMatch = /^\/s\/([^/]+)\/image\.png$/.exec(url.pathname)
