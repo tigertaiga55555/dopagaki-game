@@ -44,8 +44,9 @@ TestFlightへアップロード）まで一気通貫で実行する。署名は`
 | `APP_STORE_CONNECT_KEY_ID` | App Store Connect APIキーのKey ID | CEOが発行 |
 | `APP_STORE_CONNECT_ISSUER_ID` | 同Issuer ID | 同上 |
 | `APP_STORE_CONNECT_KEY_CONTENT` | 同`.p8`ファイルをBase64エンコードした文字列 | 同上 |
-| `MATCH_GIT_URL` | 署名証明書を保管する専用の非公開Gitリポジトリ | 新規作成が必要 |
+| `MATCH_GIT_URL` | 署名証明書を保管する専用の非公開Gitリポジトリ（HTTPS URL） | 新規作成が必要 |
 | `MATCH_PASSWORD` | match暗号化用パスフレーズ | CEOが新規に決める |
+| `MATCH_GIT_BASIC_AUTHORIZATION` | GitHub Actions実行者から上記リポジトリへの読み取り専用アクセス用。`username:fine-grained-PAT`をbase64エンコードした文字列 | そのリポジトリだけに読み取りアクセスを絞ったfine-grained PATを発行して作る |
 
 Xcode側の署名方式は「`xcodebuild -allowProvisioningUpdates`による都度自動発行」ではなく
 `fastlane match`を採用した。CI実行のたびに新しい証明書を発行する方式は、Appleの証明書発行数

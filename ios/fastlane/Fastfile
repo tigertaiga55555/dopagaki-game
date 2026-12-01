@@ -13,6 +13,10 @@
 #   APP_STORE_CONNECT_KEY_CONTENT - 同.p8ファイルの中身をBase64エンコードしたもの
 #   MATCH_GIT_URL                 - 証明書を保管する専用の非公開Gitリポジトリ（新規作成が必要）
 #   MATCH_PASSWORD                - match暗号化用パスフレーズ（CEOが新規に決める）
+#   MATCH_GIT_BASIC_AUTHORIZATION - GitHub Actions実行者からMATCH_GIT_URLへの読み取り専用
+#     アクセス用。"username:fine-grained-PAT"をbase64エンコードした文字列（fastlane matchが
+#     公式にサポートするgit_basic_authorizationパラメータ。既存6件のSecretsは一切変更せず、
+#     この1件を追加するだけでよい）。
 #
 # 1つでも未設定の間は .github/workflows/ios-testflight.yml 側でこのlaneの実行自体を
 # スキップする（空のSecretsでmatch/fastlaneを呼んで失敗させない）。
@@ -35,6 +39,7 @@ platform :ios do
       type: "appstore",
       readonly: true,
       git_url: ENV.fetch("MATCH_GIT_URL"),
+      git_basic_authorization: ENV["MATCH_GIT_BASIC_AUTHORIZATION"],
     )
   end
 
