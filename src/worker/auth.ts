@@ -107,26 +107,40 @@ export function generateDeviceSecret(): string {
     .join('')
 }
 
-export type RegisterDeviceResult = { ok: true; deviceSecret: string } | { ok: false; reason: 'already_registered' }
+export type RegisterDeviceResult = { ok: true; playerId: string; deviceSecret: string } | { ok: false; reason: 'id_allocation_failed' }
 
 /**
- * 新しいplayerIdをdevice_credentialsへ初回登録する。player_idはPRIMARY KEYのため、
- * 既に登録済みのplayerIdに対する2回目の呼び出しはUNIQUE制約違反として失敗し、
- * 「先着順の奪い合い」が構造的に起こらない（他人が先に同じplayerIdを登録済みなら
- * 必ずalready_registeredになる）。
+ * [Phase9] 独立レビューで発見された問題への対応(item 1): 以前はクライアントが
+ * 自己申告したplayerIdをそのまま初回登録していた。device_credentials.player_idの
+ * PRIMARY KEY制約は「同じplayerIdの2回目以降の登録」だけを防ぎ、「誰が1回目の登録を
+ * 取るか」という競争自体は一切防がなかった——このplayerIdの本当の所有者がまだ
+ * 一度も登録していない状態で、何らかの経路（友達と対戦のルーム状態broadcast・
+ * 公開Challenge URL等、既存ゲーム機能がいくつか無認証で露出させている）でplayerIdを
+ * 知った第三者が先に登録すれば、本来の所有者は二度と自分のplayerIdを取り戻せない
+ * （実質的なアカウント乗っ取り）という脆弱性があった。
+ *
+ * 修正: playerId自体をもうクライアントから受け取らず、サーバー自身が
+ * crypto.randomUUID()で生成する。横取りの対象になるIDが「登録されるまで存在しない」
+ * ため、競争自体が構造的に成立しなくなる。crypto.randomUUID()の衝突確率は
+ * 実質ゼロだが、念のため極小リトライループで吸収する（friendsRepository.
+ * getOrCreateFriendCodeと同じ「低確率の衝突を安全に再試行する」パターン）。
  */
-export async function registerDevice(db: D1Database, playerId: string, nowMs: number): Promise<RegisterDeviceResult> {
+export async function registerDevice(db: D1Database, nowMs: number): Promise<RegisterDeviceResult> {
   const deviceSecret = generateDeviceSecret()
   const hash = await sha256Hex(deviceSecret)
-  try {
-    await db
-      .prepare(`INSERT INTO device_credentials (player_id, device_secret_hash, token_version, created_at) VALUES (?, ?, 1, ?)`)
-      .bind(playerId, hash, nowMs)
-      .run()
-    return { ok: true, deviceSecret }
-  } catch {
-    return { ok: false, reason: 'already_registered' }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const playerId = crypto.randomUUID()
+    try {
+      await db
+        .prepare(`INSERT INTO device_credentials (player_id, device_secret_hash, token_version, created_at) VALUES (?, ?, 1, ?)`)
+        .bind(playerId, hash, nowMs)
+        .run()
+      return { ok: true, playerId, deviceSecret }
+    } catch {
+      continue
+    }
   }
+  return { ok: false, reason: 'id_allocation_failed' }
 }
 
 export type IssueDeviceTokenResult = { ok: true; token: string; expiresAtMs: number } | { ok: false; reason: 'invalid_credentials' }

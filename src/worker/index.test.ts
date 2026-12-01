@@ -1616,41 +1616,36 @@ describe('worker fetch handler: GET /challenge/:id（item 92: 挑戦状のOGP/X 
   })
 })
 
-describe('worker fetch handler: POST /api/device/register・POST /api/auth/device-token（iOS化・認証基盤ラウンド）', () => {
+describe('worker fetch handler: POST /api/device/register・POST /api/auth/device-token（iOS化・認証基盤ラウンド、[Phase9] item1でサーバー発行IDへ変更）', () => {
   it('AUTH_SECRETが未設定の間は503 not_configuredを返す（既存のロールアウト前の動作に影響を与えない）', async () => {
     const db = createFakeD1Database()
-    const res = await worker.fetch(
-      new Request('https://example.com/api/device/register', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1' }),
-      }),
-      { CHALLENGE_DB: db as never, AUTH_SECRET: undefined } as never,
-    )
+    const res = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), { CHALLENGE_DB: db as never, AUTH_SECRET: undefined } as never)
     expect(res.status).toBe(503)
   })
 
-  it('初回登録→トークン発行→Authorizationヘッダでの認証まで一連の流れが成立する', async () => {
+  /**
+   * [Phase9] 独立レビューで発見された問題への対応(item 1): 以前はクライアントが
+   * リクエストボディで自己申告したplayerIdをそのまま登録していた——これは
+   * 「誰が先に登録を取るか」の競争（横取り）を一切防げなかった。サーバーが
+   * playerId自体を生成するようになったことで、リクエストボディはもう無視される
+   * （bodyを一切送らなくても200になることも、ここで確認する）。
+   */
+  it('初回登録(bodyは不要/無視される)→サーバーが生成したplayerId+トークン発行→Authorizationヘッダでの認証まで一連の流れが成立する', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
 
-    const registerRes = await worker.fetch(
-      new Request('https://example.com/api/device/register', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1' }),
-      }),
-      env,
-    )
+    const registerRes = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), env)
     expect(registerRes.status).toBe(200)
-    const registerBody = (await registerRes.json()) as { ok: boolean; deviceSecret: string }
+    const registerBody = (await registerRes.json()) as { ok: boolean; playerId: string; deviceSecret: string }
     expect(registerBody.ok).toBe(true)
+    expect(typeof registerBody.playerId).toBe('string')
+    expect(registerBody.playerId.length).toBeGreaterThan(0)
 
     const tokenRes = await worker.fetch(
       new Request('https://example.com/api/auth/device-token', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1', deviceSecret: registerBody.deviceSecret }),
+        body: JSON.stringify({ playerId: registerBody.playerId, deviceSecret: registerBody.deviceSecret }),
       }),
       env,
     )
@@ -1660,38 +1655,43 @@ describe('worker fetch handler: POST /api/device/register・POST /api/auth/devic
     expect(typeof tokenBody.token).toBe('string')
   })
 
-  it('同じplayerIdを2回登録しようとすると409（先着順の奪い合いが起こらないことの、ルート層での確認）', async () => {
+  it('クライアントがbodyにplayerIdを送っても無視され、サーバーが別のplayerIdを生成する（横取り経路が無いことの直接確認）', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
-    const body = JSON.stringify({ playerId: 'pid-contested' })
-    const first = await worker.fetch(
-      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body }),
+    const res = await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'victim-pid' }),
+      }),
       env,
     )
+    const body = (await res.json()) as { ok: boolean; playerId: string }
+    expect(body.playerId).not.toBe('victim-pid')
+  })
+
+  it('同じクライアントが2回登録すると、毎回別々の新しいplayerIdが発行される(1回目を"取り戻す"手段は無い——サーバー発行IDの設計上、再登録は常に新規デバイスとして扱われる)', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+    const first = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), env)
+    const second = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), env)
     expect(first.status).toBe(200)
-    const second = await worker.fetch(
-      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body }),
-      env,
-    )
-    expect(second.status).toBe(409)
+    expect(second.status).toBe(200)
+    const firstBody = (await first.json()) as { playerId: string }
+    const secondBody = (await second.json()) as { playerId: string }
+    expect(firstBody.playerId).not.toBe(secondBody.playerId)
   })
 
   it('誤ったdeviceSecretでのトークン発行は401になる', async () => {
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
-    await worker.fetch(
-      new Request('https://example.com/api/device/register', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1' }),
-      }),
-      env,
-    )
+    const registerRes = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), env)
+    const { playerId } = (await registerRes.json()) as { playerId: string }
     const res = await worker.fetch(
       new Request('https://example.com/api/auth/device-token', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1', deviceSecret: 'wrong-secret' }),
+        body: JSON.stringify({ playerId, deviceSecret: 'wrong-secret' }),
       }),
       env,
     )
@@ -1864,16 +1864,25 @@ describe('worker fetch handler: POST /api/auth/nonce・POST /api/auth/google・P
   })
 })
 
+/**
+ * [Phase9] item 1の変更（/api/device/registerはもうクライアント指定のplayerIdを
+ * 受け付けず、サーバーがcrypto.randomUUID()で生成する——registerDevice自体の挙動は
+ * auth.test.tsで直接検証済み）により、このテストファイルの数十箇所がこれまで前提に
+ * していた「好きな文字列をplayerIdとして登録できる」が成り立たなくなった。
+ *
+ * ここでは実際の/api/device/registerエンドポイントを経由せず、fake D1へ
+ * 直接device_credentials行を用意してから、本物の/api/auth/device-tokenエンドポイント
+ * （実際のissueDeviceToken・buildTokenForPlayer・署名ロジック）でトークンを発行する
+ * ——このファイルの大半のテストが実際に検証したいのは「指定したplayerIdの有効な
+ * トークンを持つ状態」であり、登録エンドポイント自体の挙動ではないため、これで
+ * 等価かつ全ての既存呼び出し側（文字列リテラルのplayerIdをそのまま期待する）を
+ * 変更せずに済む。
+ */
 async function registerAndGetDeviceToken(env: { CHALLENGE_DB: never; AUTH_SECRET: string }, playerId: string): Promise<string> {
-  const registerRes = await worker.fetch(
-    new Request('https://example.com/api/device/register', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ playerId }),
-    }),
-    env,
-  )
-  const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+  const { generateDeviceSecret, sha256Hex } = await import('./auth')
+  const deviceSecret = generateDeviceSecret()
+  const deviceSecretHash = await sha256Hex(deviceSecret)
+  ;(env.CHALLENGE_DB as unknown as ReturnType<typeof createAuthFakeD1Database>)._seedDevice(playerId, deviceSecretHash)
   const tokenRes = await worker.fetch(
     new Request('https://example.com/api/auth/device-token', {
       method: 'POST',
@@ -2168,11 +2177,8 @@ describe('worker fetch handler: DELETE /api/device・DELETE /api/account（iOS�
     const db = createAuthFakeD1Database()
     const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' }
 
-    const registerRes = await worker.fetch(
-      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerId: 'pid-1' }) }),
-      env as never,
-    )
-    const { deviceSecret } = (await registerRes.json()) as { deviceSecret: string }
+    const registerRes = await worker.fetch(new Request('https://example.com/api/device/register', { method: 'POST' }), env as never)
+    const { playerId, deviceSecret } = (await registerRes.json()) as { playerId: string; deviceSecret: string }
 
     // [Phase8] メールOTPを撤去したため、ここではGoogle/Appleサインインの全フローを
     // 再現する必要は無く（それはPOST /api/auth/google等の専用テストで確認済み）、
@@ -2180,12 +2186,12 @@ describe('worker fetch handler: DELETE /api/device・DELETE /api/account（iOS�
     // 同じdeviceSecretで改めてトークンを取得する（issueDeviceTokenは常に最新の
     // account連携状態を反映するため、これが実際のサインインフローと等価になる）。
     db._seedAccount('account-1', 'user@example.com')
-    db._linkDeviceToAccount('pid-1', 'account-1')
+    db._linkDeviceToAccount(playerId, 'account-1')
     const tokenRes = await worker.fetch(
       new Request('https://example.com/api/auth/device-token', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ playerId: 'pid-1', deviceSecret }),
+        body: JSON.stringify({ playerId, deviceSecret }),
       }),
       env as never,
     )
