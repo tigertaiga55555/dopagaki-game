@@ -300,8 +300,12 @@ describe('CORS allow-list', () => {
     expect(isAllowedOrigin('capacitor://localhost')).toBe(true)
   })
 
-  it('allows a workers.dev Preview/Production origin', () => {
+  it('allows this project\'s exact Preview Worker origin', () => {
     expect(isAllowedOrigin('https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev')).toBe(true)
+  })
+
+  it('allows the production custom domain', () => {
+    expect(isAllowedOrigin('https://dopagakigame.com')).toBe(true)
   })
 
   it('allows local dev origins', () => {
@@ -310,6 +314,18 @@ describe('CORS allow-list', () => {
 
   it('rejects an arbitrary third-party origin', () => {
     expect(isAllowedOrigin('https://evil.example.com')).toBe(false)
+  })
+
+  /**
+   * [Phase9] 独立レビューで発見された問題への対応(item 8): 以前は`*.workers.dev`を
+   * ワイルドカードで許可していたため、Cloudflare上に誰でも作れる無関係な別の
+   * Workerドメイン（攻撃者自身が無料で作れる）からもこのAPIへCORS越しにアクセス
+   * できてしまっていた。このプロジェクト自身のPreview Workerドメイン以外の
+   * `*.workers.dev`は、もう許可されないことを直接確認する。
+   */
+  it('rejects an arbitrary OTHER workers.dev subdomain (the previous wildcard is gone)', () => {
+    expect(isAllowedOrigin('https://some-other-random-project.workers.dev')).toBe(false)
+    expect(isAllowedOrigin('https://attacker-controlled.workers.dev')).toBe(false)
   })
 
   it('corsHeaders returns no headers at all for a disallowed Origin (never a wildcard)', () => {

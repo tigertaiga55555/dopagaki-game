@@ -300,9 +300,19 @@ export async function verifyWsOwnership(
  * `capacitor://localhost` と、ローカル開発用の `http://localhost:*` を許可する。
  * Authorizationヘッダを読むエンドポイントがあるため、ワイルドカード（`*`）は使わない。
  */
+/**
+ * [Phase9] 独立レビューで発見された問題への対応(item 8): 以前は`*.workers.dev`を
+ * ワイルドカードで全て許可していたが、これはCloudflare上の誰でも作れる無関係な
+ * 別のWorkerドメインまで含めてしまう、不必要に広いCORS許可だった。CEOから渡された
+ * 実際の本番オリジン（独自ドメイン・このプロジェクトのPreview Workerドメイン）だけを
+ * 明示的に列挙する——Phase1で導入したwithCors()のWebSocket upgrade素通し修正
+ * （733209f）とは無関係に、ここは単純にCORSヘッダを付ける対象を絞るだけ。
+ */
+const ALLOWED_ORIGINS = new Set(['https://dopagakigame.com', 'https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev'])
+
 export function isAllowedOrigin(origin: string): boolean {
   if (origin === 'capacitor://localhost') return true
-  if (/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(origin)) return true
+  if (ALLOWED_ORIGINS.has(origin)) return true
   if (/^http:\/\/localhost(:\d+)?$/.test(origin)) return true
   return false
 }
