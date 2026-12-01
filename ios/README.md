@@ -50,3 +50,12 @@ TestFlightへアップロード）まで一気通貫で実行する。署名は`
 Xcode側の署名方式は「`xcodebuild -allowProvisioningUpdates`による都度自動発行」ではなく
 `fastlane match`を採用した。CI実行のたびに新しい証明書を発行する方式は、Appleの証明書発行数
 上限に繰り返しのCI実行で抵触しうるため避けた。
+
+## 署名無しのビルド疎通確認（GitHub Actions）
+
+`.github/workflows/ios-build-check.yml`（`workflow_dispatch`のみ）は、Apple Developer/
+App Store Connect関連のSecretsを一切使わず、`CODE_SIGNING_ALLOWED=NO`でシミュレータ向けに
+ビルドするだけの疎通確認。Capacitor 9・Node 24・Xcode・SPM・iOS SDKの組み合わせが実際に
+ビルド可能かどうかを、CEOの初期設定（Apple Developer Program・証明書・App Store Connect
+APIキー等）を待たずに確認できる。ios-testflight.ymlより先に、こちらを一度実行して
+グリーンであることを確認するのが望ましい。

@@ -1,3 +1,5 @@
+import { getApiOrigin } from '../config/apiOrigin'
+import { authFetch } from '../auth/deviceAuthClient'
 import type {
   FriendCodeResponse,
   FriendRelationshipStatus,
@@ -16,7 +18,7 @@ import type {
  */
 export async function getOrCreateFriendCode(playerId: string): Promise<FriendCodeResponse> {
   try {
-    const res = await fetch('/api/friends/code', {
+    const res = await authFetch(`${getApiOrigin()}/api/friends/code`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ playerId }),
@@ -29,7 +31,7 @@ export async function getOrCreateFriendCode(playerId: string): Promise<FriendCod
 
 export async function sendFriendRequest(fromPlayerId: string, toCode: string): Promise<SendFriendRequestResponse> {
   try {
-    const res = await fetch('/api/friends/requests', {
+    const res = await authFetch(`${getApiOrigin()}/api/friends/requests`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ fromPlayerId, toCode }),
@@ -43,7 +45,7 @@ export async function sendFriendRequest(fromPlayerId: string, toCode: string): P
 /** 次フェーズ（FRIENDS/TABLE/ナビ追加調整ラウンド、item 48）: ロビーのメンバーカード→プロフィールから、既に知っているplayerIdへ直接送る。 */
 export async function sendFriendRequestByPlayerId(fromPlayerId: string, toPlayerId: string): Promise<SendFriendRequestResponse> {
   try {
-    const res = await fetch('/api/friends/requests/by-player-id', {
+    const res = await authFetch(`${getApiOrigin()}/api/friends/requests/by-player-id`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ fromPlayerId, toPlayerId }),
@@ -56,7 +58,7 @@ export async function sendFriendRequestByPlayerId(fromPlayerId: string, toPlayer
 
 export async function listIncomingFriendRequests(playerId: string): Promise<IncomingFriendRequest[]> {
   try {
-    const res = await fetch(`/api/friends/requests/incoming?playerId=${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/friends/requests/incoming?playerId=${encodeURIComponent(playerId)}`)
     if (!res.ok) return []
     const body = (await res.json()) as { ok: boolean; value?: IncomingFriendRequest[] }
     return body.ok ? (body.value ?? []) : []
@@ -71,7 +73,7 @@ export async function respondToFriendRequest(
   action: 'accept' | 'reject',
 ): Promise<RespondFriendRequestResponse> {
   try {
-    const res = await fetch(`/api/friends/requests/${encodeURIComponent(requestId)}/respond`, {
+    const res = await authFetch(`${getApiOrigin()}/api/friends/requests/${encodeURIComponent(requestId)}/respond`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ playerId, action }),
@@ -84,7 +86,7 @@ export async function respondToFriendRequest(
 
 export async function listFriends(playerId: string): Promise<FriendSummary[]> {
   try {
-    const res = await fetch(`/api/friends?playerId=${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/friends?playerId=${encodeURIComponent(playerId)}`)
     if (!res.ok) return []
     const body = (await res.json()) as { ok: boolean; value?: FriendSummary[] }
     return body.ok ? (body.value ?? []) : []
@@ -95,7 +97,7 @@ export async function listFriends(playerId: string): Promise<FriendSummary[]> {
 
 export async function getFriendPublicProfile(playerId: string): Promise<PublicProfileSnapshot | null> {
   try {
-    const res = await fetch(`/api/players/${encodeURIComponent(playerId)}/profile`)
+    const res = await fetch(`${getApiOrigin()}/api/players/${encodeURIComponent(playerId)}/profile`)
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; value?: PublicProfileSnapshot }
     return body.ok ? (body.value ?? null) : null
@@ -107,7 +109,7 @@ export async function getFriendPublicProfile(playerId: string): Promise<PublicPr
 /** 次フェーズ（FRIENDS/TABLE/ナビ追加調整ラウンド、item 48）: FriendProfileScreenの「フレンド申請」ボタン表示判断。 */
 export async function getFriendRelationshipStatus(viewerId: string, targetId: string): Promise<FriendRelationshipStatus> {
   try {
-    const res = await fetch(`/api/friends/relationship?viewerId=${encodeURIComponent(viewerId)}&targetId=${encodeURIComponent(targetId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/friends/relationship?viewerId=${encodeURIComponent(viewerId)}&targetId=${encodeURIComponent(targetId)}`)
     if (!res.ok) return 'none'
     const body = (await res.json()) as { ok: boolean; status?: FriendRelationshipStatus }
     return body.ok ? (body.status ?? 'none') : 'none'
@@ -122,7 +124,7 @@ export async function getFriendRelationshipStatus(viewerId: string, targetId: st
  */
 export async function removeFriend(playerId: string, friendPlayerId: string): Promise<boolean> {
   try {
-    const res = await fetch('/api/friends/remove', {
+    const res = await authFetch(`${getApiOrigin()}/api/friends/remove`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ playerId, friendPlayerId }),
@@ -136,7 +138,7 @@ export async function removeFriend(playerId: string, friendPlayerId: string): Pr
 
 export async function upsertPublicProfile(playerId: string, profile: PublicProfileSnapshot): Promise<boolean> {
   try {
-    const res = await fetch(`/api/players/${encodeURIComponent(playerId)}/profile`, {
+    const res = await authFetch(`${getApiOrigin()}/api/players/${encodeURIComponent(playerId)}/profile`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ profile }),

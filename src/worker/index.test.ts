@@ -19,6 +19,7 @@ vi.mock('workers-og', () => ({
 
 import worker from './index'
 import { createFakeD1Database } from './testFakeD1'
+import { createAuthFakeD1Database } from './authTestFakeD1'
 import { createFriendsFakeD1Database } from './friendsTestFakeD1'
 import { createD1PrivateRoomRepository } from './privateRoomRepository'
 import { buildEndlessSharePayload, buildRushSharePayload, encodeResultSharePayload } from '../share/resultSharePayload'
@@ -1578,5 +1579,114 @@ describe('worker fetch handler: GET /challenge/:id（item 92: 挑戦状のOGP/X 
     const env = { CHALLENGE_DB: db as never }
     const res = await worker.fetch(new Request('https://example.com/challenge/does-not-exist/image.png'), env)
     expect(res.status).toBe(404)
+  })
+})
+
+describe('worker fetch handler: POST /api/device/register・POST /api/auth/device-token（iOS化・認証基盤ラウンド）', () => {
+  it('AUTH_SECRETが未設定の間は503 not_configuredを返す（既存のロールアウト前の動作に影響を与えない）', async () => {
+    const db = createFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1' }),
+      }),
+      { CHALLENGE_DB: db as never, AUTH_SECRET: undefined } as never,
+    )
+    expect(res.status).toBe(503)
+  })
+
+  it('初回登録→トークン発行→Authorizationヘッダでの認証まで一連の流れが成立する', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+
+    const registerRes = await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1' }),
+      }),
+      env,
+    )
+    expect(registerRes.status).toBe(200)
+    const registerBody = (await registerRes.json()) as { ok: boolean; deviceSecret: string }
+    expect(registerBody.ok).toBe(true)
+
+    const tokenRes = await worker.fetch(
+      new Request('https://example.com/api/auth/device-token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1', deviceSecret: registerBody.deviceSecret }),
+      }),
+      env,
+    )
+    expect(tokenRes.status).toBe(200)
+    const tokenBody = (await tokenRes.json()) as { ok: boolean; token: string }
+    expect(tokenBody.ok).toBe(true)
+    expect(typeof tokenBody.token).toBe('string')
+  })
+
+  it('同じplayerIdを2回登録しようとすると409（先着順の奪い合いが起こらないことの、ルート層での確認）', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+    const body = JSON.stringify({ playerId: 'pid-contested' })
+    const first = await worker.fetch(
+      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body }),
+      env,
+    )
+    expect(first.status).toBe(200)
+    const second = await worker.fetch(
+      new Request('https://example.com/api/device/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body }),
+      env,
+    )
+    expect(second.status).toBe(409)
+  })
+
+  it('誤ったdeviceSecretでのトークン発行は401になる', async () => {
+    const db = createAuthFakeD1Database()
+    const env = { CHALLENGE_DB: db as never, AUTH_SECRET: 'test-secret' } as never
+    await worker.fetch(
+      new Request('https://example.com/api/device/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1' }),
+      }),
+      env,
+    )
+    const res = await worker.fetch(
+      new Request('https://example.com/api/auth/device-token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId: 'pid-1', deviceSecret: 'wrong-secret' }),
+      }),
+      env,
+    )
+    expect(res.status).toBe(401)
+  })
+})
+
+describe('worker fetch handler: CORS（iOS化・認証基盤ラウンド、設計書§5）', () => {
+  it('許可されたOrigin（capacitor://localhost）からのOPTIONSプリフライトに204+CORSヘッダを返す', async () => {
+    const res = await worker.fetch(
+      new Request('https://example.com/api/friends', { method: 'OPTIONS', headers: { Origin: 'capacitor://localhost' } }),
+      { CHALLENGE_DB: undefined } as never,
+    )
+    expect(res.status).toBe(204)
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('capacitor://localhost')
+  })
+
+  it('許可されていないOriginからのリクエストにはAccess-Control-Allow-Originを付けない', async () => {
+    const db = createFakeD1Database()
+    const res = await worker.fetch(
+      new Request('https://example.com/api/challenges/does-not-exist', { headers: { Origin: 'https://evil.example.com' } }),
+      { CHALLENGE_DB: db as never } as never,
+    )
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('Origin無しの通常の同一オリジンリクエスト（既存のWeb版）は従来通り動作する', async () => {
+    const db = createFakeD1Database()
+    const challenge = await createSampleChallenge({ CHALLENGE_DB: db as never })
+    expect(challenge.id).toBeTruthy()
   })
 })

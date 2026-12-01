@@ -27,6 +27,7 @@ import {
 } from '../../battle/privateRoomTypes'
 import type { BattleOpponentProfile } from '../../battle/types'
 import { createD1PrivateRoomRepository } from '../privateRoomRepository'
+import { verifyWsOwnership } from '../auth'
 
 /**
  * 次フェーズ（DOPA PASS基盤ラウンド、item 15 PRIVATE ROOM → FRIENDS/TABLE/ナビ追加調整
@@ -221,6 +222,9 @@ export class PrivateRoom implements DurableObject {
     const playerId = url.searchParams.get('playerId')
     const profileRaw = url.searchParams.get('profile')
     if (!playerId || !profileRaw) return new Response('playerId and profile are required', { status: 400 })
+    if (!(await verifyWsOwnership(request, this.env, playerId))) {
+      return new Response('unauthorized', { status: 401 })
+    }
     let profile: BattleOpponentProfile
     try {
       profile = JSON.parse(profileRaw) as BattleOpponentProfile

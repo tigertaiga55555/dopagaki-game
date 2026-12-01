@@ -1,4 +1,5 @@
 import { getWsOrigin } from '../config/apiOrigin'
+import { getWsAuthQueryParam } from '../auth/deviceAuthClient'
 import { isPresenceClientMessage } from './presenceTypes'
 import type { PresenceClientMessage, PresenceServerMessage } from './presenceTypes'
 
@@ -13,46 +14,58 @@ export interface PresenceSocket {
   close(): void
 }
 
+/**
+ * iOS化・認証基盤ラウンド（設計書§5）: トークン取得（getWsAuthQueryParam、非同期）が終わる
+ * までWebSocket自体の生成を待つ必要があるが、呼び出し元（App.tsx）は従来通り同期的に
+ * PresenceSocketを受け取れる契約を変えない——トークン取得中に来たsend()はpendingへ積み、
+ * 実際のsocketが出来てopenした時点でまとめて送る（openイベント前のpending queueと
+ * 同じ考え方を、socket生成前の期間にも広げただけ）。
+ */
 export function connectToPresenceHub(
   playerId: string,
   onMessage: (msg: PresenceServerMessage) => void,
   onClose: () => void,
 ): PresenceSocket {
-  const url = `${getWsOrigin()}/api/presence/ws?playerId=${encodeURIComponent(playerId)}`
-  const socket = new WebSocket(url)
-  const pending: PresenceClientMessage[] = []
+  let socket: WebSocket | null = null
   let isOpen = false
-  socket.addEventListener('open', () => {
-    isOpen = true
-    for (const message of pending) socket.send(JSON.stringify(message))
-    pending.length = 0
-  })
+  let closed = false
+  const pending: PresenceClientMessage[] = []
 
-  socket.addEventListener('message', (event) => {
-    if (typeof event.data !== 'string') return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(event.data)
-    } catch {
-      return
-    }
-    if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
-    onMessage(parsed as PresenceServerMessage)
+  getWsAuthQueryParam().then((tokenParam) => {
+    if (closed) return
+    const url = `${getWsOrigin()}/api/presence/ws?playerId=${encodeURIComponent(playerId)}${tokenParam}`
+    socket = new WebSocket(url)
+    socket.addEventListener('open', () => {
+      isOpen = true
+      for (const message of pending) socket!.send(JSON.stringify(message))
+      pending.length = 0
+    })
+    socket.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string') return
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
+      onMessage(parsed as PresenceServerMessage)
+    })
+    socket.addEventListener('close', onClose)
   })
-  socket.addEventListener('close', onClose)
 
   return {
     send(message: PresenceClientMessage) {
       if (!isPresenceClientMessage(message)) return
-      if (socket.readyState === WebSocket.CONNECTING) {
+      if (!socket || !isOpen || socket.readyState !== WebSocket.OPEN) {
         pending.push(message)
         return
       }
-      if (!isOpen || socket.readyState !== WebSocket.OPEN) return
       socket.send(JSON.stringify(message))
     },
     close() {
-      socket.close()
+      closed = true
+      socket?.close()
     },
   }
 }

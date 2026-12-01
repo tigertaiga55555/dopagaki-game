@@ -19,6 +19,7 @@ import {
 } from '../../battle/battleRoomEngine'
 import { isBattleClientMessage, type BattleFormat, type BattleOpponentProfile, type BattleServerMessage, type BattleWinner } from '../../battle/types'
 import { createD1BattleRepository } from '../battleRepository'
+import { verifyWsOwnership } from '../auth'
 import type { ChallengeProblemSetItem } from '../../challenge/types'
 
 /**
@@ -164,6 +165,9 @@ export class BattleRoom implements DurableObject {
     const playerId = url.searchParams.get('playerId')
     const profileRaw = url.searchParams.get('profile')
     if (!playerId || !profileRaw) return new Response('playerId and profile are required', { status: 400 })
+    if (!(await verifyWsOwnership(request, this.env, playerId))) {
+      return new Response('unauthorized', { status: 401 })
+    }
     let profile: BattleOpponentProfile
     try {
       profile = JSON.parse(profileRaw) as BattleOpponentProfile

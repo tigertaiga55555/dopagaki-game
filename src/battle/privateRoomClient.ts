@@ -1,4 +1,5 @@
-import { getWsOrigin } from '../config/apiOrigin'
+import { getApiOrigin, getWsOrigin } from '../config/apiOrigin'
+import { authFetch, getWsAuthQueryParam } from '../auth/deviceAuthClient'
 import { isPrivateRoomClientMessage } from './privateRoomTypes'
 import type { CreatePrivateRoomResponse, PrivateRoomClientMessage, PrivateRoomServerMessage, PrivateRoomStatusResponse } from './privateRoomTypes'
 import type { BattleOpponentProfile } from './types'
@@ -15,6 +16,11 @@ export interface PrivateRoomSocket {
   close(): void
 }
 
+/**
+ * iOS化・認証基盤ラウンド（設計書§5）: トークン取得（非同期）が終わるまでWebSocket自体の
+ * 生成を待つが、呼び出し元には従来通り同期的にPrivateRoomSocketを返す——
+ * presence/presenceClient.tsと同じ「socket生成前のpending queue」方式。
+ */
 export function connectToPrivateRoom(
   roomCode: string,
   playerId: string,
@@ -22,48 +28,54 @@ export function connectToPrivateRoom(
   onMessage: (msg: PrivateRoomServerMessage) => void,
   onClose: () => void,
 ): PrivateRoomSocket {
-  const url = `${getWsOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/ws?playerId=${encodeURIComponent(playerId)}&profile=${encodeURIComponent(JSON.stringify(profile))}`
-  const socket = new WebSocket(url)
-  const pending: PrivateRoomClientMessage[] = []
+  let socket: WebSocket | null = null
   let isOpen = false
-  socket.addEventListener('open', () => {
-    isOpen = true
-    for (const message of pending) socket.send(JSON.stringify(message))
-    pending.length = 0
-  })
+  let closed = false
+  const pending: PrivateRoomClientMessage[] = []
 
-  socket.addEventListener('message', (event) => {
-    if (typeof event.data !== 'string') return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(event.data)
-    } catch {
-      return
-    }
-    if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
-    onMessage(parsed as PrivateRoomServerMessage)
+  getWsAuthQueryParam().then((tokenParam) => {
+    if (closed) return
+    const url = `${getWsOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/ws?playerId=${encodeURIComponent(playerId)}&profile=${encodeURIComponent(JSON.stringify(profile))}${tokenParam}`
+    socket = new WebSocket(url)
+    socket.addEventListener('open', () => {
+      isOpen = true
+      for (const message of pending) socket!.send(JSON.stringify(message))
+      pending.length = 0
+    })
+
+    socket.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string') return
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
+      onMessage(parsed as PrivateRoomServerMessage)
+    })
+    socket.addEventListener('close', onClose)
   })
-  socket.addEventListener('close', onClose)
 
   return {
     send(message: PrivateRoomClientMessage) {
       if (!isPrivateRoomClientMessage(message)) return
-      if (socket.readyState === WebSocket.CONNECTING) {
+      if (!socket || !isOpen || socket.readyState !== WebSocket.OPEN) {
         pending.push(message)
         return
       }
-      if (!isOpen || socket.readyState !== WebSocket.OPEN) return
       socket.send(JSON.stringify(message))
     },
     close() {
-      socket.close()
+      closed = true
+      socket?.close()
     },
   }
 }
 
 export async function createPrivateRoom(hostPlayerId: string, hostProfile: BattleOpponentProfile): Promise<CreatePrivateRoomResponse | null> {
   try {
-    const res = await fetch('/api/rooms/private', {
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ hostPlayerId, hostProfile }),
@@ -78,7 +90,7 @@ export async function createPrivateRoom(hostPlayerId: string, hostProfile: Battl
 
 export async function getPrivateRoomStatus(roomCode: string): Promise<PrivateRoomStatusResponse> {
   try {
-    const res = await fetch(`/api/rooms/private/${encodeURIComponent(roomCode)}`)
+    const res = await fetch(`${getApiOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}`)
     return (await res.json()) as PrivateRoomStatusResponse
   } catch {
     return { ok: false, reason: 'not_found' }
@@ -88,7 +100,7 @@ export async function getPrivateRoomStatus(roomCode: string): Promise<PrivateRoo
 /** 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 31）: 招待ボタンの文言分岐（既存ルームあり/なし）に使う。 */
 export async function getActiveRoomForHost(hostPlayerId: string): Promise<string | null> {
   try {
-    const res = await fetch(`/api/rooms/private/active/${encodeURIComponent(hostPlayerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private/active/${encodeURIComponent(hostPlayerId)}`)
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; roomCode?: string | null }
     return body.ok ? (body.roomCode ?? null) : null
@@ -109,7 +121,7 @@ export interface ActiveRoomForPlayer {
  */
 export async function getActiveRoomForPlayer(playerId: string): Promise<ActiveRoomForPlayer | null> {
   try {
-    const res = await fetch(`/api/rooms/private/membership/${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private/membership/${encodeURIComponent(playerId)}`)
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; roomCode: string | null; isHost: boolean }
     return body.ok && body.roomCode ? { roomCode: body.roomCode, isHost: body.isHost } : null
@@ -130,7 +142,7 @@ export type SendRoomInviteReason = 'not_host' | 'not_friends' | 'already_member'
  */
 export async function sendRoomInvite(roomCode: string, fromPlayerId: string, toPlayerId: string): Promise<{ ok: boolean; reason?: SendRoomInviteReason }> {
   try {
-    const res = await fetch(`/api/rooms/private/${encodeURIComponent(roomCode)}/invite`, {
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/invite`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ fromPlayerId, toPlayerId }),
@@ -145,7 +157,7 @@ export async function sendRoomInvite(roomCode: string, fromPlayerId: string, toP
 /** item 75-77: ロビーの招待モーダルが「招待済み」状態を出すために使う。 */
 export async function getOutgoingRoomInvites(roomCode: string): Promise<string[]> {
   try {
-    const res = await fetch(`/api/rooms/private/${encodeURIComponent(roomCode)}/invites/outgoing`)
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private/${encodeURIComponent(roomCode)}/invites/outgoing`)
     if (!res.ok) return []
     const body = (await res.json()) as { ok: boolean; toPlayerIds?: string[] }
     return body.ok ? (body.toPlayerIds ?? []) : []
@@ -163,7 +175,7 @@ export interface IncomingRoomInvite {
 /** item 75-77: FRIENDS画面を開いた時／アプリ起動時に、オフライン中に届いていた招待も含めて必ず拾う。 */
 export async function listIncomingRoomInvites(playerId: string): Promise<IncomingRoomInvite[]> {
   try {
-    const res = await fetch(`/api/rooms/private/invites/incoming?playerId=${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/rooms/private/invites/incoming?playerId=${encodeURIComponent(playerId)}`)
     if (!res.ok) return []
     const body = (await res.json()) as { ok: boolean; value?: IncomingRoomInvite[] }
     return body.ok ? (body.value ?? []) : []

@@ -17,6 +17,7 @@ import { renderOgImagePng } from './ogImageRenderer'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
 import { buildAppleAppSiteAssociation } from './appleAppSiteAssociation'
 import { buildPrivacyPolicyHtml, buildSupportPageHtml, buildTermsOfServiceHtml } from './legalPages'
+import { corsHeaders, issueDeviceToken, registerDevice } from './auth'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -703,8 +704,52 @@ async function handleRemoveFriend(request: Request, env: Env): Promise<Response>
   return json({ ok: true }, 200)
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+/**
+ * iOS化・認証基盤ラウンド（設計書§2,4）: 初回起動時に1度だけ呼ばれる、playerIdへの
+ * deviceSecret発行。env.AUTH_SECRETが未設定の間（CEOがまだCloudflare secretを設定して
+ * いないロールアウト初期）はnot_configuredを返し、クライアント（auth/deviceAuthClient.ts）
+ * 側はそれを「認証はまだ有効化されていない」として黒塗りに扱い、既存の無認証リクエストへ
+ * フォールバックする——secretが設定されるまでは一切の既存動作に影響しない。
+ */
+async function handleRegisterDevice(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Device auth backend is not configured on this environment yet' })
+  }
+  const body = (await request.json().catch(() => null)) as Partial<{ playerId: string }> | null
+  if (!body || typeof body.playerId !== 'string' || body.playerId.length === 0) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId is required' })
+  }
+  const result = await registerDevice(env.CHALLENGE_DB, body.playerId, Date.now())
+  if (!result.ok) {
+    // 既にこのplayerIdが登録済み（別デバイスが先に同じplayerIdを名乗った、または
+    // このデバイス自身の再送）。device_credentials.player_idがPRIMARY KEYのため、
+    // ここで誰かが他人のplayerIdを横取りすることは構造的に起こらない。
+    return json({ ok: false, error: 'already_registered' }, 409)
+  }
+  return json({ ok: true, deviceSecret: result.deviceSecret }, 200)
+}
+
+/** 登録済みのplayerId+deviceSecretから短命トークンを発行する。 */
+async function handleIssueDeviceToken(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Device auth backend is not configured on this environment yet' })
+  }
+  const body = (await request.json().catch(() => null)) as Partial<{ playerId: string; deviceSecret: string }> | null
+  if (!body || typeof body.playerId !== 'string' || typeof body.deviceSecret !== 'string') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'playerId and deviceSecret are required' })
+  }
+  const result = await issueDeviceToken(env.CHALLENGE_DB, env.AUTH_SECRET, body.playerId, body.deviceSecret, Date.now())
+  if (!result.ok) return json({ ok: false, error: result.reason }, 401)
+  return json({ ok: true, token: result.token, expiresAtMs: result.expiresAtMs }, 200)
+}
+
+/**
+ * iOS化・認証基盤ラウンド（設計書§5）: CapacitorのWKWebView（`capacitor://localhost`）
+ * からの実機fetchは、Web版（同一オリジン）とは異なりCORSの対象になる。Authorization
+ * ヘッダを読むエンドポイントがあるため `*` は使わず、isAllowedOrigin()で明示的に
+ * 許可したオリジンにだけAccess-Control-Allow-Originを返す。
+ */
+async function routeRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
 
     /**
@@ -802,6 +847,14 @@ export default {
 
     if (!url.pathname.startsWith('/api/')) {
       return json({ ok: false, error: 'not_found', message: 'unknown endpoint' } satisfies ChallengeApiResult<never>, 404)
+    }
+
+    // iOS化・認証基盤ラウンド（設計書§2,4）: この2つだけは他のどの既存エンドポイントより前段。
+    if (url.pathname === '/api/device/register' && request.method === 'POST') {
+      return handleRegisterDevice(request, env)
+    }
+    if (url.pathname === '/api/auth/device-token' && request.method === 'POST') {
+      return handleIssueDeviceToken(request, env)
     }
 
     // Ver.6 Phase 6: Battle関連ルートはCHALLENGE_DBの有無に関係なく処理する
@@ -971,5 +1024,22 @@ export default {
     }
 
     return json({ ok: false, error: 'not_found', message: 'unknown endpoint' } satisfies ChallengeApiResult<never>, 404)
+}
+
+/** routeRequest()の結果へCORSヘッダを後付けする薄いラッパー。ルーティング本体のロジックには一切触れない。 */
+function withCors(request: Request, response: Response): Response {
+  const extra = corsHeaders(request)
+  if (Object.keys(extra).length === 0) return response
+  const headers = new Headers(response.headers)
+  for (const [key, value] of Object.entries(extra)) headers.set(key, value)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(request) })
+    }
+    return withCors(request, await routeRequest(request, env))
   },
 }

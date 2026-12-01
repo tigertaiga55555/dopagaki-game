@@ -24,6 +24,15 @@ declare global {
      * 「クローラーでなければ普段通りSPAを返す」判断をしなければならなくなったため必要。
      */
     ASSETS?: Fetcher
+    /**
+     * iOS化・認証基盤ラウンド（設計書§2,4）: デバイス/アカウントトークンの
+     * HMAC-SHA256署名鍵。このプロジェクト初のWorker secret（`wrangler secret put AUTH_SECRET`）。
+     * 未設定の間はauthenticateRequest()が常にnullを返す＝認証系エンドポイントは
+     * 503 not_configuredとなるが、既存の未認証エンドポイント・静的サイト配信には影響しない。
+     */
+    AUTH_SECRET?: string
+    /** iOS化ラウンド（設計書§6）: メールOTP送信用のResend APIキー。未設定ならOTP送信だけが失敗する。 */
+    RESEND_API_KEY?: string
   }
 }
 

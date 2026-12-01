@@ -1,4 +1,5 @@
-import { getWsOrigin } from '../config/apiOrigin'
+import { getApiOrigin, getWsOrigin } from '../config/apiOrigin'
+import { authFetch, getWsAuthQueryParam } from '../auth/deviceAuthClient'
 import { isBattleClientMessage } from './types'
 import type { BattleClientMessage, BattleOpponentProfile, BattleServerMessage, CreateRoomResponse, RoomStatusResponse } from './types'
 
@@ -16,6 +17,11 @@ function buildProfileQuery(profile: BattleOpponentProfile): string {
   return `profile=${encodeURIComponent(JSON.stringify(profile))}`
 }
 
+/**
+ * iOS化・認証基盤ラウンド（設計書§5）: トークン取得（非同期）が終わるまでWebSocket自体の
+ * 生成を待つが、呼び出し元には従来通り同期的にBattleSocketを返す——presence/presenceClient.ts
+ * と同じ「socket生成前のpending queue」方式。
+ */
 function connect(
   path: string,
   playerId: string,
@@ -23,47 +29,53 @@ function connect(
   onMessage: (msg: BattleServerMessage) => void,
   onClose: () => void,
 ): BattleSocket {
-  const url = `${getWsOrigin()}${path}?playerId=${encodeURIComponent(playerId)}&${buildProfileQuery(profile)}`
-  const socket = new WebSocket(url)
-  // 接続直後（readyState===CONNECTING）に呼ばれたsend()を黒子で溜めておき、
-  // open イベントで初めてまとめて送る。これをしないと、画面側が接続直後に
-  // 同期的に呼ぶ送信（例: 世界対戦のready自動送信）が無言で消え、相手が
-  // 永久にqueue_joined/match_startを受け取れなくなる。
-  const pending: BattleClientMessage[] = []
+  let socket: WebSocket | null = null
   let isOpen = false
-  socket.addEventListener('open', () => {
-    isOpen = true
-    for (const message of pending) socket.send(JSON.stringify(message))
-    pending.length = 0
-  })
+  let closed = false
+  const pending: BattleClientMessage[] = []
 
-  socket.addEventListener('message', (event) => {
-    if (typeof event.data !== 'string') return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(event.data)
-    } catch {
-      return
-    }
-    // サーバーからのメッセージも、クライアント→サーバーと同じ最低限の形チェックを通す
-    // （任意JSONをそのまま信用しない方針を両方向で徹底する）。
-    if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
-    onMessage(parsed as BattleServerMessage)
+  getWsAuthQueryParam().then((tokenParam) => {
+    if (closed) return
+    const url = `${getWsOrigin()}${path}?playerId=${encodeURIComponent(playerId)}&${buildProfileQuery(profile)}${tokenParam}`
+    socket = new WebSocket(url)
+    // 接続直後（readyState===CONNECTING）に呼ばれたsend()を黒子で溜めておき、
+    // open イベントで初めてまとめて送る。これをしないと、画面側が接続直後に
+    // 同期的に呼ぶ送信（例: 世界対戦のready自動送信）が無言で消え、相手が
+    // 永久にqueue_joined/match_startを受け取れなくなる。
+    socket.addEventListener('open', () => {
+      isOpen = true
+      for (const message of pending) socket!.send(JSON.stringify(message))
+      pending.length = 0
+    })
+
+    socket.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string') return
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      // サーバーからのメッセージも、クライアント→サーバーと同じ最低限の形チェックを通す
+      // （任意JSONをそのまま信用しない方針を両方向で徹底する）。
+      if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { type?: unknown }).type !== 'string') return
+      onMessage(parsed as BattleServerMessage)
+    })
+    socket.addEventListener('close', onClose)
   })
-  socket.addEventListener('close', onClose)
 
   return {
     send(message: BattleClientMessage) {
       if (!isBattleClientMessage(message)) return
-      if (socket.readyState === WebSocket.CONNECTING) {
+      if (!socket || !isOpen || socket.readyState !== WebSocket.OPEN) {
         pending.push(message)
         return
       }
-      if (!isOpen || socket.readyState !== WebSocket.OPEN) return
       socket.send(JSON.stringify(message))
     },
     close() {
-      socket.close()
+      closed = true
+      socket?.close()
     },
   }
 }
@@ -94,7 +106,7 @@ export interface BattleApiResult<T> {
 
 export async function createFriendRoom(): Promise<CreateRoomResponse | null> {
   try {
-    const res = await fetch('/api/battles/rooms', { method: 'POST' })
+    const res = await authFetch(`${getApiOrigin()}/api/battles/rooms`, { method: 'POST' })
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; value?: CreateRoomResponse }
     return body.ok ? (body.value ?? null) : null
@@ -105,7 +117,7 @@ export async function createFriendRoom(): Promise<CreateRoomResponse | null> {
 
 export async function getRoomStatus(roomCode: string): Promise<RoomStatusResponse> {
   try {
-    const res = await fetch(`/api/battles/rooms/${encodeURIComponent(roomCode)}`)
+    const res = await fetch(`${getApiOrigin()}/api/battles/rooms/${encodeURIComponent(roomCode)}`)
     return (await res.json()) as RoomStatusResponse
   } catch {
     return { ok: false, reason: 'not_found' }
@@ -122,7 +134,7 @@ export interface BattleStatsResponse {
 
 export async function fetchBattleStats(playerId: string): Promise<BattleStatsResponse | null> {
   try {
-    const res = await fetch(`/api/battles/stats/${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/battles/stats/${encodeURIComponent(playerId)}`)
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; value?: BattleStatsResponse }
     return body.ok ? (body.value ?? null) : null
@@ -144,7 +156,7 @@ export interface BattlePerformanceResponse {
 /** 次フェーズ（DOPA PASS基盤ラウンド、item 28）: PASS限定分析画面向け、世界対戦の平均パフォーマンス。 */
 export async function fetchBattlePerformance(playerId: string): Promise<BattlePerformanceResponse | null> {
   try {
-    const res = await fetch(`/api/battles/performance/${encodeURIComponent(playerId)}`)
+    const res = await authFetch(`${getApiOrigin()}/api/battles/performance/${encodeURIComponent(playerId)}`)
     if (!res.ok) return null
     const body = (await res.json()) as { ok: boolean; value?: BattlePerformanceResponse }
     return body.ok ? (body.value ?? null) : null

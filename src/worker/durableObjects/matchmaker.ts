@@ -1,6 +1,7 @@
 import { createMatchmakerState, dequeue, enqueue, findTimedOut, tryMatch, type MatchmakerState, type QueueEntry } from '../../battle/matchmakerEngine'
 import { generateBattleProblemSet } from '../../battle/battleProblemSet'
 import { isBattleClientMessage, type BattleOpponentProfile, type BattleServerMessage } from '../../battle/types'
+import { verifyWsOwnership } from '../auth'
 
 /**
  * Ver.6 Phase 6（1対1リアルタイム対戦）: 世界対戦の待機列を管理するDurable Object。
@@ -64,6 +65,9 @@ export class Matchmaker implements DurableObject {
     const profileRaw = url.searchParams.get('profile')
     if (!playerId || !profileRaw) {
       return new Response('playerId and profile are required', { status: 400 })
+    }
+    if (!(await verifyWsOwnership(request, this.env, playerId))) {
+      return new Response('unauthorized', { status: 401 })
     }
     let profile: BattleOpponentProfile
     try {

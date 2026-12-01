@@ -1,5 +1,6 @@
 import { isPresenceClientMessage, type PresenceServerMessage, type PresenceSnapshot, type PresenceState } from '../../presence/presenceTypes'
 import type { PublicProfileSnapshot } from '../../friends/types'
+import { verifyWsOwnership } from '../auth'
 
 /**
  * 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 28/31）: プレイヤーのオンライン状態（ONLINE/
@@ -20,9 +21,11 @@ interface SocketAttachment {
 
 export class PresenceHub implements DurableObject {
   private readonly ctx: DurableObjectState
+  private readonly env: Env
 
-  constructor(ctx: DurableObjectState) {
+  constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx
+    this.env = env
   }
 
   private attachment(ws: WebSocket): SocketAttachment | null {
@@ -84,6 +87,9 @@ export class PresenceHub implements DurableObject {
     }
     const playerId = url.searchParams.get('playerId')
     if (!playerId) return new Response('playerId is required', { status: 400 })
+    if (!(await verifyWsOwnership(request, this.env, playerId))) {
+      return new Response('unauthorized', { status: 401 })
+    }
 
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
