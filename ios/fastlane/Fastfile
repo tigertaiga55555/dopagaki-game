@@ -52,6 +52,24 @@ end
 platform :ios do
   desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
   private_lane :authenticate_and_sync_signing do
+    # [Phase12] バグ修正: d4ec35f（Manual signing化）の後、ios-testflight.yml実行が
+    # 「Build & upload to TestFlight」で50-60分以上ハング（エラー出力なし）するようになった。
+    # d4ec35f以前はarchiveが署名未設定で即座に失敗していたため、xcodebuildの実際のcodesign
+    # 呼び出し自体がCI上で一度も実行されたことが無かった——Manual signing化によって初めて
+    # 実際にcodesignへ到達するようになり、このラウンドで初めて踏んだ経路。match(...)には
+    # keychain_name/keychain_passwordを渡していないため、証明書はrunnerのambientな
+    # デフォルトログインkeychainへインポートされるが、そのkeychainのパスワードはfastlane
+    # プロセスから分からず、秘密鍵のACL（security set-key-partition-list）を非対話的に
+    # 設定できない。結果としてcodesignが鍵を使う際、ヘッドレスなCI runnerでは誰も応答できない
+    # 認可ダイアログ待ちになり、エラーにもならずプロセスがハングする（fastlane+matchでの
+    # 既知の定型的な問題）。setup_ci（fastlane公式action）は既知パスワードの一時keychainを
+    # 作成しデフォルト化し、MATCH_KEYCHAIN_NAME/MATCH_KEYCHAIN_PASSWORDをexportする——
+    # match側のkeychain_name/keychain_password ConfigItemは明示的に渡していない限りこの
+    # 環境変数をそのまま使う（match/options.rbで確認済み）ため、match呼び出し自体の変更は
+    # 不要。Helper.ci?はGITHUB_ACTIONS環境変数で判定されGitHub Actions runner上では必ず
+    # trueになる（fastlane_core/helper.rbで確認済み）ため、ローカル実行時は何もしない。
+    setup_ci
+
     raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
     app_store_connect_api_key(
       key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
@@ -123,6 +141,18 @@ platform :ios do
   # 一切変更していない、既存どおりreadonlyのまま）。
   desc "[初回限定] matchの証明書/プロビジョニングプロファイルを新規生成し、MATCH_GIT_URLへpushする"
   lane :init_signing do
+    # [Phase12] authenticate_and_sync_signing側と同じCI keychainハング対策（詳細はそちら参照）。
+    # このlaneはmatch(readonly: false)で新規に証明書/秘密鍵を生成してインポートする側だが、
+    # インポート先のkeychainが既知パスワードの一時keychainである必要があるのはreadonly: true
+    # の場合と同じ（import自体の仕組みはfastlane_core/keychain_importer.rbで共通——鍵が
+    # 新規生成されたか既存のものを読み込んだかに関わらず、インポート後のACL設定
+    # (security set-key-partition-list)に同じ既知パスワードを要求する）。
+    # setup_ciはENV["MATCH_READONLY"]="true"を無条件にセットするが、これは下のmatch呼び出しが
+    # 明示的に渡すreadonly: falseを上書きしない——FastlaneCore::Configuration#fetchは
+    # Fastfile側で明示的に渡された値を常にENV変数より先に見るため（fastlane_core/
+    # configuration/configuration.rbで確認済み）、このlaneの新規生成動作に影響は無い。
+    setup_ci
+
     raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
     app_store_connect_api_key(
       key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
