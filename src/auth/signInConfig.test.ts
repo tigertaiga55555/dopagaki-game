@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   getAppleWebRedirectUri,
   getAppleWebServiceId,
-  getGoogleIosClientId,
   getGoogleWebClientId,
   isAppleNativeSignInConfigured,
   isAppleWebSignInConfigured,
@@ -16,7 +15,7 @@ import {
  * サインインボタン自体を出さないことで既存のゲストプレイ体験を一切変えない
  * ——その「未設定=安全側」の挙動を直接検証する。
  */
-const ENV_KEYS = ['VITE_GOOGLE_WEB_CLIENT_ID', 'VITE_GOOGLE_IOS_CLIENT_ID', 'VITE_APPLE_WEB_SERVICE_ID', 'VITE_APPLE_WEB_REDIRECT_URI'] as const
+const ENV_KEYS = ['VITE_GOOGLE_WEB_CLIENT_ID', 'VITE_APPLE_WEB_SERVICE_ID', 'VITE_APPLE_WEB_REDIRECT_URI'] as const
 
 function setEnv(key: (typeof ENV_KEYS)[number], value: string): void {
   (import.meta.env as Record<string, string | undefined>)[key] = value
@@ -34,12 +33,16 @@ describe('signInConfig (未設定時は常にnot_configured扱い)', () => {
   it('全て未設定: 全てのgetterがundefined、is*Configured()は全てfalse（Apple nativeを除く）', () => {
     clearEnv()
     expect(getGoogleWebClientId()).toBeUndefined()
-    expect(getGoogleIosClientId()).toBeUndefined()
     expect(getAppleWebServiceId()).toBeUndefined()
     expect(getAppleWebRedirectUri()).toBeUndefined()
     expect(isGoogleWebSignInConfigured()).toBe(false)
     expect(isGoogleNativeSignInConfigured()).toBe(false)
     expect(isAppleWebSignInConfigured()).toBe(false)
+  })
+
+  it('[post-QA統合ラウンド P0-3] Google native: initialize()はWebクライアントIDを使うため、VITE_GOOGLE_WEB_CLIENT_IDだけでisGoogleNativeSignInConfigured()がtrueになる', () => {
+    setEnv('VITE_GOOGLE_WEB_CLIENT_ID', 'abc123.apps.googleusercontent.com')
+    expect(isGoogleNativeSignInConfigured()).toBe(true)
   })
 
   it('Apple nativeはBundle ID自体がaudienceのため、追加設定が無くても常にtrue', () => {

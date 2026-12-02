@@ -30,6 +30,8 @@
 # ios-match-init.yml実行後、CEOは読み取り専用PATへ差し替えてよい
 # （build_only/betaの既存readonly運用には何の影響も無い）。
 
+require "shellwords"
+
 default_platform(:ios)
 
 XCODE_PROJECT = "App/App.xcodeproj"
@@ -49,7 +51,77 @@ def app_store_connect_key_is_base64?(raw_key_content)
   !raw_key_content.strip.start_with?("-----BEGIN")
 end
 
+# [post-QA統合ラウンド P0-3] Google Sign-InのiOS向け設定(ios/App/App/Info.plistの
+# GIDClientID・CFBundleURLTypesが$(GOOGLE_IOS_CLIENT_ID)・$(GOOGLE_IOS_CLIENT_ID_REVERSED)
+# というXcodeビルド設定を参照する——両方ともios.xcodeproj側に既定値""を持つ(xcodeprojで
+# 設定済み)ため、未設定でもInfo.plist処理自体は常に成功する)を、ビルド時にxcargs経由で
+# 注入するための共通ヘルパー。GOOGLE_IOS_CLIENT_ID未設定(CEOがまだ発行していない、または
+# GOOGLE_IOS_CLIENT_ID_REVERSEDの計算ステップで形式エラーになった場合)は両方空文字列になり、
+# Info.plist側は従来どおり空のGIDClientID・空のURLスキームになるだけ
+# (既存のnot_configuredロールアウト方針を壊さない、xcodebuild自体は落ちない)。
+def google_sign_in_xcargs
+  client_id = ENV.fetch("GOOGLE_IOS_CLIENT_ID", "")
+  reversed = ENV.fetch("GOOGLE_IOS_CLIENT_ID_REVERSED", "")
+  "GOOGLE_IOS_CLIENT_ID=#{client_id.shellescape} GOOGLE_IOS_CLIENT_ID_REVERSED=#{reversed.shellescape}"
+end
+
 platform :ios do
+  # [post-QA統合ラウンド P0-2] 実機で「Appleでサインインをタップしても何も起きない」問題の
+  # 根本原因: このXcodeプロジェクトには"Sign In with Apple"のCapability・entitlements
+  # ファイル（ios/App/App/App.entitlements、このラウンドで追加）が一切無く、Apple Developer
+  # Portal側のApp ID(BUNDLE_IDENTIFIER)でもこのCapabilityが有効化されていなかった
+  # （entitlement無し・App ID未許可の状態でASAuthorizationAppleIDProviderを呼ぶと、
+  # 実機では例外を投げる——呼び出し元のnativeSignIn.ts nativeAppleSignIn()がtry/catchで
+  # 全ての例外をnullへ握りつぶし、呼び出し元のNativeSignInButtons.tsxもnullを何も表示せず
+  # 無視するため、ユーザーからは「ボタンを押しても何も起きない」ように見えていた）。
+  #
+  # entitlementsファイル自体はこのリポジトリのXcodeプロジェクト設定で完結するため今回の
+  # コミットに含めたが、Apple Developer Portal側のApp ID Capability有効化はCEOのApple
+  # Developerアカウントに対する操作であり、このセッション（Linuxコンテナ、Appleアカウントへの
+  # 対話的ログイン手段を持たない）からは実機での最終確認ができない。既存のmatch/
+  # app_store_connect_api_key認証（App Store Connect APIキー、JWT）がSpaceship::ConnectAPIの
+  # 認証コンテキストをプロセス全体へセットする仕組みを使い、同じ認証でこのCapabilityの
+  # 有効化も試みる——fastlaneの`produce`アクションはApp ID新規作成時のみCapabilityを設定し、
+  # 既存App ID（今回のケース）には何もしない（produce/developer_center.rbで確認済み）ため、
+  # 使えない。Spaceship::ConnectAPI::BundleIdCapability（App Store Connect API一次ソース、
+  # spaceship/connect_api/models/bundle_id_capability.rb）を直接呼ぶ。
+  #
+  # 失敗してもinit_signing全体を止めない(UI.importantで警告するだけ)——仮にこの自動化が
+  # 期待通りに動かなくても、CEOがApple Developer Portal
+  # (https://developer.apple.com/account/resources/identifiers/ → 対象App ID → Capabilities)
+  # で"Sign In with Apple"を手動でON にすれば同じ結果になる（ブラウザだけで完結する操作、
+  # Mac/Xcode不要）。
+  desc "[冪等] App Store Connect APIでSign In with Apple CapabilityをApp IDへ有効化する（未有効時のみ）"
+  private_lane :ensure_apple_sign_in_capability do
+    begin
+      bundle_id = Spaceship::ConnectAPI::BundleId.find(BUNDLE_IDENTIFIER)
+      unless bundle_id
+        UI.important("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' がApple Developer Portal上に見つかりませんでした。Capability有効化をスキップします。")
+        next
+      end
+
+      capability_type = Spaceship::ConnectAPI::BundleIdCapability::Type::APPLE_ID_AUTH
+      existing = Spaceship::ConnectAPI::BundleIdCapability.all(bundle_id_id: bundle_id.id)
+      if existing.any? { |c| c.is_type?(capability_type) }
+        UI.success("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' では既にCapabilityが有効です。")
+      else
+        Spaceship::ConnectAPI::BundleIdCapability.create(
+          bundle_id_id: bundle_id.id,
+          capability_type: capability_type,
+          settings: [
+            {
+              "key" => Spaceship::ConnectAPI::BundleIdCapability::Settings::APPLE_ID_AUTH_APP_CONSENT,
+              "options" => [{ "key" => Spaceship::ConnectAPI::BundleIdCapability::Options::PRIMARY_APP_CONSENT, "enabled" => true }],
+            },
+          ],
+        )
+        UI.success("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' でCapabilityを有効化しました。")
+      end
+    rescue => e
+      UI.important("[Sign In with Apple] Capability自動有効化に失敗しました（#{e.message}）。Apple Developer Portal (https://developer.apple.com/account/resources/identifiers/) で手動確認・有効化してください。処理は続行します。")
+    end
+  end
+
   desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
   private_lane :authenticate_and_sync_signing do
     # [Phase12] バグ修正: d4ec35f（Manual signing化）の後、ios-testflight.yml実行が
@@ -116,6 +188,7 @@ platform :ios do
       project: XCODE_PROJECT,
       scheme: XCODE_SCHEME,
       export_method: "app-store",
+      xcargs: google_sign_in_xcargs,
     )
   end
 
@@ -126,6 +199,7 @@ platform :ios do
       project: XCODE_PROJECT,
       scheme: XCODE_SCHEME,
       export_method: "app-store",
+      xcargs: google_sign_in_xcargs,
     )
     upload_to_testflight(
       skip_waiting_for_build_processing: true,
@@ -160,6 +234,14 @@ platform :ios do
       key_content: raw_key_content,
       is_key_content_base64: app_store_connect_key_is_base64?(raw_key_content),
     )
+
+    # [post-QA統合ラウンド P0-2] App ID側のCapabilityをmatchでのプロビジョニングプロファイル
+    # 生成より前に有効化しておく必要がある——プロファイルはApp IDのCapability状態を生成時点
+    # で焼き込むスナップショットのため、後からApp ID側だけ有効化しても既存プロファイルには
+    # 反映されない（このラウンドでSign In with Apple Capabilityを追加した後、CEOには
+    # init_signing(このlane)をもう一度実行してもらう/実行する必要がある、という前提）。
+    ensure_apple_sign_in_capability
+
     match(
       type: "appstore",
       readonly: false,

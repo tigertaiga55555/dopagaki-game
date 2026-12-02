@@ -91,6 +91,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
               onCredential={(provider, idToken) => {
                 if (!linkedProviders.has(provider)) void handleCredential(provider, idToken)
               }}
+              onError={(provider) => setMessage(`${PROVIDER_LABEL[provider]}サインインに失敗しました。もう一度お試しください`)}
             />
           </div>
         ) : (

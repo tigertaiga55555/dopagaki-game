@@ -32,7 +32,23 @@ jobs:
       # なお、ios/App/App/Info.plistのGADApplicationIdentifier(実App ID)はテスト広告/
       # 実広告のどちらが配信されるかに影響しない(広告ユニットID側だけで決まる)ため、
       # そのままにしている——「テスト広告を使う」という決定に反しない。
+      # [post-QA統合ラウンド P0-3] 実機で「Googleでサインインのボタンが全く表示されない」
+      # 問題の根本原因: auth/signInConfig.ts isGoogleNativeSignInConfigured()はビルド時の
+      # VITE_GOOGLE_WEB_CLIENT_ID環境変数が無いとfalseを返し、ボタン自体を描画しない
+      # 設計（CEOがまだクライアントIDを発行していない間はボタンを出さない、という既存の
+      # ロールアウト方針どおりの正しい動作）。このワークフローはこれまでVITE_*環境変数を
+      # 一切渡していなかったため、CEOが既にGoogle Cloud Consoleでクライアントを発行済みでも、
+      # ビルドに反映されず永久にボタンが出なかった。@capawesome/capacitor-google-sign-inの
+      # 公式ドキュメント（README）が明記するとおり、initialize()に渡すclientIdは
+      # 全プラットフォーム（iOS含む）で常にWebクライアントIDであり、iOS専用クライアントIDは
+      # 渡さない（iOS専用クライアントIDは下のGOOGLE_IOS_CLIENT_ID・Info.plist側で別途使う）。
+      # CEOはGOOGLE_WEB_CLIENT_ID（既存のWeb版サインインと共通のGitHub Secret）に、
+      # 発行済みのWeb用クライアントID文字列（"xxxxx.apps.googleusercontent.com"形式）を登録
+      # する必要がある——未設定の間は空文字列になり、isGoogleNativeSignInConfigured()が
+      # 従来どおりfalseを返すだけ（既存のnot_configuredロールアウト方針を一切壊さない）。
       - name: Build web assets
+        env:
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: npm run build
 
       - name: Sync Capacitor iOS project
@@ -75,6 +91,34 @@ jobs:
           echo "::add-mask::$ENCODED"
           echo "MATCH_GIT_BASIC_AUTHORIZATION=$ENCODED" >> "$GITHUB_ENV"
 
+      # [post-QA統合ラウンド P0-3] @capawesome/capacitor-google-sign-inのiOS向けセットアップ
+      # (README「iOS」節)が明記する、GIDClientID・CFBundleURLTypes用の値。GOOGLE_IOS_CLIENT_ID
+      # 自体はOAuthクライアントID(アプリに同梱されて公開される前提の識別子、秘密情報ではない
+      # ——APPLE_TEAM_ID等と同じ扱い)。URLスキームはクライアントIDの逆順形式
+      # ("xxxxx.apps.googleusercontent.com" → "com.googleusercontent.apps.xxxxx")で、
+      # 常に決定的に導出できるためCEOに別途計算させず、ここで計算する
+      # (MATCH_GIT_BASIC_AUTHORIZATIONと同じ既存パターン)。未設定ならスキップし、
+      # ios/App/App/Info.plistの$(GOOGLE_IOS_CLIENT_ID_REVERSED)は空文字列のまま
+      # ビルドされる(既存のnot_configuredロールアウト方針を一切壊さない)。
+      - name: Compute GOOGLE_IOS_CLIENT_ID_REVERSED from GOOGLE_IOS_CLIENT_ID
+        env:
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          set -eu -o pipefail
+          if [ -z "${GOOGLE_IOS_CLIENT_ID}" ]; then
+            echo "::notice::GOOGLE_IOS_CLIENT_ID未設定のため、Google Sign-InのiOS向け設定(GIDClientID/URLスキーム)はスキップします。"
+            exit 0
+          fi
+          case "$GOOGLE_IOS_CLIENT_ID" in
+            *.apps.googleusercontent.com)
+              PREFIX="${GOOGLE_IOS_CLIENT_ID%.apps.googleusercontent.com}"
+              echo "GOOGLE_IOS_CLIENT_ID_REVERSED=com.googleusercontent.apps.${PREFIX}" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::warning::GOOGLE_IOS_CLIENT_IDが想定の形式(*.apps.googleusercontent.com)ではありません。Google Sign-InのiOS向け設定をスキップします。"
+              ;;
+          esac
+
       - name: Build & upload to TestFlight
         if: steps.secrets_check.outputs.ready == 'true'
         working-directory: ios
@@ -85,4 +129,6 @@ jobs:
           APP_STORE_CONNECT_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID_REVERSED: ${{ env.GOOGLE_IOS_CLIENT_ID_REVERSED }}
         run: bundle exec fastlane beta

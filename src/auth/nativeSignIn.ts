@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import { getGoogleIosClientId } from './signInConfig'
+import { getGoogleWebClientId } from './signInConfig'
 import { requestSignInNonce } from './providerSignIn'
 
 /**
@@ -22,11 +22,41 @@ function isIosNative(): boolean {
   return Capacitor.getPlatform() === 'ios'
 }
 
-/** ネイティブGoogleサインイン。iOS以外・クライアントID未設定・失敗時はnull（Web版の既存動作には一切影響しない）。 */
-export async function nativeGoogleSignIn(): Promise<string | null> {
-  if (!isIosNative()) return null
-  const clientId = getGoogleIosClientId()
-  if (!clientId) return null
+/**
+ * [post-QA統合ラウンド P0-2] 実機で「Appleでサインインをタップしても何も起きない」問題への
+ * 対応: これまでnativeAppleSignIn/nativeGoogleSignInはどんな失敗もすべてnullへ握りつぶして
+ * おり、呼び出し元(NativeSignInButtons.tsx)もnullを完全に無視していたため、ユーザーには
+ * 本当に何も起きていないように見えていた——実際にはios/App/App/App.entitlementsが存在せず
+ * Apple Developer Portal側でもCapabilityが有効化されていなかったため、Appleのネイティブ
+ * 認証自体が毎回失敗していた（別コミットでentitlements/Capability自体を修正済み）。
+ * ここでは「ユーザー自身が意図してキャンセルした場合」と「それ以外の失敗」を区別して返す
+ * ——cancelledはAccountScreen側で何も表示しない(意図的な操作なので)が、それ以外の失敗は
+ * 必ずユーザーへ案内する（payment/applePaymentAdapter.tsのcancelled/error区別と同じ方針）。
+ */
+export type NativeSignInResult = { ok: true; idToken: string } | { ok: false; reason: 'cancelled' | 'error' }
+
+/** @capawesome/capacitor-apple-sign-inがキャンセル時にcall.reject(message, "SIGN_IN_CANCELED")する(プラグイン実装で確認済み)。CapacitorはそのcodeをスローされるErrorの.codeへそのまま乗せる。 */
+function isAppleSignInCancelled(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 'SIGN_IN_CANCELED'
+}
+
+/**
+ * [post-QA統合ラウンド P0-3] 実機で「Googleでサインインのボタンが全く表示されない」問題への
+ * 対応で判明した、ボタンが表示されたとしてもサインイン自体が失敗していたはずの別のバグ:
+ * @capawesome/capacitor-google-sign-inの公式ドキュメント（README「Initialize the plugin」
+ * 節）は明記している——「clientIdは全プラットフォーム（Android/iOS含む）で常にWebクライアント
+ * IDでなければならない」。以前はここでgetGoogleIosClientId()（iOS用クライアントID）を
+ * 渡していたが、これは誤り。iOS用クライアントIDはInfo.plistのGIDClientID・
+ * CFBundleURLTypes（ios/App/App/Info.plist、このラウンドで追加）だけが必要とする、
+ * ビルド時の静的設定であり、JS側のinitialize()には一切渡さない。
+ *
+ * ネイティブGoogleサインイン。iOS以外・Webクライアント ID未設定時はerror扱い
+ * （ボタン自体がisGoogleNativeSignInConfigured()で出ないため、実際には到達しない防御的分岐）。
+ */
+export async function nativeGoogleSignIn(): Promise<NativeSignInResult> {
+  if (!isIosNative()) return { ok: false, reason: 'error' }
+  const clientId = getGoogleWebClientId()
+  if (!clientId) return { ok: false, reason: 'error' }
   try {
     const { GoogleSignIn } = await import('@capawesome/capacitor-google-sign-in')
     await GoogleSignIn.initialize({ clientId })
@@ -37,21 +67,22 @@ export async function nativeGoogleSignIn(): Promise<string | null> {
     // 自動的にスキップされる。IDトークン自体の署名・発行者・audience・有効期限の検証は
     // 変わらず必須のまま——このplatform固有の制約下でも、なりすまされたトークンは拒否される。
     const result = await GoogleSignIn.signIn()
-    return result.idToken
-  } catch {
-    return null
+    return { ok: true, idToken: result.idToken }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { ok: false, reason: /cancel/i.test(message) ? 'cancelled' : 'error' }
   }
 }
 
-/** ネイティブAppleサインイン。iOS以外・失敗時はnull（Web版の既存動作には一切影響しない）。 */
-export async function nativeAppleSignIn(): Promise<string | null> {
-  if (!isIosNative()) return null
+/** ネイティブAppleサインイン。iOS以外時はerror扱い（ボタン自体がisAppleNativeSignInConfigured()前提の画面でしか出ないため、実際には到達しない防御的分岐）。 */
+export async function nativeAppleSignIn(): Promise<NativeSignInResult> {
+  if (!isIosNative()) return { ok: false, reason: 'error' }
   try {
     const { AppleSignIn, SignInScope } = await import('@capawesome/capacitor-apple-sign-in')
     const nonce = (await requestSignInNonce()) ?? undefined
     const result = await AppleSignIn.signIn({ scopes: [SignInScope.Email], ...(nonce ? { nonce } : {}) })
-    return result.idToken
-  } catch {
-    return null
+    return { ok: true, idToken: result.idToken }
+  } catch (error) {
+    return { ok: false, reason: isAppleSignInCancelled(error) ? 'cancelled' : 'error' }
   }
 }

@@ -23,6 +23,22 @@
 	<key>GADApplicationIdentifier</key>
 	<!-- [Phase12] CEOから提供された実際のAdMob App ID。 -->
 	<string>ca-app-pub-3409269926205415~2046016628</string>
+	<!-- [post-QA統合ラウンド P0-3] @capawesome/capacitor-google-sign-inのiOS向け必須設定
+	     (README「iOS」節)。$(GOOGLE_IOS_CLIENT_ID)・$(GOOGLE_IOS_CLIENT_ID_REVERSED)は
+	     Xcodeビルド設定(App.xcodeprojに既定値""で定義済み、.github/workflows/
+	     ios-testflight.ymlがビルド時に実際の値を注入する)。未設定の間は両方空文字列に
+	     展開されるだけで、Info.plist処理自体は壊れない。 -->
+	<key>GIDClientID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_IOS_CLIENT_ID_REVERSED)</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>ユーザーに合った広告を表示するために、他社アプリ・ウェブサイトでの行動データを利用します。</string>
 	<key>SKAdNetworkItems</key>

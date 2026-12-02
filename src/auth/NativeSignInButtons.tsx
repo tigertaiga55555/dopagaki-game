@@ -11,27 +11,35 @@ import { sfx } from '../utils/sound'
  */
 interface Props {
   onCredential: (provider: 'google' | 'apple', idToken: string) => void
+  /**
+   * [post-QA統合ラウンド P0-2] 実機で「タップしても何も起きない」状態を防ぐためのコールバック。
+   * ユーザー自身の意図的なキャンセルでは呼ばない(cancelled)——それ以外の失敗(error)でのみ
+   * 呼ぶ。省略可能（既存の呼び出し元との後方互換のため）。
+   */
+  onError?: (provider: 'google' | 'apple') => void
 }
 
-export function NativeSignInButtons({ onCredential }: Props) {
+export function NativeSignInButtons({ onCredential, onError }: Props) {
   const [busyProvider, setBusyProvider] = useState<'google' | 'apple' | null>(null)
 
   async function handleGoogle() {
     if (busyProvider) return
     sfx.uiTap()
     setBusyProvider('google')
-    const idToken = await nativeGoogleSignIn()
+    const result = await nativeGoogleSignIn()
     setBusyProvider(null)
-    if (idToken) onCredential('google', idToken)
+    if (result.ok) onCredential('google', result.idToken)
+    else if (result.reason === 'error') onError?.('google')
   }
 
   async function handleApple() {
     if (busyProvider) return
     sfx.uiTap()
     setBusyProvider('apple')
-    const idToken = await nativeAppleSignIn()
+    const result = await nativeAppleSignIn()
     setBusyProvider(null)
-    if (idToken) onCredential('apple', idToken)
+    if (result.ok) onCredential('apple', result.idToken)
+    else if (result.reason === 'error') onError?.('apple')
   }
 
   return (

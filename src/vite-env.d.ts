@@ -37,7 +37,6 @@ declare const __DOPAGAKI_PREVIEW_ENABLED__: boolean
 interface ImportMetaEnv {
   readonly VITE_NATIVE_API_ORIGIN?: string
   readonly VITE_GOOGLE_WEB_CLIENT_ID?: string
-  readonly VITE_GOOGLE_IOS_CLIENT_ID?: string
   readonly VITE_APPLE_WEB_SERVICE_ID?: string
   readonly VITE_APPLE_WEB_REDIRECT_URI?: string
   readonly VITE_ADMOB_BANNER_AD_UNIT_ID?: string
