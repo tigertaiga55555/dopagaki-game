@@ -69,7 +69,10 @@ export function TitleScreen({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center gap-5 px-6 py-8 text-center">
+    <div
+      className="flex min-h-dvh flex-col items-center gap-5 px-6 pb-8 text-center"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top) + 28px)' }}
+    >
       <div className="flex w-full items-start justify-between">
         <button
           onClick={() => {
@@ -104,8 +107,14 @@ export function TitleScreen({
           済み）。見出し＋タグラインのブロックの前後に均等な伸縮スペーサーを置き、
           「FRIENDS/HEART行とDOPA RUSHボタンの間」という領域の中でこのブロック自体が
           真に上下中央に来るよう修正した（モードカード自体のサイズ・位置・配色は無変更）。 */}
-      <div aria-hidden="true" className="flex-[0.6]" />
-      <h1 className="text-4xl font-black tracking-tight">{TITLE_TEXT.heading}</h1>
+      <div aria-hidden="true" className="flex-[0.45]" />
+      {/* [post-QA統合ラウンド P1-5] text-5xl(3rem)は390px基準では1行に収まるが、iPhone SE
+          (375px幅)等のより狭い画面では折り返してしまうことが実機相当の375px幅スクリーン
+          ショットで判明したため、clamp()で画面幅に応じて縮小させる(375px幅でも1行に
+          収まる下限2.25rem〜390px基準の上限3rem)。タイトル文言自体は一切変更していない。 */}
+      <h1 className="font-black tracking-tight" style={{ fontSize: 'clamp(2.25rem, 10vw, 3rem)' }}>
+        {TITLE_TEXT.heading}
+      </h1>
 
       <div className="space-y-2.5 text-lg font-bold leading-relaxed text-white/85">
         {TITLE_TEXT.lines.map((line) => (
@@ -115,14 +124,20 @@ export function TitleScreen({
         ))}
       </div>
 
-      <div aria-hidden="true" className="flex-[0.6]" />
+      {/* [post-QA統合ラウンド P1-5] 以前はここもflex-[0.6]の伸縮スペーサーだったため、
+          タグラインが2行へ短縮された後、上下の伸縮スペーサーが余った縦スペースを
+          均等に吸収してしまい、タグラインとDOPA RUSHボタンの間が間延びして見えていた
+          （実機QAで指摘された箇所）。ここは「画面の余った高さを吸収する」役割を持たせず、
+          常に一定の小さな余白にする——余った高さの吸収は、既存どおり一番下の
+          flex-[1]スペーサー（QAパネル等の手前）に任せる。 */}
+      <div aria-hidden="true" className="h-5" />
 
-      <div className="flex w-full max-w-xs flex-col gap-2">
+      <div className="flex w-full max-w-xs flex-col gap-2.5">
         {HOME_MODES.map((mode) => (
           <button
             key={mode.id}
             onClick={handlers[mode.id]}
-            className={`w-full rounded-2xl py-2.5 text-white transition-transform active:translate-y-1 active:shadow-none ${mode.gradientClass} ${mode.shadowClass}`}
+            className={`w-full rounded-2xl py-3 text-white transition-transform active:translate-y-1 active:shadow-none ${mode.gradientClass} ${mode.shadowClass}`}
           >
             <span className="flex flex-col items-center gap-0.5">
               <span className="flex items-center gap-1.5">
@@ -142,7 +157,7 @@ export function TitleScreen({
       {/* Ver.6 Phase 5: Profile/Achievement/Rankingへのサブ導線。ゲームモード選択の主導線を
           弱めないよう、あくまで控えめな小さいテキストリンク3つに留める
           （アプリの管理画面のような見た目にしない）。 */}
-      <div className="flex items-center gap-4 text-[11px] font-bold text-white/35">
+      <div className="mt-1.5 flex items-center gap-4 text-[11px] font-bold text-white/35">
         <button
           onClick={() => {
             sfx.uiTap()
