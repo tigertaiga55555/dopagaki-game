@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { NavBar } from '../components/NavBar'
-import { getCurrentPassPrice, getEffectiveReleaseAtMs, daysRemainingInLaunchCampaign, isLaunchCampaignActive } from '../config/dopaPassConfig'
+import {
+  DOPA_PASS_STANDARD_PRICE_YEN,
+  DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN,
+  getCurrentPassPrice,
+  getEffectiveReleaseAtMs,
+  daysRemainingInLaunchCampaign,
+  isLaunchCampaignActive,
+} from '../config/dopaPassConfig'
 import type { PassProduct, PurchaseFailureReason } from '../payment/paymentAdapter'
 import { selectPaymentAdapter } from '../payment/selectPaymentAdapter'
 import { trackPassPaywallView, trackPassPurchaseCancel, trackPassPurchaseError, trackPassPurchaseStart, type PassPaywallSource } from '../utils/analytics'
@@ -178,6 +185,24 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
           <span className="text-4xl font-black text-white">{priceText}</span>
           <span className="text-xs font-bold text-white/40">買い切り</span>
         </div>
+
+        {/*
+          [post-QA統合ラウンド P2-11] 実機でStoreKit実価格が取れている間は取り消し線の
+          表示自体を出さない設計(上記)のため、キャンペーン中でも割引額が実機では一切
+          伝わらなくなっていた。ここでは「現在課金される金額」(priceText、常にStoreKitの
+          実価格が最優先の権威)には一切触れず、config/dopaPassConfig.tsの固定値
+          （DOPA_PASS_STANDARD_PRICE_YEN - DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN）だけを
+          使った「キャンペーン自体の説明」として常に表示する——実際の課金額と矛盾しうる
+          数字を一切主張しないため、StoreKit実価格の有無に関わらず安全に出せる。
+          「非サブスクリプションの買い切り」も明示する(CEO指示)。
+        */}
+        {campaignActive && (
+          <p className="text-[11px] font-bold text-amber-200/80">
+            通常価格¥{DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}から¥
+            {(DOPA_PASS_STANDARD_PRICE_YEN - DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN).toLocaleString()}引きの発売キャンペーン中です
+          </p>
+        )}
+        <p className="text-[10px] font-bold text-white/40">サブスクリプションではありません。1回のお支払いで永久にご利用いただけます。</p>
 
         {campaignActive && (
           <p className="text-[11px] font-bold text-amber-200/80">今購入すると「初代ドパガキ」Titleが永久に付与されます</p>
