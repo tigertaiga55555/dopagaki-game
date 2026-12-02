@@ -130,7 +130,20 @@ export function ChallengeHistoryScreen({ challenge, onBack }: Props) {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
-      <div className="flex items-center justify-between px-5 pt-4">
+      {/* [post-QA統合ラウンド P0-4] 実機で戻るボタンがステータスバー/ノッチに重なって
+          タップ不能になっていた問題への対応: このヘッダーだけが独自実装(pt-4の固定値)で、
+          components/NavBar.tsx・BackButton.tsxが使うenv(safe-area-inset-top)ベースの
+          paddingを使っていなかった——app内でonBackを持つ画面の中で唯一この画面だけが
+          該当していた(他の全画面はNavBar/BackButtonを使用済みと確認済み)。中央にタイトルを
+          置く独自レイアウトを保ちつつ、安全領域対応のpaddingへ合わせる。 */}
+      <div
+        className="flex items-center justify-between px-5"
+        style={{
+          paddingTop: 'calc(env(safe-area-inset-top) + 18px)',
+          paddingLeft: 'max(1.25rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1.25rem, env(safe-area-inset-right))',
+        }}
+      >
         <button
           onClick={() => {
             sfx.navBack()
