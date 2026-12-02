@@ -69,6 +69,15 @@ declare global {
      * Sandboxトランザクションで本番のDOPA PASSが付与される事態を防ぐ。
      */
     APPLE_IAP_ALLOW_SANDBOX?: string
+    /**
+     * [post-QA統合ラウンド P3-13] Universal Links（Apple App Site Association、
+     * worker/appleAppSiteAssociation.ts参照）用。Apple Developer PortalのTeam ID（10桁）
+     * ——fastlane/GitHub Secretsの既存APPLE_TEAM_IDと同じ値を、Workerシークレットとしても
+     * `wrangler secret put APPLE_TEAM_ID`で設定する（CEO確認事項、用途は署名用とは別）。
+     * 未設定の間はAASAがプレースホルダーのままで、Universal Linksは無効（＝既存の静的サイト
+     * 配信・他のエンドポイントには一切影響しない）。
+     */
+    APPLE_TEAM_ID?: string
   }
 }
 

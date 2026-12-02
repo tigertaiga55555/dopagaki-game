@@ -122,6 +122,35 @@ platform :ios do
     end
   end
 
+  # [post-QA統合ラウンド P3-13] Universal Links（/challenge/:id・/s/:idの共有URLをタップで
+  # アプリへ直接ディープリンクさせる機能）には、entitlements（ios/App/App/App.entitlements、
+  # このラウンドで追加）だけでなく、Apple Developer Portal側のApp IDでも"Associated
+  # Domains"Capabilityを有効化する必要がある——ensure_apple_sign_in_capability（上記）と
+  # 全く同じ理由・同じ仕組み（Spaceship::ConnectAPI::BundleIdCapability、App Store
+  # Connect API一次ソース）。ASSOCIATED_DOMAINSはAPPLE_ID_AUTHと異なりsettings指定が
+  # 不要（Type定義のみで有効化できる）。
+  desc "[冪等] App Store Connect APIでAssociated Domains CapabilityをApp IDへ有効化する（未有効時のみ）"
+  private_lane :ensure_associated_domains_capability do
+    begin
+      bundle_id = Spaceship::ConnectAPI::BundleId.find(BUNDLE_IDENTIFIER)
+      unless bundle_id
+        UI.important("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' がApple Developer Portal上に見つかりませんでした。Capability有効化をスキップします。")
+        next
+      end
+
+      capability_type = Spaceship::ConnectAPI::BundleIdCapability::Type::ASSOCIATED_DOMAINS
+      existing = Spaceship::ConnectAPI::BundleIdCapability.all(bundle_id_id: bundle_id.id)
+      if existing.any? { |c| c.is_type?(capability_type) }
+        UI.success("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' では既にCapabilityが有効です。")
+      else
+        Spaceship::ConnectAPI::BundleIdCapability.create(bundle_id_id: bundle_id.id, capability_type: capability_type)
+        UI.success("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' でCapabilityを有効化しました。")
+      end
+    rescue => e
+      UI.important("[Associated Domains] Capability自動有効化に失敗しました（#{e.message}）。Apple Developer Portal (https://developer.apple.com/account/resources/identifiers/) で手動確認・有効化してください。処理は続行します。")
+    end
+  end
+
   desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
   private_lane :authenticate_and_sync_signing do
     # [Phase12] バグ修正: d4ec35f（Manual signing化）の後、ios-testflight.yml実行が
@@ -241,6 +270,9 @@ platform :ios do
     # 反映されない（このラウンドでSign In with Apple Capabilityを追加した後、CEOには
     # init_signing(このlane)をもう一度実行してもらう/実行する必要がある、という前提）。
     ensure_apple_sign_in_capability
+    # [post-QA統合ラウンド P3-13] 同じ理由でAssociated Domains（Universal Links）も
+    # プロファイル再生成前に有効化する。
+    ensure_associated_domains_capability
 
     match(
       type: "appstore",

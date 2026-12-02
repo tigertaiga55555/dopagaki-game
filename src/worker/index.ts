@@ -1270,7 +1270,7 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
      * 配信のContent-Type推定に委ねず、ここで明示的に返す。
      */
     if (url.pathname === '/.well-known/apple-app-site-association') {
-      return new Response(buildAppleAppSiteAssociation(), { status: 200, headers: { 'content-type': 'application/json' } })
+      return new Response(buildAppleAppSiteAssociation(env.APPLE_TEAM_ID), { status: 200, headers: { 'content-type': 'application/json' } })
     }
 
     /**

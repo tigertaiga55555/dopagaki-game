@@ -79,3 +79,33 @@ APIキー等）を待たずに確認できる。ios-testflight.ymlより先に�
 （＝`AdMob.start()`やATT許諾プロンプトを実行）しないため、Info.plistの設定漏れによる
 起動時クラッシュはこのCIでは検出できない。実機/シミュレータでの起動確認、またはTestFlight
 配信後の確認が別途必要（CEOまたはXcodeを持つ担当者による手動確認）。
+
+## Universal Links / AASA（post-QA統合ラウンド P3-13）
+
+共有URL（`/challenge/:id`・`/s/:id`）をタップした時、アプリがインストール済みの端末では
+ブラウザを経由せずアプリへ直接遷移する機能。3箇所が揃って初めて動く:
+
+1. **`ios/App/App/App.entitlements`**: `com.apple.developer.associated-domains`に
+   `applinks:ver6-dopagaki-game.tiger-taiga-55555.workers.dev`を宣言済み（Associated
+   Domainsケイパビリティ自体は`ios/fastlane/Fastfile`の`ensure_associated_domains_capability`
+   がApp Store Connect API経由で自動的にApp IDへ有効化する——`ensure_apple_sign_in_capability`
+   と同じ仕組み）。
+2. **`src/worker/appleAppSiteAssociation.ts`**（`/.well-known/apple-app-site-association`を
+   配信）: appIDの中のTeam ID部分は、Workerシークレット`APPLE_TEAM_ID`から読む
+   （**CEO確認事項**: `wrangler secret put APPLE_TEAM_ID`で、fastlane/GitHub Secretsの
+   既存`APPLE_TEAM_ID`と同じ10桁の値を設定する——別名の同じ値を2箇所に置くだけで、
+   コード変更は一切不要）。未設定の間はプレースホルダーのままで、Universal Linksは
+   無効なだけ（他の機能には一切影響しない）。
+3. **Apple Developer Portal側のApp ID Capability**: `ensure_associated_domains_capability`
+   lane（`init_signing`から自動的に呼ばれる）が有効化を試みるが、新しいCapabilityは
+   プロビジョニングプロファイルの生成時点のスナップショットに焼き込まれるため、
+   既存のTestFlightビルドに反映するには**CEOが`ios-match-init.yml`をもう一度実行する**
+   必要がある（Sign In with Apple Capability追加時と同じ前提）。
+
+**本番カットオーバー時（P4-16、CEO承認事項）の注意**: 上記のドメイン
+（`ver6-dopagaki-game.tiger-taiga-55555.workers.dev`、現状はPreview Worker）は
+`config/apiOrigin.ts`の`DEFAULT_NATIVE_API_ORIGIN`（実機ビルドが共有URL生成に使う
+オリジン）と常に一致させる必要がある。本番ドメインへ切り替える際は、
+entitlements・AASA（Team ID）・`VITE_NATIVE_API_ORIGIN`ビルド時環境変数の3つを
+セットで更新すること——1つだけ変えるとUniversal Linksが壊れる（存在しないドメインを
+指す、または本番ドメインのAASAがPreviewのTeam IDのままになる等）。
