@@ -39,3 +39,26 @@ export function getRewardedAdUnitId(): string {
 export function isUsingRealAdUnits(): boolean {
   return readEnv('VITE_ADMOB_BANNER_AD_UNIT_ID') !== undefined
 }
+
+/**
+ * [Phase12] 実広告ユニットID運用時の無効トラフィック対策: 社内の実機をAdMobの
+ * テストデバイスとして登録するためのID一覧(AdMob.configRequest({testDeviceIds})、
+ * ads/adMobClient.ts参照)。カンマ区切りのVITE_ADMOB_TEST_DEVICE_IDSから読む。
+ * 未設定時は空配列(configRequestへ空配列を渡すのは無害——挙動は一切変わらない)。
+ *
+ * 重要(CEO向け、Mac/Xcodeを持たないため今すぐは埋められない制約): 個々のデバイスID
+ * 文字列は、通常Xcode/デバイスのコンソールログ(未登録デバイスが実広告をリクエストした
+ * 際に1回だけ出力される)から取得する必要があり、これにはMacが要る。CEOの実務的な
+ * 選択肢は(a)一時的にMacを借りてこの文字列を1回取得する、または(b)最も単純でリスクが
+ * 無い方法として、App Store提出用の最終ビルドまでTestFlightも含めてGoogleのテスト
+ * 広告ユニットIDを使い続ける(config/adMobConfig.tsの既定の挙動のままで、コード変更は
+ * 不要)——このどちらを選ぶかはCEOの判断で、ここでは両方を安全に保ったまま用意するだけ。
+ */
+export function getTestDeviceIds(): string[] {
+  const raw = readEnv('VITE_ADMOB_TEST_DEVICE_IDS')
+  if (!raw) return []
+  return raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0)
+}

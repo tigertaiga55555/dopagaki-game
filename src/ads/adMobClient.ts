@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { authFetch } from '../auth/deviceAuthClient'
 import { getApiOrigin } from '../config/apiOrigin'
-import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId } from '../config/adMobConfig'
+import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId, getTestDeviceIds } from '../config/adMobConfig'
 import { applyServerHeartState } from '../utils/heartRepository'
 
 /**
@@ -38,6 +38,12 @@ async function ensureConsentAndTrackingReady(): Promise<boolean> {
       try {
         const { AdMob, AdmobConsentStatus, TrackingAuthorizationStatus } = await import('@capgo/capacitor-admob')
         await AdMob.start()
+
+        // [Phase12] CEOの実機タップ/インプレッションがGoogleに無効トラフィックとして
+        // 誤検知されないための対策。testDeviceIdsが空(CEOがまだ値を提供していない、または
+        // Google公式テスト広告ユニットIDを使い続ける選択をした場合)の間は、configRequest自体が
+        // 常に無害な呼び出しになる——挙動は一切変わらない。
+        await AdMob.configRequest({ testDeviceIds: getTestDeviceIds() })
 
         let consentInfo = await AdMob.requestConsentInfo()
         if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {

@@ -24,6 +24,16 @@ declare const __DOPAGAKI_PREVIEW_ENABLED__: boolean
  * 未設定のままで良い（config/adMobConfig.ts参照。未設定時はGoogle公式のテスト広告
  * ユニットIDへ安全にフォールバックする）。
  */
+/**
+ * [Phase12] CEOが実際のApp Store公開日を確定させるまでは未設定のままで良い
+ * （config/dopaPassConfig.ts参照。未設定時は十分遠い未来のセンチネル値へフォール
+ * バックし、キャンペーンは常に非表示のまま静止する）。
+ */
+/**
+ * [Phase12] AdMobの無効トラフィック判定対策: CEOの実機の広告識別子をAdMobへ
+ * テストデバイスとして登録する用途（ads/adMobClient.ts参照）。カンマ区切り、
+ * 未設定時は空配列（挙動を一切変えない）。
+ */
 interface ImportMetaEnv {
   readonly VITE_NATIVE_API_ORIGIN?: string
   readonly VITE_GOOGLE_WEB_CLIENT_ID?: string
@@ -33,4 +43,6 @@ interface ImportMetaEnv {
   readonly VITE_ADMOB_BANNER_AD_UNIT_ID?: string
   readonly VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID?: string
   readonly VITE_ADMOB_REWARDED_AD_UNIT_ID?: string
+  readonly VITE_ADMOB_TEST_DEVICE_IDS?: string
+  readonly VITE_DOPA_PASS_RELEASE_AT_ISO?: string
 }

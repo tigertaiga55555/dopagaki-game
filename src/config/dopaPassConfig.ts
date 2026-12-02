@@ -46,15 +46,36 @@ export function daysRemainingInLaunchCampaign(nowMs: number, releaseAtMs: number
  * 発売日という実在の未来の1点に全く紐付いていなかった）。
  *
  * 修正: 正式リリース日時を、Date.now()から相対的に計算するのではなく、実在の未来の
- * 1点を指す固定タイムスタンプとして直接書く。ユーザーから共有された「Ver.6は
- * 2026年12月1日リリース予定」に合わせて設定した——発売日が確定・変更された場合は、
- * この1行（REAL_LAUNCH_RELEASE_AT_MS）だけを書き換えればよい（UI側には一切
- * ハードコードしない、という既存方針は変更していない）。これにより、実際の発売日前の
- * このPreview/開発期間中は、キャンペーンは（QA上書きをしない限り）常に「まだ開始前
- * （標準価格・キャンペーン非表示）」のまま正しく静止し、発売日を過ぎて初めて
- * 正しく30日間のカウントダウンが始まる。
+ * 1点を指す固定タイムスタンプとして直接書く。
+ *
+ * [Phase12] CEO指示: 上記の固定タイムスタンプは、実際のApp Store審査・公開日がまだ
+ * 確定していない時点での「推測」に過ぎなかった（2026-12-01は仮置き）。本物の発売日は
+ * App Store Connectの公開設定でCEOが最終ビルド提出時に確定させるものなので、
+ * ハードコードを続けるのは誤り。config/adMobConfig.ts・auth/signInConfig.tsと同じ
+ * 「ビルド時env変数、未設定時は安全なデフォルトへフォールバック」方式へ変更した——
+ * VITE_DOPA_PASS_RELEASE_AT_ISOへ実際のISO8601日時を渡すだけで、このファイル・
+ * UI側のコードは一切変更不要に差し替わる。未設定時のデフォルトは「今日の推測日」
+ * ではなく、十分遠い未来（2099年）のセンチネル値——これによりisLaunchCampaignActive
+ * は常にfalseのまま静止する。これはPreview/開発中/発売前のTestFlightビルドすべてで
+ * 「標準価格・キャンペーン非表示」という実態（本当にまだ発売されていない）に正しく
+ * 一致する。CEOが実際の公開日を確定させた最終ビルドの時だけ、この1つのenv変数を
+ * 設定すれば、既存のキャンペーン計算（30日間・価格切替）はそのまま動く。
  */
-const REAL_LAUNCH_RELEASE_AT_MS = new Date('2026-12-01T00:00:00+09:00').getTime()
+function readEnv(key: string): string | undefined {
+  const value = (import.meta.env as Record<string, string | undefined>)[key]
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+}
+
+// 実際の発売日がまだ分からない間の安全なデフォルト(十分遠い未来)。
+// 「今日の推測日」を書かないことで、発売前は常にキャンペーン非表示のまま静止する。
+const UNKNOWN_RELEASE_SENTINEL_MS = new Date('2099-01-01T00:00:00+09:00').getTime()
+
+function resolveRealLaunchReleaseAtMs(): number {
+  const raw = readEnv('VITE_DOPA_PASS_RELEASE_AT_ISO')
+  if (!raw) return UNKNOWN_RELEASE_SENTINEL_MS
+  const parsed = new Date(raw).getTime()
+  return Number.isFinite(parsed) ? parsed : UNKNOWN_RELEASE_SENTINEL_MS
+}
 
 const RELEASE_OVERRIDE_KEY = 'dopagaki:qaPassReleaseAtOverrideV1'
 
@@ -62,9 +83,10 @@ const RELEASE_OVERRIDE_KEY = 'dopagaki:qaPassReleaseAtOverrideV1'
  * QA専用（Preview限定の確認を容易にするための薄いラッパー、dev/PassQaPanel.tsx参照）:
  * localStorageへ保存された上書き値があれば使う（例: 発売前のPreviewで「キャンペーン中」の
  * 見た目を今すぐ確認したいQA担当者が、ここだけ一時的に過去日へ上書きする）。保存値が
- * 無い・読み込み失敗時は、実在の正式リリース日時（REAL_LAUNCH_RELEASE_AT_MS）へ安全に
- * フォールバックする——本番UIが直接この関数を呼ぶのは問題ない（未設定時は実際の
- * 発売日のまま動くだけで、QA操作をしていない限り本番の挙動と完全に一致する）。
+ * 無い・読み込み失敗時は、resolveRealLaunchReleaseAtMs()（VITE_DOPA_PASS_RELEASE_AT_ISO、
+ * 未設定時は2099年センチネル）へ安全にフォールバックする——本番UIが直接この関数を呼ぶのは
+ * 問題ない（未設定時は常に「発売前」のまま動くだけで、QA操作をしていない限り
+ * 本番の挙動と完全に一致する）。
  */
 export function getEffectiveReleaseAtMs(): number {
   try {
@@ -76,7 +98,7 @@ export function getEffectiveReleaseAtMs(): number {
   } catch {
     // localStorageアクセス不可時はデフォルトへフォールバック。
   }
-  return REAL_LAUNCH_RELEASE_AT_MS
+  return resolveRealLaunchReleaseAtMs()
 }
 
 /** Preview/QA専用: リリース日時を直接差し替える（PassQaPanel参照）。nullで既定値へ戻す。 */

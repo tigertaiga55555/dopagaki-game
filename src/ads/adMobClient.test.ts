@@ -16,6 +16,7 @@ vi.mock('@capacitor/core', () => ({
 }))
 
 const startMock = vi.fn(async () => {})
+const configRequestMock = vi.fn(async (_requestConfig: { testDeviceIds?: string[] }) => {})
 const requestConsentInfoMock = vi.fn()
 const showConsentFormMock = vi.fn()
 const trackingAuthorizationStatusMock = vi.fn(async () => ({ status: 0 }))
@@ -64,6 +65,7 @@ class FakeRewardedAd extends FakeMobileAd {
 vi.mock('@capgo/capacitor-admob', () => ({
   AdMob: {
     start: () => startMock(),
+    configRequest: (requestConfig: { testDeviceIds?: string[] }) => configRequestMock(requestConfig),
     requestConsentInfo: () => requestConsentInfoMock(),
     showConsentForm: () => showConsentFormMock(),
     trackingAuthorizationStatus: () => trackingAuthorizationStatusMock(),
@@ -117,6 +119,8 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     installFakeWindow()
     getPlatformMock.mockReturnValue('ios')
     startMock.mockClear()
+    configRequestMock.mockClear()
+    delete (import.meta.env as Record<string, string | undefined>).VITE_ADMOB_TEST_DEVICE_IDS
     requestConsentInfoMock.mockReset().mockResolvedValue({ status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' })
     showConsentFormMock.mockReset()
     trackingAuthorizationStatusMock.mockReset().mockResolvedValue({ status: 3 })
@@ -175,6 +179,19 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     const { showInterstitialAd } = await import('./adMobClient')
     await showInterstitialAd()
     expect(addListenerMock).toHaveBeenCalledWith('interstitial.dismiss', expect.any(Function))
+  })
+
+  it('[Phase12] VITE_ADMOB_TEST_DEVICE_IDS未設定時: configRequestへ空配列を渡す(無害・挙動は変わらない)', async () => {
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(configRequestMock).toHaveBeenCalledWith({ testDeviceIds: [] })
+  })
+
+  it('[Phase12] VITE_ADMOB_TEST_DEVICE_IDSが設定されている場合: カンマ区切りで配列へ分解してconfigRequestへ渡す', async () => {
+    ;(import.meta.env as Record<string, string | undefined>).VITE_ADMOB_TEST_DEVICE_IDS = 'device-aaa, device-bbb,device-ccc'
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(configRequestMock).toHaveBeenCalledWith({ testDeviceIds: ['device-aaa', 'device-bbb', 'device-ccc'] })
   })
 
   it('showRewardedAdForHeart: セッション取得に失敗した場合は広告を一切ロードせずerrorを返す', async () => {

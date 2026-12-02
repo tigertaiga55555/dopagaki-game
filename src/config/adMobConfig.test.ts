@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId, isUsingRealAdUnits } from './adMobConfig'
+import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId, getTestDeviceIds, isUsingRealAdUnits } from './adMobConfig'
 
 /**
  * [Phase11] CEOが本番の広告ユニットIDを発行していない間、常にGoogle公式のテスト広告
@@ -41,5 +41,28 @@ describe('adMobConfig (未設定時は常にGoogle公式テスト広告ユニッ
     expect(getInterstitialAdUnitId()).toBe('ca-app-pub-REAL/interstitial')
     expect(getRewardedAdUnitId()).toBe('ca-app-pub-REAL/rewarded')
     expect(isUsingRealAdUnits()).toBe(true)
+  })
+})
+
+describe('getTestDeviceIds (Phase12: AdMob無効トラフィック対策用のテストデバイスID一覧)', () => {
+  const TEST_DEVICE_IDS_KEY = 'VITE_ADMOB_TEST_DEVICE_IDS'
+
+  afterEach(() => {
+    delete (import.meta.env as Record<string, string | undefined>)[TEST_DEVICE_IDS_KEY]
+  })
+
+  it('未設定時は空配列(configRequestへ渡しても無害)', () => {
+    delete (import.meta.env as Record<string, string | undefined>)[TEST_DEVICE_IDS_KEY]
+    expect(getTestDeviceIds()).toEqual([])
+  })
+
+  it('カンマ区切りの文字列を配列へ分解し、前後の空白をtrimする', () => {
+    (import.meta.env as Record<string, string | undefined>)[TEST_DEVICE_IDS_KEY] = 'device-a, device-b ,device-c'
+    expect(getTestDeviceIds()).toEqual(['device-a', 'device-b', 'device-c'])
+  })
+
+  it('空文字列やカンマのみの要素は除外する', () => {
+    (import.meta.env as Record<string, string | undefined>)[TEST_DEVICE_IDS_KEY] = 'device-a,,  ,device-b'
+    expect(getTestDeviceIds()).toEqual(['device-a', 'device-b'])
   })
 })
