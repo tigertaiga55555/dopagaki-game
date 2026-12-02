@@ -277,8 +277,13 @@ export function trackPassPurchaseCancel(): void {
   trackEvent('purchase_cancel')
 }
 
-export function trackPassPurchaseError(): void {
-  trackEvent('purchase_error')
+/**
+ * [post-QA統合ラウンド P0-1] reasonは常にPurchaseFailureReasonの定数文字列のみ（payment/paymentAdapter.ts）
+ * ——transactionId・レシート・トークン等の秘密情報・個人情報は絶対に渡さない・渡せない型。
+ * 実機での購入失敗を、ライブログを見なくても集計できるようにするため。
+ */
+export function trackPassPurchaseError(reason: string): void {
+  trackEvent('purchase_error', { reason })
 }
 
 export function trackPrivateRoomCreated(): void {

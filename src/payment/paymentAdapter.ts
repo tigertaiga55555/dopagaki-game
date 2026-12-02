@@ -25,8 +25,34 @@ export interface PassProduct {
   displayPrice?: string
 }
 
-export type PurchaseResult = { ok: true } | { ok: false; reason: 'cancelled' | 'error' }
-export type RestoreResult = { ok: true; restoredCount: number } | { ok: false; reason: 'error' }
+/**
+ * [post-QA統合ラウンド P0-1] 実機で「購入を完了できませんでした」しか出ず、どこで
+ * 失敗したのか一切わからなかった問題への対応: worker/appleIap.ts VerifyPurchaseResultの
+ * reason（サーバーが実際に判定した理由）＋クライアント側だけで起こり得る理由を、
+ * 握りつぶさずにそのままUI・analyticsまで届ける唯一の型。新しい理由を追加する場合は
+ * 必ずこのUnionとworker/appleIap.tsのVerifyPurchaseResult['reason']の両方を更新する
+ * （applePaymentAdapter.test.tsのクロスチェックテストで乖離を検知する）。
+ */
+export type PurchaseFailureReason =
+  | 'cancelled' // ユーザー自身がApple購入シートでキャンセルした
+  | 'account_token_unavailable' // appAccountTokenの取得に失敗（StoreKitの購入シート自体を開いていない）
+  | 'native_purchase_failed' // StoreKit側の購入処理自体が失敗（キャンセル以外のエラー）
+  | 'network_error' // サーバーとの通信自体が失敗（サーバーからのreason応答を受け取れていない）
+  // ここから下は worker/appleIap.ts VerifyPurchaseResult の reason と完全に一致させる:
+  | 'apple_lookup_failed'
+  | 'wrong_product'
+  | 'wrong_bundle'
+  | 'token_mismatch'
+  | 'revoked'
+  | 'not_configured'
+  | 'identity_deleted'
+  | 'restore_limit_reached'
+  | 'sandbox_not_allowed'
+  | 'sign_in_required'
+  | 'error' // 上記のどれにも当たらない未知の理由（フォールバック）
+
+export type PurchaseResult = { ok: true } | { ok: false; reason: PurchaseFailureReason }
+export type RestoreResult = { ok: true; restoredCount: number } | { ok: false; reason: PurchaseFailureReason }
 
 export interface PaymentAdapter {
   getProducts(): Promise<PassProduct[]>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavBar } from '../components/NavBar'
 import { getCurrentPassPrice, getEffectiveReleaseAtMs, daysRemainingInLaunchCampaign, isLaunchCampaignActive } from '../config/dopaPassConfig'
-import type { PassProduct } from '../payment/paymentAdapter'
+import type { PassProduct, PurchaseFailureReason } from '../payment/paymentAdapter'
 import { selectPaymentAdapter } from '../payment/selectPaymentAdapter'
 import { trackPassPaywallView, trackPassPurchaseCancel, trackPassPurchaseError, trackPassPurchaseStart, type PassPaywallSource } from '../utils/analytics'
 import { sfx } from '../utils/sound'
@@ -64,6 +64,33 @@ const VALUE_POINTS: ValuePoint[] = [
   { icon: '👑', title: 'PASS限定バッジ・装飾', description: 'DOPA PASS所有者だけの特別な見た目が手に入ります。' },
 ]
 
+/**
+ * [post-QA統合ラウンド P0-1] 実機で「購入を完了できませんでした」しか出ない問題への対応:
+ * 理由ごとに案内文を分け、StoreKit側の購入は既に成立している可能性がある理由
+ * （サーバー検証失敗全般）では「購入情報を復元」導線を案内する——これは
+ * verifyAndGrantPurchaseをもう一度通すだけの正規の検証であり、検証スキップには当たらない。
+ * account_token_unavailable・native_purchase_failedはStoreKitの購入自体が成立していない
+ * ため、復元を案内しない。
+ */
+function describePurchaseFailure(reason: PurchaseFailureReason): string {
+  switch (reason) {
+    case 'account_token_unavailable':
+      return '購入準備に失敗しました。通信状態を確認してもう一度お試しください'
+    case 'native_purchase_failed':
+      return '購入処理に失敗しました。もう一度お試しください'
+    case 'sign_in_required':
+      return '以前のご購入の確認にはサインインが必要です。プロフィール画面でサインイン後、下の「購入情報を復元」をお試しください'
+    case 'network_error':
+    case 'apple_lookup_failed':
+    case 'not_configured':
+    case 'identity_deleted':
+    case 'token_mismatch':
+      return '購入の確認中に通信エラーが発生しました。少し時間を置いて、下の「購入情報を復元」をお試しください'
+    default:
+      return '購入を完了できませんでした。しばらくしてから「購入情報を復元」をお試しください'
+  }
+}
+
 export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props) {
   const [adapter] = useState(() => selectPaymentAdapter())
   const [product, setProduct] = useState<PassProduct | null>(null)
@@ -102,9 +129,14 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
       onPurchased()
       return
     }
-    if (result.reason === 'cancelled') trackPassPurchaseCancel()
-    else trackPassPurchaseError()
-    setErrorMessage(isRealPrice ? '購入を完了できませんでした' : '購入を完了できませんでした（QA）')
+    if (result.reason === 'cancelled') {
+      // ユーザー自身がApple購入シートでキャンセルした場合、何かが壊れたかのような
+      // エラー表示はしない(既存のUX文言をそのまま変えず、何も表示しないだけに留める)。
+      trackPassPurchaseCancel()
+      return
+    }
+    trackPassPurchaseError(result.reason)
+    setErrorMessage(isRealPrice ? describePurchaseFailure(result.reason) : '購入を完了できませんでした（QA）')
   }
 
   async function handleRestore() {

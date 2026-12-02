@@ -82,14 +82,14 @@ describe('applePaymentAdapter (DOPA PASS実決済: StoreKit2 purchaseProduct/res
     expect(typeof products[0].priceYen).toBe('number')
   })
 
-  it('startPurchase: appAccountTokenが取得できない場合はerrorを返す(StoreKitは一切呼ばない)', async () => {
+  it('startPurchase: appAccountTokenが取得できない場合はaccount_token_unavailableを返す(StoreKitは一切呼ばない)', async () => {
     fetchImpl = async (url) => {
       if (url.includes('/api/iap/app-account-token')) return jsonResponse(401, { ok: false, error: 'unauthorized' })
       return jsonResponse(503, { ok: false, error: 'not_configured' })
     }
     const { applePaymentAdapter } = await import('./applePaymentAdapter')
     const result = await applePaymentAdapter.startPurchase('dopa_pass')
-    expect(result).toEqual({ ok: false, reason: 'error' })
+    expect(result).toEqual({ ok: false, reason: 'account_token_unavailable' })
     expect(purchaseProductMock).not.toHaveBeenCalled()
   })
 
@@ -130,7 +130,7 @@ describe('applePaymentAdapter (DOPA PASS実決済: StoreKit2 purchaseProduct/res
     expect(qaLocalEntitlementRepository.getPassState()).toEqual({ owned: true, grantedAt: 123, isLaunchCampaignPurchaser: true })
   })
 
-  it('startPurchase: サーバー検証が失敗した場合はerrorを返す(StoreKit上は購入が完了していても、ローカルentitlementは反映しない)', async () => {
+  it('startPurchase: サーバー検証が失敗した場合は具体的な理由をそのまま返す(StoreKit上は購入が完了していても、ローカルentitlementは反映しない)', async () => {
     fetchImpl = async (url) => {
       if (url.includes('/api/iap/app-account-token')) return jsonResponse(200, { ok: true, appAccountToken: 'uuid-1' })
       if (url.includes('/api/iap/verify')) return jsonResponse(400, { ok: false, error: 'wrong_bundle' })
@@ -140,8 +140,32 @@ describe('applePaymentAdapter (DOPA PASS実決済: StoreKit2 purchaseProduct/res
     const { applePaymentAdapter } = await import('./applePaymentAdapter')
     const { qaLocalEntitlementRepository } = await import('./entitlementRepository')
     const result = await applePaymentAdapter.startPurchase('dopa_pass')
-    expect(result).toEqual({ ok: false, reason: 'error' })
+    expect(result).toEqual({ ok: false, reason: 'wrong_bundle' })
     expect(qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS')).toBe(false)
+  })
+
+  it('startPurchase: サーバーから未知の理由文字列が来た場合はerrorへ安全にフォールバックする', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/iap/app-account-token')) return jsonResponse(200, { ok: true, appAccountToken: 'uuid-1' })
+      if (url.includes('/api/iap/verify')) return jsonResponse(400, { ok: false, error: 'some_future_server_only_reason' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    purchaseProductMock.mockResolvedValue({ transactionId: 'txn-abc' })
+    const { applePaymentAdapter } = await import('./applePaymentAdapter')
+    const result = await applePaymentAdapter.startPurchase('dopa_pass')
+    expect(result).toEqual({ ok: false, reason: 'error' })
+  })
+
+  it('startPurchase: サーバーとの通信自体が失敗した場合はnetwork_errorを返す', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/iap/app-account-token')) return jsonResponse(200, { ok: true, appAccountToken: 'uuid-1' })
+      if (url.includes('/api/iap/verify')) throw new Error('offline')
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    purchaseProductMock.mockResolvedValue({ transactionId: 'txn-abc' })
+    const { applePaymentAdapter } = await import('./applePaymentAdapter')
+    const result = await applePaymentAdapter.startPurchase('dopa_pass')
+    expect(result).toEqual({ ok: false, reason: 'network_error' })
   })
 
   it('restorePurchases: 対象プロダクト以外のtransactionは無視し、対象分だけ検証してrestoredCountを返す', async () => {
@@ -176,11 +200,24 @@ describe('applePaymentAdapter (DOPA PASS実決済: StoreKit2 purchaseProduct/res
     expect(result).toEqual({ ok: true, restoredCount: 0 })
   })
 
-  it('restorePurchases: ネイティブ側が例外を投げた場合はerrorを返す', async () => {
+  it('restorePurchases: ネイティブ側が例外を投げた場合はnative_purchase_failedを返す', async () => {
     getPurchasesMock.mockRejectedValue(new Error('billing unavailable'))
     const { applePaymentAdapter } = await import('./applePaymentAdapter')
     const result = await applePaymentAdapter.restorePurchases()
-    expect(result).toEqual({ ok: false, reason: 'error' })
+    expect(result).toEqual({ ok: false, reason: 'native_purchase_failed' })
+  })
+
+  it('restorePurchases: 対象transactionの検証が全件失敗した場合、その理由をそのまま返す(ok:trueでrestoredCount:0を返して握りつぶさない)', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/iap/verify')) return jsonResponse(400, { ok: false, error: 'apple_lookup_failed' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    getPurchasesMock.mockResolvedValue({
+      purchases: [{ transactionId: 'txn-1', productIdentifier: 'com.yugonakai.dopagakigame.dopapass' }],
+    })
+    const { applePaymentAdapter } = await import('./applePaymentAdapter')
+    const result = await applePaymentAdapter.restorePurchases()
+    expect(result).toEqual({ ok: false, reason: 'apple_lookup_failed' })
   })
 })
 

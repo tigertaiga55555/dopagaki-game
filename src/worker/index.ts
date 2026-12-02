@@ -1129,6 +1129,10 @@ async function handleVerifyIapPurchase(request: Request, env: Env): Promise<Resp
 
   const result = await verifyAndGrantPurchase(env.CHALLENGE_DB, env, auth, body.transactionId, Date.now())
   if (!result.ok) {
+    // [post-QA統合ラウンド P0-1] 実機で「購入を完了できませんでした」しか出ず原因を特定できなかった
+    // 問題への対応: 安全な診断情報（判定結果のreasonコードと、サインイン済みかどうかの真偽値だけ）に
+    // 限定してログへ残す——transactionId・JWS・secret・個人情報は一切出力しない。
+    console.error('iap_verify_failed', { reason: result.reason, hasAccountId: !!auth.accountId })
     const status = result.reason === 'not_configured' ? 503 : 400
     return json({ ok: false, error: result.reason }, status)
   }
