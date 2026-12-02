@@ -109,3 +109,37 @@ APIキー等）を待たずに確認できる。ios-testflight.ymlより先に�
 entitlements・AASA（Team ID）・`VITE_NATIVE_API_ORIGIN`ビルド時環境変数の3つを
 セットで更新すること——1つだけ変えるとUniversal Linksが壊れる（存在しないドメインを
 指す、または本番ドメインのAASAがPreviewのTeam IDのままになる等）。
+
+## Google Sign-Inブランディング / OAuth同意画面（post-QA統合ラウンド P4-14）
+
+監査の結果、2つの問題を発見・切り分けた:
+
+**コードで修正した問題**: ネイティブ版サインインボタン（`src/auth/NativeSignInButtons.tsx`）
+がプレーンテキストのみで、GoogleのSign in with Googleブランドガイドライン
+（https://developers.google.com/identity/branding-guidelines）が必須とする公式"G"ロゴマークを
+一切含んでいなかった（Web版の`GoogleSignInButton.tsx`はGoogle Identity Servicesの
+`renderButton()`——Google自身が描画する公式ボタン——を使っているため元々問題なし。
+この問題はネイティブ版だけが自前でボタンUIを組んでいたために発生していた）。
+公式Googleロゴ・Apple公式ロゴ（Sign in with AppleのHuman Interface Guidelinesも同様に
+ロゴ表示を要求する）をどちらも追加済み。コード変更だけで完結する問題だったため、
+CEOの追加作業は不要。
+
+**コードでは直せない、CEO確認事項（Google Cloud ConsoleのOAuth同意画面「ブランディング」タブ）**:
+
+| 項目 | 現状 | 必要な対応 |
+| --- | --- | --- |
+| プライバシーポリシーURL | `/legal/privacy`は実装済みだが、本文冒頭に「この文書はドラフトです。公開前に法務確認が必要です。」という明示的な注記が入っている（`src/worker/legalPages.ts`、意図的——AIが法的文書の最終確認を代行できないための安全策） | **CEOの判断が必要**: このドラフト注記が入ったままGoogleの審査（OAuth同意画面を「本番公開」ステータスへ移行する場合）に出すと、「実在する完成されたポリシーではない」と判定され却下される可能性が高い。法務確認を経て注記を外すか、却下を承知の上で進めるかはCEOが決定する事項——このラウンドでは注記を無断で削除していない |
+| ユーザーサポートメール | 未設定（`/support`ページ自体が「お問い合わせ先は、CEOによる設定が必要です（現時点ではプレースホルダーです）」と明記） | Google Cloud ConsoleのOAuth同意画面に実在するサポートメールアドレスを入力する必要がある（存在しないアドレスを創作することはできない） |
+| ホームページURL | 現在のPreview Worker URL（`https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev/`、SPAのルート）をそのまま使える | 対応不要（本番カットオーバー時はドメインが変わる点に注意） |
+| 認可済みドメイン | 上記ドメインをGoogle Cloud Consoleへ登録する必要がある | CEO操作（Search Console等によるドメイン所有権確認を含む場合がある） |
+| アプリのロゴ画像 | 未アップロード | Google Cloud Console側でロゴ画像をアップロードする必要がある |
+
+**補足**: 現在のGoogle Sign-Inが要求するスコープは`openid`/`profile`/`email`相当の非機密
+スコープのみ（`@capawesome/capacitor-google-sign-in`の`GoogleSignIn.initialize()`・
+`signIn()`はどちらもカスタムスコープを一切指定していない、`src/auth/nativeSignIn.ts`参照）
+——Googleの「本番公開」審査（ブランディング確認）が必須になるのは主に100人を超える
+一般ユーザーへ公開する場合であり、現在のCEOによるTestFlight実機QA（100人未満の
+テスターのみ）の段階では、OAuth同意画面が「テスト」ステータスのままでも
+Googleアカウントでのサインイン自体は問題なく動作する（ただし「このアプリは
+Googleで確認されていません」という警告画面がテスターに表示される——動作上の
+不具合ではなく、Googleの仕様どおりの挙動）。
