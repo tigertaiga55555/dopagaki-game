@@ -34,6 +34,7 @@ default_platform(:ios)
 
 XCODE_PROJECT = "App/App.xcodeproj"
 XCODE_SCHEME = "App"
+BUNDLE_IDENTIFIER = "com.yugonakai.dopagakigame"
 
 # [Phase12] バグ修正: ios-match-init.yml初回実行で発見。APP_STORE_CONNECT_KEY_CONTENTを
 # CEOが生の.p8 PEMテキスト（"-----BEGIN PRIVATE KEY-----"で始まる）のまま登録していた
@@ -63,6 +64,30 @@ platform :ios do
       readonly: true,
       git_url: ENV.fetch("MATCH_GIT_URL"),
       git_basic_authorization: ENV["MATCH_GIT_BASIC_AUTHORIZATION"],
+    )
+
+    # [Phase12] バグ修正: ios-testflight.yml初回実行で発見。Capacitorスキャフォールド既定値の
+    # ままproject.pbxprojがXcode管理の"Automatic"署名（CODE_SIGN_STYLE/ProvisioningStyle =
+    # Automatic）になっており、これはXcode UI上でチームをインタラクティブに選択する操作を
+    # 要求するため、ヘッドレスなCI runner上のxcodebuild archiveでは原理的に満たせず、常に
+    # 「Signing for "App" requires a development team」で失敗する。直前のmatchが証明書・
+    # プロビジョニングプロファイルをkeychain・ディスクへ正しく同期していても、xcodebuild
+    # archiveはプロジェクト側の"Automatic"設定自体を見てチーム選択を要求するため無関係。
+    # update_code_signing_settingsでプロジェクトをManual署名へ切り替え、matchが用意した
+    # Team ID・証明書・プロビジョニングプロファイル名を明示的に紐付ける。
+    #
+    # code_sign_identityについて: match(type: "appstore")はgenerate_apple_certsオプションの
+    # 既定値（FastlaneCore::Helper.mac? && xcode_at_least?('11') — GitHub Actionsの
+    # macOS runnerでは常にtrue）により、Xcode 11以降の統合証明書である「Apple Distribution」
+    # を生成する（旧式の「iPhone Distribution」はApp Store Connect API経由の新規発行では
+    # もはや作成されない）。
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: XCODE_PROJECT,
+      team_id: ENV.fetch("APPLE_TEAM_ID"),
+      code_sign_identity: "Apple Distribution",
+      bundle_identifier: BUNDLE_IDENTIFIER,
+      profile_name: ENV["sigh_#{BUNDLE_IDENTIFIER}_appstore_profile-name"],
     )
   end
 
