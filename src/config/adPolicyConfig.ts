@@ -6,8 +6,10 @@
  * リセットしない——クールダウンが明けた次のアクションで即発火する）。リワード広告は
  * 無料ユーザーのみ、1回視聴で即+1 Heart、1日3回まで。
  *
- * 実際の広告ネットワーク接続は今回も行わない（ADS_ENABLED_V6=falseのまま変更しない、
- * 既存の前ラウンドの決定を維持する）。
+ * [Phase11] このしきい値・クールダウン・日次キャップ自体は今回変更していないが、
+ * 実際の広告表示先は実AdMob SDK（iOS、ads/adMobClient.ts）へ接続済み。なお
+ * config/ads.ts（ADS_ENABLED_V6）はTitleScreen/ResultScreenの静的ad-tag枠という
+ * 完全に別系統の仕組みで、今回も変更していない（後日別途再設計予定、現状どおり無効）。
  */
 export const ELIGIBLE_PLAYS_PER_INTERSTITIAL = 3
 export const INTERSTITIAL_COOLDOWN_MS = 5 * 60 * 1000
