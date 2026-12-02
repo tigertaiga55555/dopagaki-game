@@ -30,6 +30,8 @@ interface Props {
    * ルーム招待の合計数。0より大きい間だけ、FRIENDS入口に小さな未読バッジを出す。
    */
   friendsUnreadCount: number
+  /** [post-QA統合ラウンド P2-10] HeartDisplay→HeartDetailModalのDOPA PASS購入導線。 */
+  onOpenPassPaywall: () => void
 }
 
 /**
@@ -54,6 +56,7 @@ export function TitleScreen({
   onOpenRanking,
   onOpenFriends,
   friendsUnreadCount,
+  onOpenPassPaywall,
 }: Props) {
   const best = getBestPercent()
   // 次フェーズ（DOPA PASS基盤ラウンド）: PassQaPanelでの切り替えを即座に全PASS依存UIへ
@@ -93,7 +96,7 @@ export function TitleScreen({
             </span>
           )}
         </button>
-        <HeartDisplay unlimited={hasUnlimitedHeart} />
+        <HeartDisplay unlimited={hasUnlimitedHeart} onOpenPassPaywall={onOpenPassPaywall} />
       </div>
       {/* Ver.6 Phase 9（実機QA反映）: 広告（下部100px枠）を非表示にしたことで、タイトル〜
           PROFILE/ACHIEVEMENT/RANKINGのまとまり全体がjustify-centerのままだと画面上寄りに

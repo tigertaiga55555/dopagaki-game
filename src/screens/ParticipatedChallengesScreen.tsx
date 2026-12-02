@@ -19,6 +19,8 @@ interface Props {
   onHome: () => void
   /** Ver.6 Phase 5.4: 一覧の1件を開くと、GET /api/challenges/:idで取得した完全なChallengeRecordを渡す（既存のChallengeHistoryScreenをそのまま再利用する）。 */
   onOpenHistory: (challenge: ChallengeRecord) => void
+  /** [post-QA統合ラウンド P2-10] 直近5件制限の案内から、実際にDOPA PASS購入画面へ遷移できるようにする。省略可能。 */
+  onOpenPassPaywall?: () => void
 }
 
 type LoadState =
@@ -53,7 +55,7 @@ function describeMode(summary: ParticipatedChallengeSummary): string {
  * 見るのは当然WIN/LOSEそのままで良い。ホスト視点への反転が必要になるのは、ホストが
  * 自分の送ったChallengeの履歴を見る場合だけ（ChallengeHistoryScreen参照）。
  */
-export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory }: Props) {
+export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPassPaywall }: Props) {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [modeFilter, setModeFilter] = useState<ChallengeModeFilter>('all')
@@ -116,11 +118,24 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory }: 
             const filtered = visible.filter((summary) => matchesChallengeModeFilter(summary.mode, modeFilter))
             return (
               <div className="flex w-full max-w-sm flex-col gap-3">
-                {truncated && (
-                  <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300">
-                    無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
-                  </p>
-                )}
+                {/* [post-QA統合ラウンド P2-10] 案内テキストのみで実際の購入画面への導線が
+                    無かった(購入funnel監査で発見)。タップ可能にする。 */}
+                {truncated &&
+                  (onOpenPassPaywall ? (
+                    <button
+                      onClick={() => {
+                        sfx.uiTap()
+                        onOpenPassPaywall()
+                      }}
+                      className="w-full rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300 underline underline-offset-2"
+                    >
+                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                    </button>
+                  ) : (
+                    <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300">
+                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                    </p>
+                  ))}
                 {filtered.length === 0 && (
                   <p className="mt-6 text-center text-sm font-bold text-white/40">このフィルターに該当するChallengeはありません</p>
                 )}

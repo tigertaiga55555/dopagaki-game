@@ -12,6 +12,13 @@ interface Props {
   onClose: () => void
   /** 次フェーズ（DOPA PASS基盤ラウンド）: PASS所有者は無制限のため、所持数表示・リワード広告ボタンの両方を隠す。 */
   unlimited?: boolean
+  /**
+   * [post-QA統合ラウンド P2-10] このHEART詳細モーダルからDOPA PASS購入画面へ遷移する
+   * ための導線。unlimited=trueの間は呼び出し元がそもそもこのpropを渡さない想定でも、
+   * 念のためunlimitedの分岐内では使わないようにしてある。省略可能
+   * （既存の呼び出し元との後方互換のため——渡されなければボタン自体を出さない）。
+   */
+  onOpenPassPaywall?: () => void
 }
 
 const REGEN_MINUTES = HEART_REGEN_MS / (60 * 1000)
@@ -22,7 +29,7 @@ const REGEN_MINUTES = HEART_REGEN_MS / (60 * 1000)
  * 次フェーズ（DOPA PASS基盤ラウンド）で、無料ユーザー向けのリワード広告ボタンと、
  * PASS所有者向けの「無制限」表示を追加した。
  */
-export function HeartDetailModal({ onClose, unlimited = false }: Props) {
+export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall }: Props) {
   const [count, setCount] = useState(() => localHeartRepository.getHeartCount())
   const [etaMs, setEtaMs] = useState(() => localHeartRepository.getNextRecoveryEtaMs())
   const [watchingAd, setWatchingAd] = useState(false)
@@ -60,9 +67,21 @@ export function HeartDetailModal({ onClose, unlimited = false }: Props) {
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
       <div
-        className="anim-pop w-full max-w-xs rounded-3xl border border-rose-400/30 bg-[#1a0e2e] p-6 text-center shadow-2xl"
+        className="anim-pop relative w-full max-w-xs rounded-3xl border border-rose-400/30 bg-[#1a0e2e] p-6 text-center shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
+        {/* [post-QA統合ラウンド P2-10] 閉じる操作を画面右上の×アイコンへ統一
+            （既存の下部フル幅「閉じる」ボタンから変更）。 */}
+        <button
+          onClick={() => {
+            sfx.uiTap()
+            onClose()
+          }}
+          aria-label="閉じる"
+          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm font-black leading-none text-white/60 active:scale-90"
+        >
+          ×
+        </button>
         <div className="mb-3 flex items-center justify-center gap-1">
           <HeartIcon filled size={28} />
           {unlimited ? (
@@ -98,15 +117,19 @@ export function HeartDetailModal({ onClose, unlimited = false }: Props) {
           </button>
         )}
 
-        <button
-          onClick={() => {
-            sfx.uiTap()
-            onClose()
-          }}
-          className="w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
-        >
-          閉じる
-        </button>
+        {/* [post-QA統合ラウンド P2-10] 所持数に関わらず常に出す(「今すぐ1個」の広告導線とは
+            別に、「そもそも気にしなくてよくなる」DOPA PASS導線を常設する、というCEO指示)。 */}
+        {!unlimited && onOpenPassPaywall && (
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              onOpenPassPaywall()
+            }}
+            className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3 text-sm font-black text-white active:scale-95"
+          >
+            DOPA PASSで広告無し・無制限に
+          </button>
+        )}
       </div>
       {watchingAd && Capacitor.getPlatform() !== 'ios' && (
         <MockRewardedAd

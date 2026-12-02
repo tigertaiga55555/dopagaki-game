@@ -716,6 +716,7 @@ export default function App() {
                 onOpenRanking={openRanking}
                 onOpenFriends={openFriends}
                 friendsUnreadCount={friendsUnreadCount}
+                onOpenPassPaywall={() => openPassPaywall('heart_empty')}
               />
               {migrationUnlocked.length > 0 && (
                 <div className="pointer-events-none fixed inset-x-0 top-6 z-50 flex flex-col items-center px-6">
@@ -820,10 +821,24 @@ export default function App() {
               onViewHistory={() => openChallengeHistory(activeChallenge)}
             />
           )}
-          {screen === 'challengeHistory' && activeChallenge && <ChallengeHistoryScreen challenge={activeChallenge} onBack={popScreen} />}
-          {screen === 'challengeSentList' && <SentChallengesScreen onBack={popScreen} onHome={goHome} onOpenHistory={openChallengeHistory} />}
+          {screen === 'challengeHistory' && activeChallenge && (
+            <ChallengeHistoryScreen challenge={activeChallenge} onBack={popScreen} onOpenPassPaywall={() => openPassPaywall('history_limit')} />
+          )}
+          {screen === 'challengeSentList' && (
+            <SentChallengesScreen
+              onBack={popScreen}
+              onHome={goHome}
+              onOpenHistory={openChallengeHistory}
+              onOpenPassPaywall={() => openPassPaywall('history_limit')}
+            />
+          )}
           {screen === 'challengeParticipatedList' && (
-            <ParticipatedChallengesScreen onBack={popScreen} onHome={goHome} onOpenHistory={openChallengeHistory} />
+            <ParticipatedChallengesScreen
+              onBack={popScreen}
+              onHome={goHome}
+              onOpenHistory={openChallengeHistory}
+              onOpenPassPaywall={() => openPassPaywall('history_limit')}
+            />
           )}
           {screen === 'battleHome' && (
             <BattleHomeScreen onBack={popScreen} onHome={goHome} onWorldBattle={openWorldMatching} onPrivateRoom={openPrivateRoomHome} />
@@ -914,7 +929,16 @@ export default function App() {
           )}
         </>
       )}
-      {heartEmptyEtaMs !== null && <HeartEmptyModal initialEtaMs={heartEmptyEtaMs} onClose={() => setHeartEmptyEtaMs(null)} />}
+      {heartEmptyEtaMs !== null && (
+        <HeartEmptyModal
+          initialEtaMs={heartEmptyEtaMs}
+          onClose={() => setHeartEmptyEtaMs(null)}
+          onOpenPassPaywall={() => {
+            setHeartEmptyEtaMs(null)
+            openPassPaywall('heart_empty')
+          }}
+        />
+      )}
       {pendingAdAction && (
         <MockInterstitialAd
           onClose={() => {

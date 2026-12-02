@@ -34,7 +34,14 @@ const TICK_MS = 1000
  * 色・形の両方で混同しないよう、この「＋」はニュートラルな白系の丸ボタンにする。
  * ③空枠は左・満枠は右（isHeartSlotFilledAt、heartDisplay.ts側の純粋関数）。
  */
-export function HeartDisplay({ unlimited = false }: { unlimited?: boolean }) {
+export function HeartDisplay({
+  unlimited = false,
+  onOpenPassPaywall,
+}: {
+  unlimited?: boolean
+  /** [post-QA統合ラウンド P2-10] HeartDetailModalへそのまま橋渡しするだけ。 */
+  onOpenPassPaywall?: () => void
+}) {
   const [count, setCount] = useState(() => localHeartRepository.getHeartCount())
   const [etaMs, setEtaMs] = useState(() => localHeartRepository.getNextRecoveryEtaMs())
   const [showDetail, setShowDetail] = useState(false)
@@ -95,7 +102,19 @@ export function HeartDisplay({ unlimited = false }: { unlimited?: boolean }) {
           </>
         )}
       </div>
-      {showDetail && <HeartDetailModal onClose={() => setShowDetail(false)} unlimited={unlimited} />}
+      {showDetail && (
+        <HeartDetailModal
+          onClose={() => setShowDetail(false)}
+          unlimited={unlimited}
+          onOpenPassPaywall={
+            onOpenPassPaywall &&
+            (() => {
+              setShowDetail(false)
+              onOpenPassPaywall()
+            })
+          }
+        />
+      )}
     </>
   )
 }

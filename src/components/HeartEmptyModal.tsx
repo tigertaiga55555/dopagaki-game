@@ -13,6 +13,8 @@ interface Props {
   onClose: () => void
   /** 次フェーズ（DOPA PASS基盤ラウンド）: Heartを消費した本人が無料ユーザーかどうか（PASS所有者はこのモーダル自体に到達しないため、呼び出し元が判定した結果だけを受け取る）。 */
   canUseRewardedAd?: boolean
+  /** [post-QA統合ラウンド P2-10] HEARTが尽きて最も購入動機が高いこの画面から、DOPA PASS購入画面への導線。省略可能。 */
+  onOpenPassPaywall?: () => void
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * 次フェーズ（DOPA PASS基盤ラウンド）で、無料ユーザー向けに「動画を見て+1」ボタン
  * （1日3回まで、utils/rewardedAdStorage.ts）を追加した。
  */
-export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true }: Props) {
+export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true, onOpenPassPaywall }: Props) {
   const [etaMs, setEtaMs] = useState(initialEtaMs)
   const [watchingAd, setWatchingAd] = useState(false)
   const [granted, setGranted] = useState(false)
@@ -74,6 +76,19 @@ export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true
             動画を見て +1 Heart（本日あと{getRewardedAdViewsRemainingToday()}回）
           </button>
         ) : null}
+        {/* [post-QA統合ラウンド P2-10] HEARTが尽きて最も購入動機が高いこの画面にも、
+            DOPA PASS購入への導線を常設する(CEO指示: 購入funnel全体の監査対象)。 */}
+        {onOpenPassPaywall && (
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              onOpenPassPaywall()
+            }}
+            className="mb-3 w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3 text-sm font-black text-white active:scale-95"
+          >
+            DOPA PASSで広告無し・無制限に
+          </button>
+        )}
         <button
           onClick={() => {
             sfx.uiTap()

@@ -19,6 +19,8 @@ import type { AchievementId } from '../types'
 interface Props {
   challenge: ChallengeRecord
   onBack: () => void
+  /** [post-QA統合ラウンド P2-10] 「直近5件のみ表示」の案内から、実際にDOPA PASS購入画面へ遷移できるようにする。省略可能。 */
+  onOpenPassPaywall?: () => void
 }
 
 type LoadState =
@@ -42,7 +44,7 @@ const RESULT_LABEL: Record<ChallengeAttemptRecord['result'], string> = { win: 'W
  * 見えない。DBには全件残っているため、将来DOPA PASSを実装する際はサーバー側のlimitを
  * 外すだけでよい（utils/… 側の変更は不要）。
  */
-export function ChallengeHistoryScreen({ challenge, onBack }: Props) {
+export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }: Props) {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
   const viewerPlayerId = getOrCreatePlayerId()
@@ -229,7 +231,22 @@ export function ChallengeHistoryScreen({ challenge, onBack }: Props) {
           </div>
         )}
 
-        {truncated && <p className="mt-2 text-[10px] font-bold text-white/30">直近5件のみ表示しています（DOPA PASSで全履歴表示予定）</p>}
+        {/* [post-QA統合ラウンド P2-10] 以前は案内テキストのみでDOPA PASS購入画面への実際の
+            導線が無かった(購入funnel監査で発見)。タップ可能にし、実際に遷移できるようにする。 */}
+        {truncated &&
+          (onOpenPassPaywall ? (
+            <button
+              onClick={() => {
+                sfx.uiTap()
+                onOpenPassPaywall()
+              }}
+              className="mt-2 text-[10px] font-bold text-amber-300/80 underline underline-offset-2"
+            >
+              直近5件のみ表示しています（DOPA PASSで全履歴表示）
+            </button>
+          ) : (
+            <p className="mt-2 text-[10px] font-bold text-white/30">直近5件のみ表示しています（DOPA PASSで全履歴表示予定）</p>
+          ))}
       </div>
     </div>
   )
