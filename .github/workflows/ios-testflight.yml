@@ -22,15 +22,17 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
+      # [Phase12] CEO決定: App Store提出用の本当に最終的なビルドまでは、TestFlightも含めて
+      # Googleのテスト広告ユニットID(config/adMobConfig.tsのフォールバック)を使い続ける
+      # (Option B)。そのため、CEOから提供された実広告ユニットIDをここに焼き込む処理は
+      # 一旦外した——ios-build-check.yml・cloudflare-preview-ver6.yml(dev/CI/Preview)と
+      # 同じ挙動。CEOが実際に最終ビルドを作る時になったら、VITE_ADMOB_BANNER_AD_UNIT_ID・
+      # VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID・VITE_ADMOB_REWARDED_AD_UNIT_IDをこのステップの
+      # envへ追加するだけでよい(コード変更不要、ビルド時の入力だけの話)。
+      # なお、ios/App/App/Info.plistのGADApplicationIdentifier(実App ID)はテスト広告/
+      # 実広告のどちらが配信されるかに影響しない(広告ユニットID側だけで決まる)ため、
+      # そのままにしている——「テスト広告を使う」という決定に反しない。
       - name: Build web assets
-        env:
-          # [Phase12] CEOから提供された実際のAdMob広告ユニットID。TestFlight向けの
-          # 実リリースビルドだけに焼き込む——ios-build-check.yml・cloudflare-preview-ver6.yml
-          # (dev/CI/Preview)は未設定のままにし、Googleのテスト広告ユニットID
-          # (config/adMobConfig.tsのフォールバック)を使い続ける。
-          VITE_ADMOB_BANNER_AD_UNIT_ID: ca-app-pub-3409269926205415/7538016455
-          VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ca-app-pub-3409269926205415/3086093566
-          VITE_ADMOB_REWARDED_AD_UNIT_ID: ca-app-pub-3409269926205415/7841268780
         run: npm run build
 
       - name: Sync Capacitor iOS project
