@@ -310,9 +310,33 @@ jobs:
 
           # finalDopaPercent(500) > creator(420)の時点で第1優先指標により決着するため、
           # 他の指標（accuracy/maxCombo/reaction）の値に関わらずwin/finalDopaPercentになる。
-          ATTEMPT_PAYLOAD='{"playerId":"ci-verify-challenger","nickname":"CI Verify Challenger","avatar":{"kind":"preset","iconId":"flame"},"equippedTitle":null,"score":500,"performance":{"finalDopaPercent":500,"baseDopaPercent":480,"accuracy":0.9,"maxCombo":20,"medianCorrectReactionMs":400}}'
+          #
+          # handleCreateAttemptはauthenticateRequest()必須（AUTH_SECRET設定後）で、ボディの
+          # playerIdは無視してauth.playerIdへ置き換えられる。handleGetAttemptsも?playerId=を
+          # 渡す場合は同様に認証必須で、フィルタにはauth.playerId（クエリ文字列の値ではない）が
+          # 使われる。device/register→device-tokenでブートストラップし、実際に発行された
+          # playerId/tokenをボディ・ヘッダ・フォローアップGETのクエリ全てに使う。
+          CHALLENGER_REG_RESP=$(curl -sS -X POST "${PREVIEW_URL}/api/device/register" -H 'Content-Type: application/json' -d '{}')
+          CHALLENGER_REG_OK=$(echo "$CHALLENGER_REG_RESP" | jq -r '.ok // false')
+          CHALLENGER_PLAYER_ID="ci-verify-challenger"
+          CHALLENGER_AUTH_HEADER=()
+          if [ "$CHALLENGER_REG_OK" = "true" ]; then
+            CHALLENGER_DEVICE_ID=$(echo "$CHALLENGER_REG_RESP" | jq -r '.playerId')
+            CHALLENGER_DEVICE_SECRET=$(echo "$CHALLENGER_REG_RESP" | jq -r '.deviceSecret')
+            CHALLENGER_TOKEN_RESP=$(curl -sS -X POST "${PREVIEW_URL}/api/auth/device-token" -H 'Content-Type: application/json' \
+              -d "$(jq -n --arg playerId "$CHALLENGER_DEVICE_ID" --arg deviceSecret "$CHALLENGER_DEVICE_SECRET" '{playerId:$playerId,deviceSecret:$deviceSecret}')")
+            CHALLENGER_TOKEN_OK=$(echo "$CHALLENGER_TOKEN_RESP" | jq -r '.ok // false')
+            if [ "$CHALLENGER_TOKEN_OK" = "true" ]; then
+              CHALLENGER_TOKEN=$(echo "$CHALLENGER_TOKEN_RESP" | jq -r '.token')
+              CHALLENGER_PLAYER_ID="$CHALLENGER_DEVICE_ID"
+              CHALLENGER_AUTH_HEADER=(-H "Authorization: Bearer ${CHALLENGER_TOKEN}")
+            fi
+          fi
+
+          ATTEMPT_PAYLOAD=$(jq -n --arg playerId "$CHALLENGER_PLAYER_ID" \
+            '{playerId:$playerId,nickname:"CI Verify Challenger",avatar:{kind:"preset",iconId:"flame"},equippedTitle:null,score:500,performance:{finalDopaPercent:500,baseDopaPercent:480,accuracy:0.9,maxCombo:20,medianCorrectReactionMs:400}}')
           ATTEMPT_RESP=$(curl -sS -w '\n%{http_code}' -X POST "${PREVIEW_URL}/api/challenges/${CHALLENGE_ID}/attempts" \
-            -H "Content-Type: application/json" \
+            -H "Content-Type: application/json" "${CHALLENGER_AUTH_HEADER[@]}" \
             --data "$ATTEMPT_PAYLOAD")
           ATTEMPT_STATUS=$(echo "$ATTEMPT_RESP" | tail -1)
           ATTEMPT_BODY=$(echo "$ATTEMPT_RESP" | sed '$d')
@@ -332,14 +356,14 @@ jobs:
             ATTEMPT_DECIDED_BY=$(echo "$ATTEMPT_BODY" | jq -r '.value.decidedBy // empty')
             echo "Attempt created with result=$ATTEMPT_RESULT, decidedBy=$ATTEMPT_DECIDED_BY (finalDopaPercent 500 > creator's 420 should decide 'win' by 'finalDopaPercent')."
 
-            ATTEMPTS_GET_RESP=$(curl -sS -w '\n%{http_code}' "${PREVIEW_URL}/api/challenges/${CHALLENGE_ID}/attempts?playerId=ci-verify-challenger")
+            ATTEMPTS_GET_RESP=$(curl -sS -w '\n%{http_code}' "${CHALLENGER_AUTH_HEADER[@]}" "${PREVIEW_URL}/api/challenges/${CHALLENGE_ID}/attempts?playerId=${CHALLENGER_PLAYER_ID}")
             ATTEMPTS_GET_STATUS=$(echo "$ATTEMPTS_GET_RESP" | tail -1)
             ATTEMPTS_GET_BODY=$(echo "$ATTEMPTS_GET_RESP" | sed '$d')
             echo "GET /api/challenges/${CHALLENGE_ID}/attempts?playerId=... -> HTTP $ATTEMPTS_GET_STATUS"
             echo "$ATTEMPTS_GET_BODY"
             {
               echo ""
-              echo "- GET /api/challenges/\`$CHALLENGE_ID\`/attempts?playerId=ci-verify-challenger -> HTTP \`$ATTEMPTS_GET_STATUS\`"
+              echo "- GET /api/challenges/\`$CHALLENGE_ID\`/attempts?playerId=$CHALLENGER_PLAYER_ID -> HTTP \`$ATTEMPTS_GET_STATUS\`"
               echo '```json'
               echo "$ATTEMPTS_GET_BODY"
               echo '```'
@@ -351,6 +375,9 @@ jobs:
             fi
           elif [ "$ATTEMPT_STATUS" == "503" ] && echo "$ATTEMPT_BODY" | grep -q '"error":"not_configured"'; then
             echo "POST /api/challenges/:id/attempts -> 503 not_configured（Phase9でauthenticateRequest()必須化。AUTH_SECRET未設定による意図的なゲートのため、create/getは確認済みの本ステップはこれ以上失敗にしません）"
+          elif [ "$ATTEMPT_STATUS" == "401" ]; then
+            echo "::error::POST /api/challenges/:id/attempts がHTTP 401を返しました。device-auth bootstrap（register→device-token）で取得したトークンが有効でない可能性があります。body: $ATTEMPT_BODY"
+            exit 1
           else
             echo "::warning::POST /api/challenges/:id/attempts がHTTP $ATTEMPT_STATUS を返しました。create/getは確認済みのため続行しますが、確認してください。body: $ATTEMPT_BODY"
           fi
@@ -490,38 +517,70 @@ jobs:
           WS_URL=$(echo "$PREVIEW_URL" | sed -E 's#^https://#wss://#')
 
           set +e
-          node - "$WS_URL" <<'NODESCRIPT'
+          node - "$WS_URL" "$PREVIEW_URL" <<'NODESCRIPT'
           const WebSocket = require('ws')
           const base = process.argv[2]
-          const playerId = 'ci-verify-' + Math.random().toString(36).slice(2)
-          const profile = encodeURIComponent(
-            JSON.stringify({ nickname: 'CI', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null }),
-          )
-          const url = `${base}/api/battles/queue/ws?playerId=${playerId}&profile=${profile}`
-          console.log('Connecting to', url)
-          const ws = new WebSocket(url)
-          const timeout = setTimeout(() => {
-            console.error('TIMEOUT: did not receive queue_joined within 10s')
-            process.exit(1)
-          }, 10000)
-          ws.on('open', () => {
-            console.log('WebSocket upgraded (101 Switching Protocols) — sending join_world_queue')
-            ws.send(JSON.stringify({ v: 1, type: 'join_world_queue' }))
-          })
-          ws.on('message', (raw) => {
-            const msg = JSON.parse(raw.toString())
-            console.log('Received message:', msg)
-            if (msg.type === 'queue_joined') {
-              console.log('CONFIRMED: Matchmaker Durable Object + WebSocket Hibernation API are live on the real Cloudflare Preview.')
+          const httpsBase = process.argv[3]
+
+          // [Phase12] AUTH_SECRETが実Preview上で初めて有効化されたことで、WebSocket
+          // upgrade前のverifyWsOwnership()（src/worker/auth.ts）がtoken無しの接続を
+          // 実際に401で拒否するようになった（以前はAUTH_SECRET未設定のため常にtrueを
+          // 返していた、既存の意図的な設計）。本物のクライアント（src/auth/
+          // deviceAuthClient.tsのgetWsAuthQueryParam()）と同じく、WS接続前に
+          // デバイス登録→トークン発行の2段階を踏んでから&token=を付与する。
+          async function bootstrapAuth() {
+            const regRes = await fetch(`${httpsBase}/api/device/register`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({}),
+            })
+            const reg = await regRes.json()
+            if (!reg.ok) throw new Error('device register failed: ' + JSON.stringify(reg))
+            const tokRes = await fetch(`${httpsBase}/api/auth/device-token`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ playerId: reg.playerId, deviceSecret: reg.deviceSecret }),
+            })
+            const tok = await tokRes.json()
+            if (!tok.ok) throw new Error('device token issuance failed: ' + JSON.stringify(tok))
+            return { playerId: reg.playerId, token: tok.token }
+          }
+
+          async function main() {
+            const { playerId, token } = await bootstrapAuth()
+            const profile = encodeURIComponent(
+              JSON.stringify({ nickname: 'CI', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null }),
+            )
+            const url = `${base}/api/battles/queue/ws?playerId=${playerId}&profile=${profile}&token=${encodeURIComponent(token)}`
+            console.log('Connecting to', url.replace(/token=[^&]+/, 'token=***'))
+            const ws = new WebSocket(url)
+            const timeout = setTimeout(() => {
+              console.error('TIMEOUT: did not receive queue_joined within 10s')
+              process.exit(1)
+            }, 10000)
+            ws.on('open', () => {
+              console.log('WebSocket upgraded (101 Switching Protocols) — sending join_world_queue')
+              ws.send(JSON.stringify({ v: 1, type: 'join_world_queue' }))
+            })
+            ws.on('message', (raw) => {
+              const msg = JSON.parse(raw.toString())
+              console.log('Received message:', msg)
+              if (msg.type === 'queue_joined') {
+                console.log('CONFIRMED: Matchmaker Durable Object + WebSocket Hibernation API are live on the real Cloudflare Preview.')
+                clearTimeout(timeout)
+                ws.send(JSON.stringify({ v: 1, type: 'cancel_world_queue' }))
+                ws.close()
+                process.exit(0)
+              }
+            })
+            ws.on('error', (err) => {
+              console.error('WebSocket error:', err.message)
               clearTimeout(timeout)
-              ws.send(JSON.stringify({ v: 1, type: 'cancel_world_queue' }))
-              ws.close()
-              process.exit(0)
-            }
-          })
-          ws.on('error', (err) => {
-            console.error('WebSocket error:', err.message)
-            clearTimeout(timeout)
+              process.exit(1)
+            })
+          }
+          main().catch((err) => {
+            console.error(err)
             process.exit(1)
           })
           NODESCRIPT
@@ -578,7 +637,31 @@ jobs:
           cat > battle-preview-e2e.cjs <<'NODESCRIPT'
           const WebSocket = require('ws')
           const base = process.argv[2]
+          const httpsBase = process.argv[3]
           const RUNS = 10
+
+          // [Phase12] AUTH_SECRETが実Preview上で初めて有効化されたことで、WebSocket
+          // upgrade前のverifyWsOwnership()（src/worker/auth.ts）がtoken無しの接続を
+          // 実際に401で拒否するようになった。本物のクライアント（getWsAuthQueryParam()）
+          // と同じく、各WS接続前にデバイス登録→トークン発行の2段階を踏んでから
+          // &token=を付与する。
+          async function bootstrapAuth() {
+            const regRes = await fetch(`${httpsBase}/api/device/register`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({}),
+            })
+            const reg = await regRes.json()
+            if (!reg.ok) throw new Error('device register failed: ' + JSON.stringify(reg))
+            const tokRes = await fetch(`${httpsBase}/api/auth/device-token`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ playerId: reg.playerId, deviceSecret: reg.deviceSecret }),
+            })
+            const tok = await tokRes.json()
+            if (!tok.ok) throw new Error('device token issuance failed: ' + JSON.stringify(tok))
+            return { playerId: reg.playerId, token: tok.token }
+          }
 
           function connect(path, qs) {
             return new Promise((resolve, reject) => {
@@ -623,12 +706,15 @@ jobs:
             const profileB = encodeURIComponent(
               JSON.stringify({ nickname: 'PlayerB', avatar: { kind: 'preset', iconId: 'flame' }, equippedTitleId: null }),
             )
-            const idA = `ci-e2e-a-${run}-` + Math.random().toString(36).slice(2)
-            const idB = `ci-e2e-b-${run}-` + Math.random().toString(36).slice(2)
+            const [authA, authB] = await Promise.all([bootstrapAuth(), bootstrapAuth()])
+            const idA = authA.playerId
+            const idB = authB.playerId
+            const tokenA = encodeURIComponent(authA.token)
+            const tokenB = encodeURIComponent(authB.token)
 
             const [queueA, queueB] = await Promise.all([
-              connect('/api/battles/queue/ws', `playerId=${idA}&profile=${profileA}`),
-              connect('/api/battles/queue/ws', `playerId=${idB}&profile=${profileB}`),
+              connect('/api/battles/queue/ws', `playerId=${idA}&profile=${profileA}&token=${tokenA}`),
+              connect('/api/battles/queue/ws', `playerId=${idB}&profile=${profileB}&token=${tokenB}`),
             ])
             const matchFoundA = waitForMessage(queueA, (m) => m.type === 'match_found', 15000, `match_found(A) run#${run}`)
             const matchFoundB = waitForMessage(queueB, (m) => m.type === 'match_found', 15000, `match_found(B) run#${run}`)
@@ -640,8 +726,8 @@ jobs:
             queueB.close()
 
             const [roomA, roomB] = await Promise.all([
-              connect(`/api/battles/room/${foundA.matchId}/ws`, `playerId=${idA}&profile=${profileA}`),
-              connect(`/api/battles/room/${foundA.matchId}/ws`, `playerId=${idB}&profile=${profileB}`),
+              connect(`/api/battles/room/${foundA.matchId}/ws`, `playerId=${idA}&profile=${profileA}&token=${tokenA}`),
+              connect(`/api/battles/room/${foundA.matchId}/ws`, `playerId=${idB}&profile=${profileB}&token=${tokenB}`),
             ])
             const [countdownA, countdownB] = await Promise.all([
               waitForMessage(roomA, (m) => m.type === 'countdown', 10000, `countdown(A) run#${run}`),
@@ -713,7 +799,7 @@ jobs:
           NODESCRIPT
 
           set +e
-          node battle-preview-e2e.cjs "$WS_URL"
+          node battle-preview-e2e.cjs "$WS_URL" "$PREVIEW_URL"
           E2E_EXIT=$?
           set -e
           rm -f battle-preview-e2e.cjs
@@ -741,29 +827,55 @@ jobs:
           # migrations/0004_create_battle_tables.sqlで追加したテーブルへ保存する。
           # ここでは未知のplayerIdに対してもゼロ初期値で正常応答することを確認し、
           # テーブル自体がPreview上で実際に作成・到達可能であることを確かめる。
-          STATS_RESP=$(curl -sS -w '\n%{http_code}' "${PREVIEW_URL}/api/battles/stats/ci-verify-stats-check")
+          #
+          # handleGetBattleStatsはauthenticateRequest()必須。CEOがAUTH_SECRETを
+          # Preview上で有効化した後は、device/register→device-tokenの2段階ブートストラップで
+          # 実際に短命トークンを取得し、Authorization: Bearerヘッダ付きで呼ぶ必要がある
+          # （auth.ts認証ロジックはこのCIが初めて踏んだ実行パス——詳細はこのコミットの説明を参照）。
+          REG_RESP=$(curl -sS -X POST "${PREVIEW_URL}/api/device/register" -H 'Content-Type: application/json' -d '{}')
+          REG_OK=$(echo "$REG_RESP" | jq -r '.ok // false')
+          REG_ERROR=$(echo "$REG_RESP" | jq -r '.error // empty')
+          CI_PLAYER_ID="ci-verify-stats-check"
+          AUTH_HEADER=()
+          if [ "$REG_OK" = "true" ]; then
+            DEVICE_PLAYER_ID=$(echo "$REG_RESP" | jq -r '.playerId')
+            DEVICE_SECRET=$(echo "$REG_RESP" | jq -r '.deviceSecret')
+            TOKEN_RESP=$(curl -sS -X POST "${PREVIEW_URL}/api/auth/device-token" -H 'Content-Type: application/json' \
+              -d "$(jq -n --arg playerId "$DEVICE_PLAYER_ID" --arg deviceSecret "$DEVICE_SECRET" '{playerId:$playerId,deviceSecret:$deviceSecret}')")
+            TOKEN_OK=$(echo "$TOKEN_RESP" | jq -r '.ok // false')
+            if [ "$TOKEN_OK" = "true" ]; then
+              DEVICE_TOKEN=$(echo "$TOKEN_RESP" | jq -r '.token')
+              CI_PLAYER_ID="$DEVICE_PLAYER_ID"
+              AUTH_HEADER=(-H "Authorization: Bearer ${DEVICE_TOKEN}")
+            fi
+          elif [ "$REG_ERROR" != "not_configured" ]; then
+            echo "::warning::POST /api/device/register が想定外の失敗をしました（error=$REG_ERROR）。認証なしでstats確認へフォールバックします。"
+          fi
+
+          STATS_RESP=$(curl -sS -w '\n%{http_code}' "${AUTH_HEADER[@]}" "${PREVIEW_URL}/api/battles/stats/${CI_PLAYER_ID}")
           STATS_STATUS=$(echo "$STATS_RESP" | tail -1)
           STATS_BODY=$(echo "$STATS_RESP" | sed '$d')
-          echo "GET /api/battles/stats/ci-verify-stats-check -> HTTP $STATS_STATUS"
+          echo "GET /api/battles/stats/${CI_PLAYER_ID} -> HTTP $STATS_STATUS"
           echo "$STATS_BODY"
 
           {
             echo ""
-            echo "- GET /api/battles/stats/ci-verify-stats-check -> HTTP \`$STATS_STATUS\`"
+            echo "- GET /api/battles/stats/${CI_PLAYER_ID} -> HTTP \`$STATS_STATUS\`"
             echo '```json'
             echo "$STATS_BODY"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           # Phase9（セキュリティ強化ラウンド、item3）: このエンドポイントはauthenticateRequest()
-          # 必須になった。env.AUTH_SECRET（Cloudflare secret）をCEOがまだ設定していない間は、
-          # 上のd1_setup/d1_migrateが成功している（＝CHALLENGE_DBバインディング自体は健全）前提の
-          # もとで、意図通りの503 not_configuredを返す——これはD1未到達の兆候ではなく、認証機能の
-          # 段階的ロールアウトがまだ完了していないだけなので、このチェックではパス扱いにする。
+          # 必須になった。env.AUTH_SECRET（Cloudflare secret）が未設定の環境では、意図通りの
+          # 503 not_configuredを返す——これはD1未到達の兆候ではなく、認証機能の段階的ロール
+          # アウトがまだ完了していないだけなので、このチェックではパス扱いにする。AUTH_SECRET
+          # 設定後は上のブートストラップで取得した実トークンにより200が返るはずで、401は
+          # ブートストラップかトークン検証自体の不具合を意味するため失敗として扱う。
           if [ "$STATS_STATUS" = "503" ] && echo "$STATS_BODY" | grep -q '"error":"not_configured"'; then
             echo "✅ 503 not_configured（AUTH_SECRET未設定による意図的なゲート）——CHALLENGE_DBバインディング自体はd1_setup/d1_migrateの成功により健全と判断し、パスとして扱います。"
           elif [ "$STATS_STATUS" != "200" ]; then
-            echo "::error::GET /api/battles/stats/:playerId がHTTP $STATS_STATUS を返しました（期待値: 200、またはAUTH_SECRET未設定による503 not_configured）。migrations/0004_create_battle_tables.sqlがPreview D1へ正しく適用されていない可能性があります。body: $STATS_BODY"
+            echo "::error::GET /api/battles/stats/:playerId がHTTP $STATS_STATUS を返しました（期待値: 200、またはAUTH_SECRET未設定による503 not_configured）。migrations/0004_create_battle_tables.sqlがPreview D1へ正しく適用されていない、またはdevice-auth bootstrapに問題がある可能性があります。body: $STATS_BODY"
             exit 1
           else
             echo "✅ Battle用D1テーブル（migrations/0004）が実PreviewのCHALLENGE_DBバインディング経由で読み取れることを確認しました。"
