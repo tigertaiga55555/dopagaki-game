@@ -8,3 +8,20 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+/**
+ * [post-QA統合ラウンド P1-7] index.htmlの起動スプラッシュ(#launch-splash)を、Reactの
+ * 初回描画が実際に画面に反映された直後に消す——固定時間のsetTimeoutで隠すのではなく、
+ * 「本当に描画できた瞬間」を基準にすることで、起動が速い端末ほど速く消え、不要な
+ * 待ち時間を一切足さない。requestAnimationFrameを2回ネストしているのは、1回目の
+ * コールバック内では直前のレンダー結果がまだ画面に反映(コミット)されたとは限らない
+ * ため——2回目のコールバックが呼ばれる時点では、ブラウザは確実に1回目のフレームを
+ * 描画し終えている。index.html側に3秒のフォールバック（起動失敗等の異常系で
+ * 真っ白のまま固まって見えることを防ぐだけの保険）があるため、ここでの処理自体は
+ * 失敗してもアプリの動作に影響しない。
+ */
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    document.getElementById('launch-splash')?.classList.add('launch-splash-hidden')
+  })
+})
