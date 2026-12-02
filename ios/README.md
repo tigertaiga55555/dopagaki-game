@@ -143,3 +143,53 @@ CEOの追加作業は不要。
 Googleアカウントでのサインイン自体は問題なく動作する（ただし「このアプリは
 Googleで確認されていません」という警告画面がテスターに表示される——動作上の
 不具合ではなく、Googleの仕様どおりの挙動）。
+
+## Full App Review readiness audit（post-QA統合ラウンド P4-15）
+
+terms/privacy/data/manifestsの観点で監査した結果の記録。
+
+**CapApp-SPM/Package.swiftについて（確認済み・対応不要）**: このファイルは
+`capacitor-ios`しか依存に持っておらず、一見すると`@capgo/capacitor-admob`・
+`@capawesome/capacitor-google-sign-in`・`@capawesome/capacitor-apple-sign-in`の
+ネイティブコードが全くリンクされていないように見えた。しかし——
+(1) ファイル冒頭に"DO NOT MODIFY THIS FILE - managed by Capacitor CLI commands"と
+明記されている通り、`npx cap sync ios`実行のたびにCapacitor CLIが自動再生成する
+ファイルであり、手で直す対象ではない、
+(2) 上記3パッケージはいずれも`node_modules/<pkg>/Package.swift`を持つSPM対応
+プラグインであり、Capacitor 7+の自動SPM統合の対象になる、
+(3) 実際のビルド経路（`.github/workflows/ios-testflight.yml`・`ios-build-check.yml`・
+`ios-match-init.yml`）は全て`npx cap sync ios`をビルド直前に毎回実行しており、
+かつ実機TestFlightビルド（#186で既に成功済み）はこれらのプラグインのネイティブ
+機能（AdMob・Google/Apple Sign-In）を実際に含んでいる前提で動いている——
+以上から、リポジトリにコミットされているPackage.swiftが古い（stale）のは
+単なる見た目の問題であり、実際のビルドでは`cap sync`がmacOS runner上で都度
+正しい状態へ作り直している、と判断した。確証はXcode実機ビルドでしか取れないため
+（#186が既に実機ビルド成功の実績を持つことを根拠に）あくまで「高確度」の判断として
+記録する。
+
+**Privacy Manifest（PrivacyInfo.xcprivacy）**: 2024年春以降、Appleは特定の
+「Required Reason API」（UserDefaults等）を使うアプリ/SDKにPrivacy Manifestの
+同梱を要求している。このプロジェクトのAppターゲット自体に独自のネイティブコードは
+無く（Capacitor WebView + 公式プラグインのみ）、各プラグインが自分自身の
+Privacy Manifestを同梱する責務を負う（SPM配布の前提）。App Store Connectへの
+実際のアップロード時に、不足があれば警告（ITMS-91061等）として表示される——
+これはXcode/App Store Connect側でしか検出できず、このセッション（Linux、Xcode無し）
+では確証を持てない。CEOまたはXcodeを持つ担当者が次回のTestFlightアップロード時に
+Xcode OrganizerもしくはApp Store Connectの警告を確認し、不足があればその時点で
+対応する（事前に確証のないPrivacy Manifestを憶測で作成するのは、不正確な
+プライバシー開示を行うことになり、無いよりも悪いため、このラウンドでは作成しない）。
+
+**App Store Connect「Appのプライバシー」データ種類申告ドラフト**: 実装・収集実態
+（`src/worker/legalPages.ts`のプライバシーポリシー本文と一致させた）に基づく
+申告内容の下書き。実際の入力はApp Store ConnectのWeb画面でCEOが行う必要がある。
+
+| データ種類 | 収集有無 | 本人との紐付け | 用途 |
+| --- | --- | --- | --- |
+| メールアドレス | Google/Appleサインイン利用時のみ | あり（アカウントに紐付く） | App機能（複数端末間のデータ引き継ぎ） |
+| ユーザーID（playerId/accountId） | あり | あり | App機能 |
+| デバイスID（広告識別子IDFA） | ATT許諾時のみ | あり（トラッキング目的） | サードパーティ広告（AdMob） |
+| 購入履歴 | DOPA PASS購入時 | あり | App機能（購入の復元・検証） |
+| ゲームプレイコンテンツ（実績・称号・対戦記録） | あり | あり | App機能 |
+| 使用状況データ | あり（Google Analytics） | 原則なし（個人を特定できる情報を含めない） | 分析 |
+| 診断データ | 収集なし | － | － |
+| 連絡先・健康・位置情報・閲覧履歴等 | 収集なし | － | － |
