@@ -7,13 +7,17 @@ name: iOS Match Signing Init (one-time)
 # fastlane/Fastfileのinit_signing lane（readonly: false）を呼び、MATCH_GIT_URLへ
 # 新規証明書をpushする、1回限りの初期化専用。
 #
-# 重要（CEO向け）: このワークフローを成功させるには、MATCH_GIT_BASIC_AUTHORIZATION
-# Secretの背後にあるPAT（"username:fine-grained-PAT"をbase64エンコードしたもの）が
-# MATCH_GIT_URLの対象リポジトリへの**書き込み（write）権限**を持っている必要がある
-# （match(readonly: false)が新規生成した証明書/プロファイルをそのリポジトリへpushするため）。
-# このワークフローの実行が完了した後は、CEOはMATCH_GIT_BASIC_AUTHORIZATIONを
-# **読み取り専用（read-only）PAT**へ差し替えてよい（それ以降の通常運用は
-# ios-testflight.yml（readonly: true）だけが使うため、書き込み権限は不要になる）。
+# 重要（CEO向け）: MATCH_GIT_TOKEN Secret（生のfine-grained PAT文字列。
+# "username:PAT"形式への組み立て・base64エンコードはこのワークフロー内で行う——
+# fastlane/Fastfileのmatch()はbase64済みの"MATCH_GIT_BASIC_AUTHORIZATION"という
+# 環境変数名を期待するが、これはもうGitHub Secretとしては存在せず、下の
+# 「Compute MATCH_GIT_BASIC_AUTHORIZATION」ステップが$GITHUB_ENV経由でジョブ内に
+# 設定する）が、MATCH_GIT_URLの対象リポジトリへの**書き込み（write）権限**を
+# 持っている必要がある（match(readonly: false)が新規生成した証明書/プロファイルを
+# そのリポジトリへpushするため）。このワークフローの実行が完了した後は、CEOは
+# MATCH_GIT_TOKENを**読み取り専用（read-only）PAT**へ差し替えてよい（それ以降の
+# 通常運用はios-testflight.yml（readonly: true）だけが使うため、書き込み権限は
+# 不要になる）。
 #
 # 誤操作防止: workflow_dispatchの手入力欄（confirm）に"GENERATE"と正確に入力しないと
 # 実際のジョブは実行されない（既存証明書を誤って上書き・再生成してしまう事故を防ぐため）。
@@ -59,13 +63,31 @@ jobs:
              [ -z "${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}" ] || \
              [ -z "${{ secrets.MATCH_GIT_URL }}" ] || \
              [ -z "${{ secrets.MATCH_PASSWORD }}" ] || \
-             [ -z "${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}" ] || \
+             [ -z "${{ secrets.MATCH_GIT_TOKEN }}" ] || \
              [ -z "${{ secrets.APPLE_TEAM_ID }}" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::error::App Store Connect APIキー・match関連のSecretsが未設定のため、証明書の初回生成を実行できません。CEOによる設定が必要です（ios/fastlane/Fastfile冒頭のコメント参照）。"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # MATCH_GIT_TOKEN（生のfine-grained PAT文字列）から、fastlane matchが期待する
+      # "username:PAT"形式のbase64文字列を組み立てる。GitHubは${{ secrets.X }}の
+      # 値そのものは自動マスキングするが、この「組み立てた後の」base64文字列は
+      # 別の値として扱われ自動マスキング対象外のため、計算した直後に明示的に
+      # ::add-mask::でマスク登録してからでないと、後続のログに平文で出てしまう
+      # リスクがある。base64の行折り返し挙動はGNU/BSDで異なり macOS runner
+      # （BSD base64）は`-w`オプション自体を持たないため、`-w0`等のオプションに
+      # 頼らず`tr -d '\n'`で改行を取り除く方式にした（どちらの実装でも安全に動く）。
+      - name: Compute MATCH_GIT_BASIC_AUTHORIZATION from MATCH_GIT_TOKEN
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+        run: |
+          set -eu -o pipefail
+          ENCODED=$(printf '%s' "tigertaiga55555:${MATCH_GIT_TOKEN}" | base64 | tr -d '\n')
+          echo "::add-mask::$ENCODED"
+          echo "MATCH_GIT_BASIC_AUTHORIZATION=$ENCODED" >> "$GITHUB_ENV"
 
       - name: Generate signing certificates via fastlane match (one-time, writes to MATCH_GIT_URL)
         if: steps.secrets_check.outputs.ready == 'true'
@@ -77,5 +99,4 @@ jobs:
           APP_STORE_CONNECT_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
         run: bundle exec fastlane init_signing

@@ -52,13 +52,28 @@ jobs:
              [ -z "${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}" ] || \
              [ -z "${{ secrets.MATCH_GIT_URL }}" ] || \
              [ -z "${{ secrets.MATCH_PASSWORD }}" ] || \
-             [ -z "${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}" ] || \
+             [ -z "${{ secrets.MATCH_GIT_TOKEN }}" ] || \
              [ -z "${{ secrets.APPLE_TEAM_ID }}" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::warning::App Store Connect APIキー・match関連のSecretsが未設定のため、ビルド/署名/アップロードをスキップします。CEOによる設定が必要です（ios/fastlane/Fastfile冒頭のコメント参照）。"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # MATCH_GIT_TOKEN（生のfine-grained PAT文字列）から、fastlane matchが期待する
+      # "username:PAT"形式のbase64文字列を組み立てる。詳細はios-match-init.ymlの
+      # 同名ステップのコメント参照（GitHubの自動マスキングは計算後の値には及ばない
+      # ため::add-mask::が必須、macOS runner(BSD base64)は`-w`オプションを持たない
+      # ため`tr -d '\n'`で改行を除去する方式にしている）。
+      - name: Compute MATCH_GIT_BASIC_AUTHORIZATION from MATCH_GIT_TOKEN
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+        run: |
+          set -eu -o pipefail
+          ENCODED=$(printf '%s' "tigertaiga55555:${MATCH_GIT_TOKEN}" | base64 | tr -d '\n')
+          echo "::add-mask::$ENCODED"
+          echo "MATCH_GIT_BASIC_AUTHORIZATION=$ENCODED" >> "$GITHUB_ENV"
 
       - name: Build & upload to TestFlight
         if: steps.secrets_check.outputs.ready == 'true'
@@ -70,5 +85,4 @@ jobs:
           APP_STORE_CONNECT_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
         run: bundle exec fastlane beta
