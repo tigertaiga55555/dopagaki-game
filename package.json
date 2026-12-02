@@ -15,6 +15,7 @@
     "@capacitor/ios": "^9.0.0",
     "@capawesome/capacitor-apple-sign-in": "^0.1.5",
     "@capawesome/capacitor-google-sign-in": "^0.1.4",
+    "@capgo/capacitor-admob": "^9.0.0",
     "@capgo/native-purchases": "^9.0.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
