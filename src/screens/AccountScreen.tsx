@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { AppleSignInButton } from '../auth/AppleSignInButton'
 import { GoogleSignInButton } from '../auth/GoogleSignInButton'
 import { NativeSignInButtons } from '../auth/NativeSignInButtons'
-import { completeSignIn, linkProvider, type AuthProviderId } from '../auth/providerSignIn'
+import { completeSignIn, deleteSignedInAccount, deleteThisDevice, linkProvider, type AuthProviderId } from '../auth/providerSignIn'
 import { isAppleNativeSignInConfigured, isAppleWebSignInConfigured, isGoogleNativeSignInConfigured, isGoogleWebSignInConfigured } from '../auth/signInConfig'
+import { ConfirmAccountDeletionModal } from '../components/ConfirmAccountDeletionModal'
 import { NavBar } from '../components/NavBar'
 import { isNativePlatform } from '../config/apiOrigin'
 import { getAccountDisplayState } from '../utils/accountStorage'
@@ -28,9 +29,26 @@ const PROVIDER_LABEL: Record<AuthProviderId, string> = { google: 'Google', apple
 export function AccountScreen({ onBack, onHome }: Props) {
   const [display, setDisplay] = useState(() => getAccountDisplayState())
   const [message, setMessage] = useState<string | null>(null)
+  const [confirmingDeletion, setConfirmingDeletion] = useState<'device' | 'account' | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const linkedProviders = new Set(display?.providers.map((p) => p.provider) ?? [])
   const isSignedIn = display !== null
+
+  async function handleConfirmDeletion() {
+    const target = confirmingDeletion
+    if (!target || deleting) return
+    setDeleting(true)
+    const result = target === 'account' ? await deleteSignedInAccount() : await deleteThisDevice()
+    setDeleting(false)
+    setConfirmingDeletion(null)
+    if (result.ok) {
+      setDisplay(null)
+      setMessage('削除が完了しました')
+    } else {
+      setMessage('削除に失敗しました。通信状態を確認し、もう一度お試しください')
+    }
+  }
 
   async function handleCredential(provider: AuthProviderId, idToken: string) {
     sfx.uiTap()
@@ -102,7 +120,53 @@ export function AccountScreen({ onBack, onHome }: Props) {
         )}
 
         {message && <p className="text-center text-xs font-bold text-fuchsia-300">{message}</p>}
+
+        {/*
+          [post-QA統合ラウンド P4-15] Apple Guideline 5.1.1(v)対応: サーバー側の削除処理
+          自体は既に実装済みだったが、呼び出すアプリ内UIが一切存在しなかった（監査で発見）。
+          サインイン未連携のゲストでも、この端末のデータ削除は常に導線を出す（ゲストに
+          とってはこれが実質的な「アカウント削除」そのもののため）。
+        */}
+        <div className="mt-4 w-full max-w-xs space-y-2 border-t border-white/10 pt-5">
+          <p className="mb-1 text-[10px] font-black tracking-widest text-white/30">データの削除</p>
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              setMessage(null)
+              setConfirmingDeletion('device')
+            }}
+            className="w-full rounded-xl bg-white/5 py-2.5 text-xs font-bold text-white/50 active:scale-95"
+          >
+            この端末のデータを削除
+          </button>
+          {isSignedIn && (
+            <button
+              onClick={() => {
+                sfx.uiTap()
+                setMessage(null)
+                setConfirmingDeletion('account')
+              }}
+              className="w-full rounded-xl bg-white/5 py-2.5 text-xs font-bold text-white/50 active:scale-95"
+            >
+              アカウントを完全に削除
+            </button>
+          )}
+        </div>
       </div>
+
+      {confirmingDeletion && (
+        <ConfirmAccountDeletionModal
+          title={confirmingDeletion === 'account' ? 'アカウントを完全に削除しますか？' : 'この端末のデータを削除しますか？'}
+          body={
+            confirmingDeletion === 'account'
+              ? '連携している全ての端末のプレイ記録・フレンド関係・購入情報の紐付けが削除されます。元に戻せません。'
+              : 'この端末のプレイ記録・フレンド関係が削除されます。元に戻せません。'
+          }
+          busy={deleting}
+          onConfirm={() => void handleConfirmDeletion()}
+          onCancel={() => setConfirmingDeletion(null)}
+        />
+      )}
     </div>
   )
 }

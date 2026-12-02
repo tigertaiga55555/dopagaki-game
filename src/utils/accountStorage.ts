@@ -52,3 +52,12 @@ export function recordProviderSignIn(accountId: string, provider: AuthProviderId
   providers.push({ provider, email })
   writeState({ accountId, providers })
 }
+
+/** [post-QA統合ラウンド P4-15] アカウント/デバイス削除が成功した後に呼ぶ。表示専用キャッシュを消すだけ。 */
+export function clearAccountDisplayState(): void {
+  try {
+    localStorage.removeItem(ACCOUNT_DISPLAY_KEY)
+  } catch {
+    // 致命的ではない。
+  }
+}

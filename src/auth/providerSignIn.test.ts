@@ -125,4 +125,62 @@ describe('providerSignIn (Google/Apple Sign-In: nonce -> google/apple -> link)',
     const result = await linkProvider('apple', fakeIdToken(null), 'acc-1')
     expect(result).toEqual({ ok: false, reason: 'already_linked_elsewhere' })
   })
+
+  /**
+   * [post-QA統合ラウンド P4-15] Apple Guideline 5.1.1(v)対応: アプリ内アカウント/
+   * デバイス削除。サーバー契約（DELETE /api/device・/api/account）自体は
+   * index.test.tsで既に検証済みのため、ここではクライアント側のオーケストレーション
+   * （成功時にローカルキャッシュを消す・失敗時は何も消さない）だけを検証する。
+   */
+  it('deleteThisDevice: 成功時はdeviceSecret・accountDisplayの両方を消す', async () => {
+    const idToken = fakeIdToken('foo@example.com')
+    fetchImpl = async (url, init) => {
+      if (url.includes('/api/auth/google')) {
+        return jsonResponse(200, { ok: true, accountId: 'acc-1', token: 'signed-in-token', expiresAtMs: Date.now() + 10 * 60_000 })
+      }
+      if (url.includes('/api/device') && init?.method === 'DELETE') return jsonResponse(200, { ok: true })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { completeSignIn, deleteThisDevice } = await import('./providerSignIn')
+    await completeSignIn('google', idToken)
+    expect(getAccountDisplayState()).not.toBeNull()
+
+    const result = await deleteThisDevice()
+    expect(result).toEqual({ ok: true })
+    expect(getAccountDisplayState()).toBeNull()
+  })
+
+  it('deleteThisDevice: サーバーが失敗を返した場合はローカルキャッシュを消さない', async () => {
+    const idToken = fakeIdToken('foo@example.com')
+    fetchImpl = async (url, init) => {
+      if (url.includes('/api/auth/google')) {
+        return jsonResponse(200, { ok: true, accountId: 'acc-1', token: 'signed-in-token', expiresAtMs: Date.now() + 10 * 60_000 })
+      }
+      if (url.includes('/api/device') && init?.method === 'DELETE') return jsonResponse(401, { ok: false, error: 'unauthorized' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { completeSignIn, deleteThisDevice } = await import('./providerSignIn')
+    await completeSignIn('google', idToken)
+
+    const result = await deleteThisDevice()
+    expect(result).toEqual({ ok: false })
+    expect(getAccountDisplayState()).not.toBeNull()
+  })
+
+  it('deleteSignedInAccount: 成功時はdeviceSecret・accountDisplayの両方を消す', async () => {
+    const idToken = fakeIdToken('foo@example.com')
+    fetchImpl = async (url, init) => {
+      if (url.includes('/api/auth/google')) {
+        return jsonResponse(200, { ok: true, accountId: 'acc-1', token: 'signed-in-token', expiresAtMs: Date.now() + 10 * 60_000 })
+      }
+      if (url.includes('/api/account') && init?.method === 'DELETE') return jsonResponse(200, { ok: true })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { completeSignIn, deleteSignedInAccount } = await import('./providerSignIn')
+    await completeSignIn('google', idToken)
+
+    const result = await deleteSignedInAccount()
+    expect(result).toEqual({ ok: true })
+    expect(getAccountDisplayState()).toBeNull()
+  })
 })

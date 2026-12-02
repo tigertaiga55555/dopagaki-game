@@ -1,6 +1,6 @@
 import { getApiOrigin } from '../config/apiOrigin'
-import { recordProviderSignIn } from '../utils/accountStorage'
-import { adoptSignedInToken, authFetch } from './deviceAuthClient'
+import { clearAccountDisplayState, recordProviderSignIn } from '../utils/accountStorage'
+import { adoptSignedInToken, authFetch, clearDeviceCredential } from './deviceAuthClient'
 
 /**
  * [Phase9続き] Google/Apple Sign-In実装ラウンド（CEO決定済み、確定事項）: サーバー側
@@ -105,5 +105,46 @@ export async function linkProvider(provider: AuthProviderId, idToken: string, ac
     return { ok: true }
   } catch {
     return { ok: false, reason: 'network_error' }
+  }
+}
+
+/**
+ * [post-QA統合ラウンド P4-15] Apple Guideline 5.1.1(v)
+ * （アカウント作成を伴うアプリ——ゲスト/自動作成アカウントも含む——はアプリ内から
+ * アカウントを削除できなければならない）対応。サーバー側の実削除処理
+ * （worker/accountDeletion.ts、既存・テスト済み、このラウンドでは変更しない）は
+ * DELETE /api/device・DELETE /api/accountとして既に実装済みだったが、アプリ内に
+ * これを呼び出すUIが一切存在していなかった（監査で発見）。
+ *
+ * このデバイス自身のデータを削除する。サインイン未連携のゲストにとっては、
+ * これが実質的な「アカウント削除」そのもの（AccountScreen.tsxが常に導線を出す）。
+ */
+export async function deleteThisDevice(): Promise<{ ok: boolean }> {
+  try {
+    const res = await authFetch(`${getApiOrigin()}/api/device`, { method: 'DELETE' })
+    const body = (await res.json().catch(() => null)) as { ok: boolean } | null
+    if (!res.ok || !body?.ok) return { ok: false }
+    clearDeviceCredential()
+    clearAccountDisplayState()
+    return { ok: true }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
+ * サインインして連携済みのアカウント本体を削除する（紐づく全デバイスも巻き込む）。
+ * AccountScreen.tsxは、連携済みの時だけこちらの導線を追加で出す。
+ */
+export async function deleteSignedInAccount(): Promise<{ ok: boolean }> {
+  try {
+    const res = await authFetch(`${getApiOrigin()}/api/account`, { method: 'DELETE' })
+    const body = (await res.json().catch(() => null)) as { ok: boolean } | null
+    if (!res.ok || !body?.ok) return { ok: false }
+    clearDeviceCredential()
+    clearAccountDisplayState()
+    return { ok: true }
+  } catch {
+    return { ok: false }
   }
 }

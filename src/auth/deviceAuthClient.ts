@@ -136,3 +136,21 @@ export async function getWsAuthQueryParam(): Promise<string> {
 export function adoptSignedInToken(token: string, expiresAtMs: number): void {
   cachedToken = { token, playerId: getOrCreatePlayerId(), expiresAtMs }
 }
+
+/**
+ * [post-QA統合ラウンド P4-15] Apple Guideline 5.1.1(v)対応——アプリ内アカウント/デバイス
+ * 削除UIがサーバーへのDELETEリクエスト成功後に呼ぶ。サーバー側のdevice_credentials行は
+ * 既に削除済みのため、このデバイスが保持していたdeviceSecret・キャッシュ済みトークンは
+ * 以後一切使えない（使い続けると、存在しない行への device-token 交換が永久に失敗する）。
+ * 次にgetAuthToken()が呼ばれた時、registerDevice()が新しいplayerId/deviceSecretを
+ * サーバーから発行し直す——以後このデバイスは完全に新しい匿名playerIdとして振る舞う。
+ */
+export function clearDeviceCredential(): void {
+  try {
+    localStorage.removeItem(DEVICE_SECRET_KEY)
+  } catch {
+    // 致命的ではない。
+  }
+  cachedToken = null
+  inFlightRegistration = null
+}
