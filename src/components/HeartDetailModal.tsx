@@ -1,7 +1,9 @@
+import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
+import { showRewardedAdForHeart } from '../ads/adMobClient'
 import { HEART_CAP, HEART_REGEN_MS, localHeartRepository } from '../utils/heartRepository'
 import { formatMmSs } from '../utils/formatTime'
-import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed } from '../utils/rewardedAdStorage'
+import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed, recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
 import { HeartIcon } from './HeartIcon'
 import { MockRewardedAd } from './MockRewardedAd'
 import { sfx } from '../utils/sound'
@@ -36,6 +38,25 @@ export function HeartDetailModal({ onClose, unlimited = false }: Props) {
 
   const canWatch = !unlimited && canWatchRewardedAd() && !granted
 
+  async function handleWatchAd() {
+    sfx.uiTap()
+    if (Capacitor.getPlatform() === 'ios') {
+      // [Phase11] 実AdMob SDK導入: モーダル（MockRewardedAd）は出さない——ネイティブの
+      // 広告自体が既に全画面UIのため。失敗/キャンセル時は何も変化させない。
+      setWatchingAd(true)
+      const result = await showRewardedAdForHeart()
+      setWatchingAd(false)
+      if (result.ok) {
+        recordRewardedAdViewedWithoutGrant()
+        setGranted(true)
+        setCount(localHeartRepository.getHeartCount())
+        setEtaMs(localHeartRepository.getNextRecoveryEtaMs())
+      }
+      return
+    }
+    setWatchingAd(true)
+  }
+
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
       <div
@@ -69,11 +90,9 @@ export function HeartDetailModal({ onClose, unlimited = false }: Props) {
         {granted && <p className="mb-3 text-sm font-black text-emerald-300">+1 Heart 獲得しました</p>}
         {canWatch && (
           <button
-            onClick={() => {
-              sfx.uiTap()
-              setWatchingAd(true)
-            }}
-            className="mb-3 w-full rounded-2xl bg-amber-500/90 py-3 text-sm font-black text-black active:scale-95"
+            onClick={() => void handleWatchAd()}
+            disabled={watchingAd}
+            className="mb-3 w-full rounded-2xl bg-amber-500/90 py-3 text-sm font-black text-black active:scale-95 disabled:opacity-60"
           >
             動画を見て +1 Heart（本日あと{getRewardedAdViewsRemainingToday()}回）
           </button>
@@ -89,7 +108,7 @@ export function HeartDetailModal({ onClose, unlimited = false }: Props) {
           閉じる
         </button>
       </div>
-      {watchingAd && (
+      {watchingAd && Capacitor.getPlatform() !== 'ios' && (
         <MockRewardedAd
           onCancel={() => setWatchingAd(false)}
           onComplete={() => {

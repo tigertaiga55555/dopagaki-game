@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * [Phase11] 実AdMob SDK導入ラウンド: ads/adMobClient.tsのクライアント側オーケストレーション
+ * を検証する。worker/admobSsv.ts（サーバー側の実際の検証・Heart付与ロジック）は
+ * 変更していないため、ここではそのエンドポイント群をfetchモックで模擬するだけで十分。
+ * @capgo/capacitor-admobもvi.mockで差し替える。
+ */
+
+const getPlatformMock = vi.fn(() => 'web')
+vi.mock('@capacitor/core', () => ({
+  Capacitor: {
+    getPlatform: () => getPlatformMock(),
+    isNativePlatform: () => getPlatformMock() !== 'web',
+  },
+}))
+
+const startMock = vi.fn(async () => {})
+const requestConsentInfoMock = vi.fn()
+const showConsentFormMock = vi.fn()
+const trackingAuthorizationStatusMock = vi.fn(async () => ({ status: 0 }))
+const requestTrackingAuthorizationMock = vi.fn(async () => ({ status: 3 }))
+const registeredCallbacks = new Map<string, (payload: { adId: number }) => void>()
+const addListenerMock = vi.fn((eventName: string, callback: (payload: { adId: number }) => void) => {
+  registeredCallbacks.set(eventName, callback)
+  return Promise.resolve({ remove: vi.fn() })
+})
+
+let onInterstitialShow: (adId: number) => void = (adId) => registeredCallbacks.get('interstitial.dismiss')?.({ adId })
+let onRewardedShow: (adId: number) => void = (adId) => {
+  registeredCallbacks.get('rewarded.reward')?.({ adId })
+  registeredCallbacks.get('rewarded.dismiss')?.({ adId })
+}
+
+let nextAdId = 1
+const constructedAdOpts = new Map<number, { serverSideVerification?: { customData?: string } }>()
+class FakeMobileAd {
+  readonly id: number
+  readonly opts: { serverSideVerification?: { customData?: string } }
+  constructor(opts: { serverSideVerification?: { customData?: string } }) {
+    this.opts = opts
+    this.id = nextAdId++
+    constructedAdOpts.set(this.id, opts)
+  }
+}
+class FakeBannerAd extends FakeMobileAd {
+  async load() {}
+  async show() {}
+  async hide() {}
+}
+class FakeInterstitialAd extends FakeMobileAd {
+  async load() {}
+  async show() {
+    onInterstitialShow(this.id)
+  }
+}
+class FakeRewardedAd extends FakeMobileAd {
+  async load() {}
+  async show() {
+    onRewardedShow(this.id)
+  }
+}
+
+vi.mock('@capgo/capacitor-admob', () => ({
+  AdMob: {
+    start: () => startMock(),
+    requestConsentInfo: () => requestConsentInfoMock(),
+    showConsentForm: () => showConsentFormMock(),
+    trackingAuthorizationStatus: () => trackingAuthorizationStatusMock(),
+    requestTrackingAuthorization: () => requestTrackingAuthorizationMock(),
+    addListener: (...args: [string, (payload: { adId: number }) => void]) => addListenerMock(...args),
+  },
+  AdmobConsentStatus: { NOT_REQUIRED: 'NOT_REQUIRED', OBTAINED: 'OBTAINED', REQUIRED: 'REQUIRED', UNKNOWN: 'UNKNOWN' },
+  TrackingAuthorizationStatus: { notDetermined: 0, restricted: 1, denied: 2, authorized: 3 },
+  PrivacyOptionsRequirementStatus: { NOT_REQUIRED: 'NOT_REQUIRED', REQUIRED: 'REQUIRED', UNKNOWN: 'UNKNOWN' },
+  AdMobPlusEvents: {
+    InterstitialDismiss: 'interstitial.dismiss',
+    RewardedReward: 'rewarded.reward',
+    RewardedDismiss: 'rewarded.dismiss',
+  },
+  BannerAd: FakeBannerAd,
+  InterstitialAd: FakeInterstitialAd,
+  RewardedAd: FakeRewardedAd,
+}))
+
+function installFakeLocalStorage(): void {
+  const store = new Map<string, string>()
+  globalThis.localStorage = {
+    getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value))
+    },
+    removeItem: (key: string) => {
+      store.delete(key)
+    },
+    clear: () => store.clear(),
+    key: (index: number) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size
+    },
+  }
+}
+
+function installFakeWindow(): void {
+  ;(globalThis as unknown as { window: unknown }).window = { location: { origin: 'https://example.com' } }
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
+}
+
+describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワードのみ)サーバーSSV結果の取り込み)', () => {
+  let fetchImpl: (url: string, init?: RequestInit) => Promise<Response>
+
+  beforeEach(() => {
+    installFakeLocalStorage()
+    installFakeWindow()
+    getPlatformMock.mockReturnValue('ios')
+    startMock.mockClear()
+    requestConsentInfoMock.mockReset().mockResolvedValue({ status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' })
+    showConsentFormMock.mockReset()
+    trackingAuthorizationStatusMock.mockReset().mockResolvedValue({ status: 3 })
+    requestTrackingAuthorizationMock.mockReset()
+    addListenerMock.mockClear()
+    registeredCallbacks.clear()
+    onInterstitialShow = (adId) => registeredCallbacks.get('interstitial.dismiss')?.({ adId })
+    onRewardedShow = (adId) => {
+      registeredCallbacks.get('rewarded.reward')?.({ adId })
+      registeredCallbacks.get('rewarded.dismiss')?.({ adId })
+    }
+    fetchImpl = async () => jsonResponse(503, { ok: false, error: 'not_configured' })
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => fetchImpl(url, init))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('Web/非iOSではconsent/広告プラグインに一切触れない', async () => {
+    getPlatformMock.mockReturnValue('web')
+    const { showInterstitialAd, showRewardedAdForHeart, showBannerAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    const rewardResult = await showRewardedAdForHeart()
+    await showBannerAd()
+    expect(rewardResult).toEqual({ ok: false })
+    expect(startMock).not.toHaveBeenCalled()
+  })
+
+  it('UMP同意が得られない(canRequestAds:false)場合は広告を一切ロード/表示しない', async () => {
+    requestConsentInfoMock.mockResolvedValue({ status: 'UNKNOWN', isConsentFormAvailable: false, canRequestAds: false, privacyOptionsRequirementStatus: 'UNKNOWN' })
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(showConsentFormMock).not.toHaveBeenCalled()
+    expect(addListenerMock).not.toHaveBeenCalled()
+  })
+
+  it('同意フォームが必要な場合はshowConsentForm()を呼んでからcanRequestAdsを再評価する', async () => {
+    requestConsentInfoMock.mockResolvedValue({ status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' })
+    showConsentFormMock.mockResolvedValue({ status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' })
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(showConsentFormMock).toHaveBeenCalled()
+    expect(addListenerMock).toHaveBeenCalled()
+  })
+
+  it('ATT未決定(notDetermined)の場合はrequestTrackingAuthorization()を呼ぶ', async () => {
+    trackingAuthorizationStatusMock.mockResolvedValue({ status: 0 })
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(requestTrackingAuthorizationMock).toHaveBeenCalled()
+  })
+
+  it('showInterstitialAd: 読み込み→表示→dismissイベントまで待つ', async () => {
+    const { showInterstitialAd } = await import('./adMobClient')
+    await showInterstitialAd()
+    expect(addListenerMock).toHaveBeenCalledWith('interstitial.dismiss', expect.any(Function))
+  })
+
+  it('showRewardedAdForHeart: セッション取得に失敗した場合は広告を一切ロードせずerrorを返す', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/ads/reward-session')) return jsonResponse(401, { ok: false, error: 'unauthorized' })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    const { showRewardedAdForHeart } = await import('./adMobClient')
+    const result = await showRewardedAdForHeart()
+    expect(result).toEqual({ ok: false })
+    expect(addListenerMock).not.toHaveBeenCalled()
+  })
+
+  it('showRewardedAdForHeart: 視聴完了(reward+dismiss)したらサーバーのsessionIdをSSVのcustomDataへ渡し、/api/me/stateの結果をローカルHeartへ反映する', async () => {
+    // pollServerHeartStateAfterReward()は1500/2000/2500msの実待機を挟むため、デフォルトの5000msでは不足する。
+    fetchImpl = async (url) => {
+      if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-abc' })
+      if (url.includes('/api/me/state')) return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count: 4, lastUpdateAt: 123 } })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+
+    const { showRewardedAdForHeart } = await import('./adMobClient')
+    const { localHeartRepository } = await import('../utils/heartRepository')
+
+    const result = await showRewardedAdForHeart()
+
+    const lastAdId = Math.max(...constructedAdOpts.keys())
+    expect(constructedAdOpts.get(lastAdId)?.serverSideVerification?.customData).toBe('session-abc')
+    expect(result).toEqual({ ok: true })
+    expect(localHeartRepository.getHeartCount(123)).toBe(4)
+  }, 10000)
+
+  it('showRewardedAdForHeart: dismissしたがreward(視聴完了)イベントが来なかった場合はok:falseを返し、/api/me/stateも呼ばない', async () => {
+    const meStateCalls: string[] = []
+    fetchImpl = async (url) => {
+      if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-xyz' })
+      if (url.includes('/api/me/state')) {
+        meStateCalls.push(url)
+        return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count: 99, lastUpdateAt: 1 } })
+      }
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+    onRewardedShow = (adId) => registeredCallbacks.get('rewarded.dismiss')?.({ adId }) // rewardは発火させない(途中キャンセル相当)
+
+    const { showRewardedAdForHeart } = await import('./adMobClient')
+    const result = await showRewardedAdForHeart()
+    expect(result).toEqual({ ok: false })
+    expect(meStateCalls).toHaveLength(0)
+  })
+})

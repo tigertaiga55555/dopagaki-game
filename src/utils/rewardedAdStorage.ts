@@ -54,3 +54,16 @@ export function recordRewardedAdViewed(now = Date.now()): number {
   writeState({ dateKey: state.dateKey, count: state.count + 1 })
   return grantRewardedHeart(now)
 }
+
+/**
+ * [Phase11] 実AdMob SDK導入ラウンド: iOSネイティブの実広告視聴後専用。本日の視聴回数だけを
+ * 1進め、Heartはgrantしない——実際の付与はGoogleのSSVを経てサーバー側で確定済みで、
+ * ads/adMobClient.tsのshowRewardedAdForHeart()が既にapplyServerHeartState()で
+ * ローカルキャッシュへ反映している。ここでもgrantRewardedHeart()を呼ぶと、サーバーの
+ * 正しい値の上にさらに+1してしまい、二重付与の見た目（表示だけ、実際のD1上の値はズレない）
+ * になってしまう。
+ */
+export function recordRewardedAdViewedWithoutGrant(now = Date.now()): void {
+  const state = readState(now)
+  writeState({ dateKey: state.dateKey, count: state.count + 1 })
+}

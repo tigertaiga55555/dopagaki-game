@@ -143,3 +143,17 @@ export function grantRewardedHeart(now = Date.now()): number {
   writeStoredState(next)
   return next.count
 }
+
+/**
+ * [Phase11] 実AdMob SDK導入ラウンド: リワード広告視聴によるHeart付与は、もう
+ * grantRewardedHeart()（クライアントが無条件に信じて+1する）をネイティブ本番では
+ * 使わない——Google側のSSV（Server-Side Verification、worker/admobSsv.ts）が実際に
+ * 視聴を検証した上でサーバー側のentitlementsRepository.grantHeartを呼んで初めて
+ * 確定する。このローカルキャッシュ（App.tsx以下の全画面が読む唯一の場所）へ、
+ * サーバーの実際の状態（/api/me/state、EffectiveHeartStateとStoredHeartStateは
+ * フィールドが完全一致）をそのまま反映するためだけの関数——payment/entitlementRepository.ts
+ * のapplyServerPassState()と同じ設計。
+ */
+export function applyServerHeartState(state: { count: number; lastUpdateAt: number }): void {
+  writeStoredState(state)
+}

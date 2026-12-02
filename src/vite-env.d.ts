@@ -19,10 +19,18 @@ declare const __DOPAGAKI_PREVIEW_ENABLED__: boolean
  * 確定させるまでは未設定のままで良い（auth/signInConfig.ts参照。未設定時はサインイン
  * ボタン自体を表示しない「not_configured」ロールアウト方針で、ビルド・テストは常に通る）。
  */
+/**
+ * [Phase11] 実AdMob SDK導入ラウンド: CEOが本番の広告ユニットIDを確定させるまでは
+ * 未設定のままで良い（config/adMobConfig.ts参照。未設定時はGoogle公式のテスト広告
+ * ユニットIDへ安全にフォールバックする）。
+ */
 interface ImportMetaEnv {
   readonly VITE_NATIVE_API_ORIGIN?: string
   readonly VITE_GOOGLE_WEB_CLIENT_ID?: string
   readonly VITE_GOOGLE_IOS_CLIENT_ID?: string
   readonly VITE_APPLE_WEB_SERVICE_ID?: string
   readonly VITE_APPLE_WEB_REDIRECT_URI?: string
+  readonly VITE_ADMOB_BANNER_AD_UNIT_ID?: string
+  readonly VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID?: string
+  readonly VITE_ADMOB_REWARDED_AD_UNIT_ID?: string
 }

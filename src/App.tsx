@@ -1,4 +1,6 @@
+import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { hideBannerAd, showBannerAd, showInterstitialAd } from './ads/adMobClient'
 import { Challenge500QaPreviewScreen } from './dev/Challenge500QaPreviewScreen'
 import { EndlessPreviewScreen } from './dev/EndlessPreviewScreen'
 import { FinalTrialPreviewScreen } from './dev/FinalTrialPreviewScreen'
@@ -271,6 +273,20 @@ export default function App() {
   const friendsUnreadCount = pendingFriendRequestCount + pendingRoomInviteCount
 
   /**
+   * [Phase11] 実AdMob SDK導入ラウンド: 常設バナーはHome画面にいる間だけ表示する
+   * （ゲームプレイ中の画面には一切出さない）。iOSネイティブのみ・AD_FREE
+   * （DOPA PASS所有者）には出さない——Web/Previewは従来どおり何も変わらない。
+   */
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'ios') return
+    if (screen === 'title' && !qaLocalEntitlementRepository.hasEntitlement('AD_FREE')) {
+      void showBannerAd()
+    } else {
+      void hideBannerAd()
+    }
+  }, [screen])
+
+  /**
    * Ver.6 Phase 5.0追加: GA4のgame_start（常に）とreplay_start（結果画面からのリトライ時のみ）を
    * ここで送信する。sourceはこの関数の呼び出し元（タイトルのSTART / 結果画面のリトライ）を
    * 区別するためだけの引数で、ゲームの開始処理自体（unlockAudio/sfx/画面遷移）は
@@ -291,13 +307,22 @@ export default function App() {
    * だけ挟む」仕組み。結果画面の上に即座には出さない——retry/home等、ユーザーが実際に
    * 次へ進もうとした操作をこの関数でラップし、しきい値＋クールダウンの両方を満たす
    * 場合だけ、実際の遷移（action）をMockInterstitialAdのonClose後まで保留する。
+   *
+   * [Phase11] 実AdMob SDK導入ラウンド: iOSネイティブではMockInterstitialAdの代わりに
+   * ads/adMobClient.tsの実広告を表示する（Web/Previewは引き続きMockのまま——既存の
+   * 確認手順を変えない）。checkAndConsumeInterstitial自体が既にAD_FREE
+   * （DOPA PASS所有者）を除外しているため、ここでの追加のPASSチェックは不要。
    */
   const [pendingAdAction, setPendingAdAction] = useState<(() => void) | null>(null)
   const maybeGateWithInterstitial = useCallback((action: () => void) => {
-    if (checkAndConsumeInterstitial()) {
-      setPendingAdAction(() => action)
-    } else {
+    if (!checkAndConsumeInterstitial()) {
       action()
+      return
+    }
+    if (Capacitor.getPlatform() === 'ios') {
+      void showInterstitialAd().then(action)
+    } else {
+      setPendingAdAction(() => action)
     }
   }, [])
 
