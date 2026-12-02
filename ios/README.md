@@ -60,3 +60,22 @@ App Store Connect関連のSecretsを一切使わず、`CODE_SIGNING_ALLOWED=NO`�
 ビルド可能かどうかを、CEOの初期設定（Apple Developer Program・証明書・App Store Connect
 APIキー等）を待たずに確認できる。ios-testflight.ymlより先に、こちらを一度実行して
 グリーンであることを確認するのが望ましい。
+
+## AdMob（Phase11）
+
+`App/App/Info.plist`の`GADApplicationIdentifier`は、CEOから実際のAdMob App IDが
+提供されるまでの仮置きとして、Googleが公式に配布している常時安全なテスト用App ID
+（`ca-app-pub-3940256099942544~1458002511`）を入れている。本番配信前に、CEOから
+提供される実App IDへこの1行だけを差し替える（`src/config/adMobConfig.ts`の
+各広告ユニットID側は`VITE_ADMOB_*_AD_UNIT_ID`環境変数で既に差し替え可能な設計なので、
+そちらはビルドコマンド側の変更だけで済む）。
+
+`SKAdNetworkItems`はGoogle自身のSKAdNetwork識別子（`cstr6suwn9.skadnetwork`）のみを
+登録している——このアプリはAdMobを直接利用するのみでメディエーションを使っていないため。
+将来メディエーションを導入する場合は、各メディエーションパートナーのSKAdNetwork識別子を
+追加する必要がある。
+
+`ios-build-check.yml`はシミュレータ向けの署名無しビルドのみで、アプリを実際に起動
+（＝`AdMob.start()`やATT許諾プロンプトを実行）しないため、Info.plistの設定漏れによる
+起動時クラッシュはこのCIでは検出できない。実機/シミュレータでの起動確認、またはTestFlight
+配信後の確認が別途必要（CEOまたはXcodeを持つ担当者による手動確認）。

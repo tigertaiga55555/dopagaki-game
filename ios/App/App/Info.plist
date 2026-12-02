@@ -20,6 +20,20 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GADApplicationIdentifier</key>
+	<!-- [Phase11] CEOから実際のAdMob App IDが提供されるまでは、Googleが公式に配布している
+	     常時安全なテスト用App ID(ca-app-pub-3940256099942544~1458002511)を仮置きする。
+	     本番配信前に、CEOから提供される実App IDへこの1行だけを差し替える。 -->
+	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>ユーザーに合った広告を表示するために、他社アプリ・ウェブサイトでの行動データを利用します。</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
