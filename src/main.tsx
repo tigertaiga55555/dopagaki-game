@@ -1,11 +1,30 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import './index.css'
 import App from './App.tsx'
 
+/**
+ * [post-QA統合ラウンド P5] ErrorBoundary自体の動作確認専用（Preview限定、他の
+ * ?preview=xxxと同じ既存パターン）。?preview=crashが付いている間だけ、Appの隣で
+ * わざとレンダーエラーを投げ、ErrorBoundaryが実際に捕捉してフォールバックUIを
+ * 表示することをPlaywright等で視覚確認できるようにする。本番ビルドでは
+ * __DOPAGAKI_PREVIEW_ENABLED__が常にfalseにインライン化されるため、この分岐自体に
+ * 到達し得ない。
+ */
+function CrashTestTrigger() {
+  if (__DOPAGAKI_PREVIEW_ENABLED__ && new URLSearchParams(window.location.search).get('preview') === 'crash') {
+    throw new Error('ErrorBoundary確認用の意図的なテストエラー')
+  }
+  return null
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <CrashTestTrigger />
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )
 

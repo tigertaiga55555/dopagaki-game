@@ -293,3 +293,12 @@ export function trackPrivateRoomCreated(): void {
 export function trackPrivateRoomJoined(): void {
   trackEvent('private_room_joined')
 }
+
+/**
+ * [post-QA統合ラウンド P5] ErrorBoundary.tsxから呼ぶ。messageはError.messageのみ
+ * （スタックトレース・propsの値は一切含めない——他のtrackEvent同様、個人を特定できる
+ * 情報を含めない方針を、予期しないエラーの中身についても一貫させるため）。
+ */
+export function trackAppCrash(message: string): void {
+  trackEvent('app_crash', { message })
+}
