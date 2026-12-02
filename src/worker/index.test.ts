@@ -233,6 +233,14 @@ describe('worker fetch handler: プライバシーポリシー・利用規約・
     expect(supportRes.status).toBe(200)
     expect(supportRes.headers.get('content-type')).toContain('text/html')
   })
+
+  it('[Phase12] プライバシーポリシーは、実装済みのDOPA PASS(IAP)・AdMob・サインインの情報取り扱いを明記している(未実装扱いの記載を残さない)', async () => {
+    const res = await worker.fetch(new Request('https://example.com/legal/privacy'), {})
+    const html = await res.text()
+    expect(html).toContain('AdMob')
+    expect(html).toContain('DOPA PASS')
+    expect(html).not.toContain('今後追加予定')
+  })
 })
 
 describe('worker fetch handler: challenge_attempts API (Ver.6 Phase 5.2/5.3: Challenge機能完成・勝敗判定強化)', () => {
