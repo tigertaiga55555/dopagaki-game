@@ -10,7 +10,9 @@
 #   APPLE_TEAM_ID                 - Apple Developer PortalのTeam ID（10桁）
 #   APP_STORE_CONNECT_KEY_ID      - App Store Connect APIキーのKey ID
 #   APP_STORE_CONNECT_ISSUER_ID   - 同Issuer ID
-#   APP_STORE_CONNECT_KEY_CONTENT - 同.p8ファイルの中身をBase64エンコードしたもの
+#   APP_STORE_CONNECT_KEY_CONTENT - 同.p8ファイルの中身。生のPEMテキスト
+#     （"-----BEGIN PRIVATE KEY-----"で始まる）・Base64エンコード済みのどちらで
+#     登録してもよい（下のapp_store_connect_key_is_base64?が自動判定する）。
 #   MATCH_GIT_URL                 - 証明書を保管する専用の非公開Gitリポジトリ（新規作成が必要）
 #   MATCH_PASSWORD                - match暗号化用パスフレーズ（CEOが新規に決める）
 #   MATCH_GIT_BASIC_AUTHORIZATION - GitHub Actions実行者からMATCH_GIT_URLへの読み取り専用
@@ -33,14 +35,28 @@ default_platform(:ios)
 XCODE_PROJECT = "App/App.xcodeproj"
 XCODE_SCHEME = "App"
 
+# [Phase12] バグ修正: ios-match-init.yml初回実行で発見。APP_STORE_CONNECT_KEY_CONTENTを
+# CEOが生の.p8 PEMテキスト（"-----BEGIN PRIVATE KEY-----"で始まる）のまま登録していた
+# 場合、is_key_content_base64: trueで強制デコードするとヌルバイトを含む壊れたバイナリに
+# なり、OpenSSL::PKey::EC.new(key)がArgumentError（string contains null byte）で
+# クラッシュする（spaceship/lib/spaceship/connect_api/token.rb）。APPLE_IAP_KEY_CONTENT
+# （Cloudflare Worker側）・MATCH_GIT_TOKENと同じ「CEOは生のまま登録する」パターンが
+# ここでも起きていた。fastlaneのapp_store_connect_api_keyはis_key_content_base64: false
+# を渡せば生PEMをそのまま受け付けるため、値そのもの（秘密情報なのでログには一切出さない）
+# の先頭が"-----BEGIN"かどうかだけを見て、base64化が必要かどうかをその場で判定する。
+def app_store_connect_key_is_base64?(raw_key_content)
+  !raw_key_content.strip.start_with?("-----BEGIN")
+end
+
 platform :ios do
   desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
   private_lane :authenticate_and_sync_signing do
+    raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
     app_store_connect_api_key(
       key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
       issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
-      key_content: ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT"),
-      is_key_content_base64: true,
+      key_content: raw_key_content,
+      is_key_content_base64: app_store_connect_key_is_base64?(raw_key_content),
     )
     match(
       type: "appstore",
@@ -82,11 +98,12 @@ platform :ios do
   # 一切変更していない、既存どおりreadonlyのまま）。
   desc "[初回限定] matchの証明書/プロビジョニングプロファイルを新規生成し、MATCH_GIT_URLへpushする"
   lane :init_signing do
+    raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
     app_store_connect_api_key(
       key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
       issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
-      key_content: ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT"),
-      is_key_content_base64: true,
+      key_content: raw_key_content,
+      is_key_content_base64: app_store_connect_key_is_base64?(raw_key_content),
     )
     match(
       type: "appstore",
