@@ -1,6 +1,6 @@
 export const TITLE_TEXT = {
   heading: 'ドパガキゲーム',
-  lines: ['60秒で刺激をさばけ。', '目指せ\nドパガキ度100％', '素早く、正確に。\n指示を見逃すな。'],
+  lines: ['次々と襲いかかる刺激をさばけ。', '素早く、正確に。\n指示を見逃すな。'],
 }
 
 export function getRetryLabel(percent: number): string {

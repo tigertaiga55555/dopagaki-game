@@ -96,17 +96,26 @@ export function TitleScreen({
           PROFILE/ACHIEVEMENT/RANKINGのまとまり全体がjustify-centerのままだと画面上寄りに
           見えるようになった。カード自体のサイズ・配色・フォントサイズは一切変えず、
           上下の余白比率だけを変えて「まとまり全体の重心」を少し下へ動かす
-          （上スペーサーより下スペーサーを大きくすることで、まとまりは下方向にシフトする）。 */}
-      <div aria-hidden="true" className="flex-[1.6]" />
+          （上スペーサーより下スペーサーを大きくすることで、まとまりは下方向にシフトする）。
+          [Phase12] タグライン（見出し下の説明文）を3行→2行へ短縮したことで、見出し＋
+          タグラインのブロック自体が短くなった。以前は上スペーサー1つ（flex-[1.6]）だけが
+          このブロックの上に伸び縮みし、下（モードカードとの間）は固定gapのみだったため、
+          ブロックが短くなるほど上側にだけ余白が偏って見えてしまっていた（実機確認で確認
+          済み）。見出し＋タグラインのブロックの前後に均等な伸縮スペーサーを置き、
+          「FRIENDS/HEART行とDOPA RUSHボタンの間」という領域の中でこのブロック自体が
+          真に上下中央に来るよう修正した（モードカード自体のサイズ・位置・配色は無変更）。 */}
+      <div aria-hidden="true" className="flex-[0.6]" />
       <h1 className="text-4xl font-black tracking-tight">{TITLE_TEXT.heading}</h1>
 
-      <div className="space-y-2 text-base font-bold leading-relaxed text-white/85">
+      <div className="space-y-2.5 text-lg font-bold leading-relaxed text-white/85">
         {TITLE_TEXT.lines.map((line) => (
           <p key={line} className="whitespace-pre-line">
             {line}
           </p>
         ))}
       </div>
+
+      <div aria-hidden="true" className="flex-[0.6]" />
 
       <div className="flex w-full max-w-xs flex-col gap-2">
         {HOME_MODES.map((mode) => (

@@ -10,14 +10,14 @@ describe('homeConfig (Ver.6 Phase 7: ホーム画面モード名称・サブコ�
     const rush = HOME_MODES.find((m) => m.id === 'rush')!
     expect(rush.titleEn).toBe('DOPA RUSH')
     expect(rush.icon).toBe('🔥')
-    expect(rush.subJa).toBe('0%から500%を目指せ')
+    expect(rush.subJa).toBe('100%を目指せ')
   })
 
   it('ENDLESS has the correct English title, icon, and sub-copy', () => {
     const endless = HOME_MODES.find((m) => m.id === 'endless')!
     expect(endless.titleEn).toBe('ENDLESS')
     expect(endless.icon).toBe('♾️')
-    expect(endless.subJa).toBe('1ミスまで、どこまで続けられる？')
+    expect(endless.subJa).toBe('一度のミスも許されない')
   })
 
   it('ONLINE BATTLE has the correct English title, keeps the sword icon, and the correct sub-copy', () => {
