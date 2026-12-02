@@ -2,13 +2,7 @@
 #
 # ドパガキゲーム(iOS)のモバイルアプリ内広告枠(AdMob、ads/adMobClient.ts)に対する、
 # 正規の広告枠販売者を宣言するファイル。App Store Connectの「デベロッパのWebサイト」
-# 欄がこのドメインを指している必要がある(CEO確認事項)。
+# 欄がこのドメインを指している必要がある。
 #
-# GoogleのAdMob Publisher ID(pub-で始まる、AdMob管理画面の「アプリの設定」で確認できる
-# もので、ios/App/App/Info.plistのGADApplicationIdentifier=アプリIDとは別物)が
-# CEOから提供されるまでは、誤った・架空のpub-IDをここに書くことはできない(広告枠の
-# 不正販売者を宣言してしまうリスクがあるため)。コメント行のみ(販売者0件として解釈される、
-# IAB仕様上有効)のまま置いておき、CEOから実際のAdMob Publisher IDが提供された時点で
-# 下記1行を追加するだけでよい:
-#
-# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+# CEOから提供された実際のAdMob Publisher ID。
+google.com, pub-3409269926205415, DIRECT, f08c47fec0942fa0

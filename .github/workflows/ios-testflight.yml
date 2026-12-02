@@ -23,6 +23,14 @@ jobs:
         run: npm ci
 
       - name: Build web assets
+        env:
+          # [Phase12] CEOから提供された実際のAdMob広告ユニットID。TestFlight向けの
+          # 実リリースビルドだけに焼き込む——ios-build-check.yml・cloudflare-preview-ver6.yml
+          # (dev/CI/Preview)は未設定のままにし、Googleのテスト広告ユニットID
+          # (config/adMobConfig.tsのフォールバック)を使い続ける。
+          VITE_ADMOB_BANNER_AD_UNIT_ID: ca-app-pub-3409269926205415/7538016455
+          VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ca-app-pub-3409269926205415/3086093566
+          VITE_ADMOB_REWARDED_AD_UNIT_ID: ca-app-pub-3409269926205415/7841268780
         run: npm run build
 
       - name: Sync Capacitor iOS project
