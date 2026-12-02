@@ -78,6 +78,19 @@ export function qaGrantDopaPass(nowMs: number, isLaunchCampaignPurchaser: boolea
   writePassState({ owned: true, grantedAt: nowMs, isLaunchCampaignPurchaser })
 }
 
+/**
+ * [Phase10] 実決済（Apple IAP）導入: hasEntitlement()はアプリ全体でこの1つの
+ * localStorageキーだけを同期的に読む（App.tsx・各画面で15箇所以上）ため、サーバー
+ * （/api/me/state、worker/entitlementsRepository.ts の EffectivePassState）が権威の
+ * 購入/復元結果を、呼び出し側を一切変更せずに反映させるには、この同じキーへ書き込むのが
+ * 唯一の方法——payment/applePaymentAdapter.tsが購入・復元の成功後に呼ぶ。
+ * EffectivePassStateとPassStateはフィールドが完全に一致するため、サーバーの応答を
+ * そのまま渡せる。
+ */
+export function applyServerPassState(state: PassState): void {
+  writePassState(state)
+}
+
 /** Preview/QA専用（PASSをOFFへ戻す確認用）。 */
 export function qaRevokeDopaPass(): void {
   writePassState({ owned: false, grantedAt: null, isLaunchCampaignPurchaser: false })

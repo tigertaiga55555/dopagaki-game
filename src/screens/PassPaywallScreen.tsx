@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavBar } from '../components/NavBar'
 import { getCurrentPassPrice, getEffectiveReleaseAtMs, daysRemainingInLaunchCampaign, isLaunchCampaignActive } from '../config/dopaPassConfig'
-import { qaPaymentAdapter } from '../payment/qaPaymentAdapter'
+import type { PassProduct } from '../payment/paymentAdapter'
+import { selectPaymentAdapter } from '../payment/selectPaymentAdapter'
 import { trackPassPaywallView, trackPassPurchaseCancel, trackPassPurchaseError, trackPassPurchaseStart, type PassPaywallSource } from '../utils/analytics'
 import { sfx } from '../utils/sound'
 
@@ -31,8 +32,20 @@ interface ValuePoint {
  *
  * 価格・キャンペーン判定は必ずconfig/dopaPassConfig.ts経由（UIへハードコードしない）。
  * 残り日数表示は秒単位カウントダウンにしない。クライアントの時計は最終的な購入価格の
- * 権威にはしない——ここで表示する価格はあくまで購入前の目安であり、将来の実決済
- * プロバイダが確定する価格が最終的な権威になる。
+ * 権威にはしない——ここで表示する価格はあくまで購入前の目安であり、実決済プロバイダ
+ * （iOSネイティブ: payment/applePaymentAdapter.ts、StoreKit2）が確定する価格が最終的な
+ * 権威になる。
+ *
+ * [Phase10] StoreKit displayPrice配線 + キャンペーンフラグのクロスチェック: 非消耗型の
+ * 買い切り商品にはAppleの自動キャンペーン価格機構が存在しない（イントロ価格はサブスク
+ * 専用）ため、発売キャンペーンの実際の値引きをApp Store側の価格として自動的に反映させる
+ * 手段は無い。したがって実際に取得できたStoreKitの価格（displayPrice）は常にそのまま
+ * 「今から課金される金額」として最優先表示し、config/dopaPassConfig.tsのisLaunchCampaign
+ * 判定はバナー文言・「初代ドパガキ」Title付与対象の判定にのみ使う——価格の数字そのものを
+ * ローカル判定で上書き・値引き表示することは絶対にしない（実際に課金される額と表示が
+ * 食い違う、Apple審査上も問題になりうる状態を避けるため）。StoreKitから取得できなかった
+ * 場合（Web/Preview、ネイティブプラグイン失敗時）だけ、既存のconfig見積もり表示へ
+ * フォールバックする（既存のPreview挙動を一切変えない）。
  */
 const VALUE_POINTS: ValuePoint[] = [
   {
@@ -52,24 +65,38 @@ const VALUE_POINTS: ValuePoint[] = [
 ]
 
 export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props) {
+  const [adapter] = useState(() => selectPaymentAdapter())
+  const [product, setProduct] = useState<PassProduct | null>(null)
   const [busy, setBusy] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null)
   const now = Date.now()
   const releaseAt = getEffectiveReleaseAtMs()
-  const price = getCurrentPassPrice(now, releaseAt)
+  const fallbackPrice = getCurrentPassPrice(now, releaseAt)
   const campaignActive = isLaunchCampaignActive(now, releaseAt)
   const daysLeft = daysRemainingInLaunchCampaign(now, releaseAt)
+  // StoreKitの実価格が取れた場合は常にそれを最終表示とする（上のクラス doc参照）。取れなければ既存の目安表示。
+  const priceText = product?.displayPrice ?? `¥${fallbackPrice.toLocaleString()}`
+  const isRealPrice = product?.displayPrice !== undefined
 
   useEffect(() => {
     trackPassPaywallView(source)
-  }, [source])
+    let cancelled = false
+    void adapter.getProducts().then((products) => {
+      if (!cancelled) setProduct(products.find((p) => p.id === 'dopa_pass') ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [source, adapter])
 
   async function handlePurchase() {
     sfx.uiTap()
     setBusy(true)
     setErrorMessage(null)
+    setRestoreMessage(null)
     trackPassPurchaseStart()
-    const result = await qaPaymentAdapter.startPurchase('dopa_pass')
+    const result = await adapter.startPurchase('dopa_pass')
     setBusy(false)
     if (result.ok) {
       onPurchased()
@@ -77,7 +104,26 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
     }
     if (result.reason === 'cancelled') trackPassPurchaseCancel()
     else trackPassPurchaseError()
-    setErrorMessage('購入を完了できませんでした（QA）')
+    setErrorMessage(isRealPrice ? '購入を完了できませんでした' : '購入を完了できませんでした（QA）')
+  }
+
+  async function handleRestore() {
+    sfx.uiTap()
+    setBusy(true)
+    setErrorMessage(null)
+    setRestoreMessage(null)
+    const result = await adapter.restorePurchases()
+    setBusy(false)
+    if (!result.ok) {
+      setRestoreMessage('復元に失敗しました。もう一度お試しください')
+      return
+    }
+    if (result.restoredCount > 0) {
+      setRestoreMessage('購入情報を復元しました')
+      onPurchased()
+    } else {
+      setRestoreMessage('復元できる購入情報が見つかりませんでした')
+    }
   }
 
   return (
@@ -94,8 +140,10 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
         )}
 
         <div className="flex items-end gap-1">
-          {campaignActive && <span className="text-sm font-bold text-white/30 line-through">¥1,980</span>}
-          <span className="text-4xl font-black text-white">¥{price.toLocaleString()}</span>
+          {/* StoreKitの実価格が取れている間は「元の価格」の取り消し線を出さない——Appleの買い切り商品には
+              自動キャンペーン価格機構が無く、実際に課金される額と矛盾する表示になりかねないため。 */}
+          {campaignActive && !isRealPrice && <span className="text-sm font-bold text-white/30 line-through">¥1,980</span>}
+          <span className="text-4xl font-black text-white">{priceText}</span>
           <span className="text-xs font-bold text-white/40">買い切り</span>
         </div>
 
@@ -123,17 +171,23 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
         </div>
 
         {errorMessage && <p className="text-xs font-bold text-rose-300">{errorMessage}</p>}
+        {restoreMessage && <p className="text-xs font-bold text-sky-300">{restoreMessage}</p>}
 
         <button
           onClick={handlePurchase}
           disabled={busy}
           className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)] disabled:opacity-60"
         >
-          {busy ? '処理中…' : `¥${price.toLocaleString()} で購入（QA）`}
+          {busy ? '処理中…' : isRealPrice ? `${priceText} で購入` : `${priceText} で購入（QA）`}
         </button>
-        <p className="text-[9px] leading-tight text-white/25">
-          ※ Previewの検証用QA購入です。実際の決済は発生しません（実決済プロバイダは今回のラウンドでは未接続）。
-        </p>
+        <button onClick={() => void handleRestore()} disabled={busy} className="text-xs font-bold text-white/40 underline disabled:opacity-60">
+          購入情報を復元
+        </button>
+        {!isRealPrice && (
+          <p className="text-[9px] leading-tight text-white/25">
+            ※ Previewの検証用QA購入です。実際の決済は発生しません（iOSアプリでは実際のApp Store決済になります）。
+          </p>
+        )}
       </div>
     </div>
   )

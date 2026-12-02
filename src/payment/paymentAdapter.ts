@@ -12,13 +12,25 @@ export interface PassProduct {
   id: 'dopa_pass'
   priceYen: number
   isLaunchCampaign: boolean
+  /**
+   * [Phase10] StoreKit displayPrice配線: 実際のApp Storeから取得できた場合のみ、
+   * 通貨記号込みのローカライズ済み価格文字列（例: "¥1,980"）。取得できない場合
+   * （Web/Preview・ネイティブプラグイン失敗時）はundefined——呼び出し側はその場合
+   * priceYenベースの既存の目安表示にフォールバックする（既存のPreview挙動を変えない）。
+   * 非消耗型の買い切り商品にはAppleの自動キャンペーン価格機構が無いため、この値は
+   * 常にApp Store Connectで設定された唯一の実売価格であり、isLaunchCampaignの
+   * ローカル判定とは独立——表示価格の最終的な権威はこちらで、isLaunchCampaignは
+   * バナー文言／初代ドパガキTitle付与対象の判定にのみ使う。
+   */
+  displayPrice?: string
 }
 
 export type PurchaseResult = { ok: true } | { ok: false; reason: 'cancelled' | 'error' }
+export type RestoreResult = { ok: true; restoredCount: number } | { ok: false; reason: 'error' }
 
 export interface PaymentAdapter {
   getProducts(): Promise<PassProduct[]>
   startPurchase(productId: string): Promise<PurchaseResult>
-  restorePurchases(): Promise<void>
+  restorePurchases(): Promise<RestoreResult>
   getEntitlements(): Promise<EntitlementKey[]>
 }

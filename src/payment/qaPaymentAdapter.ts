@@ -1,7 +1,7 @@
 import { getCurrentPassPrice, getEffectiveReleaseAtMs, isLaunchCampaignActive } from '../config/dopaPassConfig'
 import { deriveEntitlements, qaGrantDopaPass, qaLocalEntitlementRepository } from './entitlementRepository'
 import { trackQaPassPurchaseSuccess } from '../utils/analytics'
-import type { PassProduct, PaymentAdapter, PurchaseResult } from './paymentAdapter'
+import type { PassProduct, PaymentAdapter, PurchaseResult, RestoreResult } from './paymentAdapter'
 import type { EntitlementKey } from '../types'
 
 /**
@@ -36,8 +36,9 @@ export const qaPaymentAdapter: PaymentAdapter = {
     return { ok: true }
   },
 
-  async restorePurchases(): Promise<void> {
+  async restorePurchases(): Promise<RestoreResult> {
     // QA実装はサーバー側の購入記録を持たない（localStorageの状態がそのまま唯一の記録）ため、何もしない。
+    return { ok: true, restoredCount: 0 }
   },
 
   async getEntitlements(): Promise<EntitlementKey[]> {
