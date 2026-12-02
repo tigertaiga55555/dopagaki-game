@@ -84,6 +84,28 @@ function toBattleProfile(profile: ReturnType<typeof getProfile>): BattleOpponent
 const PLAYING_SCREENS: ScreenName[] = ['playing', 'endlessPlaying', 'challengePlaying', 'battleMatch', 'privateRoomMatch', 'privateEndlessMatch']
 
 /**
+ * [post-QA統合ラウンド P2-12] 常設バナー広告を出してよい「閲覧専用・非ゲームプレイ・
+ * 非決済」画面の一覧。除外理由は呼び出し元（画面下部常設バナーのuseEffect）のコメント参照。
+ */
+const AD_SAFE_SCREENS = new Set<ScreenName>([
+  'title',
+  'profile',
+  'profileEdit',
+  'account',
+  'achievements',
+  'ranking',
+  'passAnalytics',
+  'challengeHistory',
+  'challengeSentList',
+  'challengeParticipatedList',
+  'friendsHome',
+  'friendProfile',
+  'battleHome',
+  'endlessSelect',
+  'privateRoomHome',
+])
+
+/**
  * 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 32-34）: Challenge受信・PRIVATE ROOM参加
  * （URL/ルームコード）等のdeep link入口は、[Home, その画面]という浅いスタックで始める
  * （空/壊れたbackターゲットにしない、というユーザー指示）。
@@ -273,13 +295,26 @@ export default function App() {
   const friendsUnreadCount = pendingFriendRequestCount + pendingRoomInviteCount
 
   /**
-   * [Phase11] 実AdMob SDK導入ラウンド: 常設バナーはHome画面にいる間だけ表示する
-   * （ゲームプレイ中の画面には一切出さない）。iOSネイティブのみ・AD_FREE
-   * （DOPA PASS所有者）には出さない——Web/Previewは従来どおり何も変わらない。
+   * [post-QA統合ラウンド P2-12] 常設バナーの対象画面をHome単独から、他の「閲覧専用・
+   * 非ゲームプレイ・非決済」画面へも拡大する。既存のインタースティシャル（次アクション時に
+   * だけ挟む仕組み、maybeGateWithInterstitial）の頻度・タイミングには一切触れない——
+   * バナーとインタースティシャルは完全に独立した広告枠であり、ここでの変更はバナーの
+   * 表示対象画面のSetだけ。
+   *
+   * 意図的に含めない画面（理由別）:
+   * - playing/endlessPlaying/challengePlaying/battleMatch/privateRoomMatch/
+   *   privateEndlessMatch: 実際のゲームプレイ中。注意を逸らさない。
+   * - result/endlessResult/challengeResult: P1-6で「ほぼ1画面に収まる」よう圧縮した直後
+   *   ——バナーで高さを奪うとその成果を壊しうる。ここは既存どおりインタースティシャルのみ。
+   * - battleWorldMatching/privateRoomLobby: 進行中のリアルタイムセッション
+   *   （マッチング中・ルーム待機中のホスト操作等）。閲覧専用とは言えない。
+   * - challengeReceive/challengeSent: 遷移の一瞬だけ映る短命な画面。
+   * - passPaywall: 購入導線の直前にバナー広告を置くべきではない。
+   * - resultShareLanding: 共有リンクを踏んだ相手が最初に見る画面。広告で出迎えない。
    */
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'ios') return
-    if (screen === 'title' && !qaLocalEntitlementRepository.hasEntitlement('AD_FREE')) {
+    if (AD_SAFE_SCREENS.has(screen) && !qaLocalEntitlementRepository.hasEntitlement('AD_FREE')) {
       void showBannerAd()
     } else {
       void hideBannerAd()
