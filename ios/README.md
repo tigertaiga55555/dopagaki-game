@@ -193,3 +193,23 @@ Xcode OrganizerもしくはApp Store Connectの警告を確認し、不足があ
 | 使用状況データ | あり（Google Analytics） | 原則なし（個人を特定できる情報を含めない） | 分析 |
 | 診断データ | 収集なし | － | － |
 | 連絡先・健康・位置情報・閲覧履歴等 | 収集なし | － | － |
+
+## 本番カットオーバー準備状況（post-QA統合ラウンド P4-16）
+
+**CEOの明示的な承認が無い限り、本番（Web Production Ver.5/main/production）への
+変更は一切行わない**——このセクションは「カットオーバー時に何をセットで変える
+必要があるか」の準備チェックリストであり、実際の切り替え作業そのものではない。
+
+| 項目 | 現状 | カットオーバー時に必要な作業 |
+| --- | --- | --- |
+| 暗号化輸出申告（`ITSAppUsesNonExemptEncryption`） | **完了**（このラウンドでInfo.plistへ追加、`false`＝標準HTTPS/TLS以外の独自暗号化は無し） | 対応不要（実装が変わらない限りこのまま） |
+| Cloudflare Workerの本番環境 | wrangler.tomlにはPreview環境（`ENVIRONMENT=preview`・`APPLE_IAP_ALLOW_SANDBOX=true`）しか存在しない | CEOが本番用の`[env.production]`等を新設し、`APPLE_IAP_ALLOW_SANDBOX`を省略（Sandbox取引を拒否させる）。D1/Durable Objectsも本番用に別途プロビジョニングが必要 |
+| 実機ビルドのAPIオリジン（`VITE_NATIVE_API_ORIGIN`） | 未設定＝Preview Worker URLを指す（`config/apiOrigin.ts`） | 本番Workerの実URLをビルドコマンドへ渡す |
+| Universal Links（Associated Domains・AASA） | 現在のPreview workers.devドメインを指す | `App.entitlements`・`worker/appleAppSiteAssociation.ts`経由の`APPLE_TEAM_ID`共々、本番ドメインへ更新（詳細は上記「Universal Links / AASA」節） |
+| Google/Apple OAuth同意画面の認可済みドメイン | Preview workers.devドメインのみ登録想定 | 本番ドメインも追加登録（上記「Google Sign-Inブランディング」節） |
+| `GADApplicationIdentifier`（AdMob App ID） | CEO提供の実App IDを設定済み | 対応不要（環境を問わない固定値） |
+| プライバシーポリシー等のドラフト注記 | 法務確認待ちの明示的な注記あり | CEOの法務確認完了後、注記を外すかどうかを判断（このセッションは無断で変更しない） |
+| サポートメールアドレス | 未設定（プレースホルダー） | CEOが実在するアドレスを`/legal/privacy`・`/support`・Google OAuth同意画面それぞれへ設定 |
+
+上記はいずれも「コードがどこを参照しているか」の整理であり、実際の値の確定・
+Cloudflare/Apple/Google各コンソールでの操作そのものはCEOが行う。

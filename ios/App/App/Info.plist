@@ -41,6 +41,14 @@
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>ユーザーに合った広告を表示するために、他社アプリ・ウェブサイトでの行動データを利用します。</string>
+	<!-- [post-QA統合ラウンド P4-16] 輸出コンプライアンス（暗号化）申告。このアプリは
+	     標準のHTTPS/TLS通信（URLSession・WKWebView）とApple標準フレームワーク
+	     （StoreKit・Sign in with Apple等、いずれもAppleの定める除外対象）以外に、
+	     独自の暗号化実装を一切持たない——falseはこの「標準以外の暗号化を含まない」
+	     申告そのもの。これが無いと、App Store Connectへアップロードするたびに
+	     同じ質問（暗号化の使用有無）へ毎回手動で答える必要がある。 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
