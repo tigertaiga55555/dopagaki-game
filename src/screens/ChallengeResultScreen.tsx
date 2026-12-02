@@ -179,7 +179,9 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
       : 'text-white/60'
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+    // [post-QA統合ラウンド P1-6] 実機で画面内に収まらずスクロールが必要になっていた
+    // 問題への対応: 余白を縮小(情報は一切削らない)。
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 py-6 text-center">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
       <p className="text-xs font-black tracking-[0.3em] text-white/40">CHALLENGE RESULT</p>
       <p className={`anim-pop text-5xl font-black tracking-widest ${resultColorClass}`}>
@@ -226,13 +228,13 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
 
       <p className="text-xs font-bold text-white/40">挑戦{attempt.attemptNumber}回目</p>
 
-      <div className="flex w-full max-w-xs flex-col gap-3">
+      <div className="flex w-full max-w-xs flex-col gap-2">
         <button
           onClick={() => {
             sfx.uiTap()
             onRetry()
           }}
-          className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white shadow-[0_6px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
+          className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3.5 text-base font-black tracking-widest text-white shadow-[0_6px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
         >
           もう一度挑戦する
         </button>
@@ -241,7 +243,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
             sfx.uiTap()
             onViewHistory()
           }}
-          className="w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white active:scale-95"
+          className="w-full rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
           挑戦の履歴を見る
         </button>

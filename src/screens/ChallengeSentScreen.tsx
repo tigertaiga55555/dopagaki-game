@@ -86,12 +86,14 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+      {/* [post-QA統合ラウンド P1-6] 実機で画面内に収まらずスクロールが必要になっていた
+          問題への対応: 余白を縮小(情報は一切削らない)。 */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-5 text-center">
         <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
         <p className="anim-pop text-2xl font-black tracking-widest text-amber-300">⚔️ 挑戦状が完成！</p>
 
-      <div className="flex w-full max-w-xs flex-col items-center gap-2 rounded-3xl border border-amber-300/25 bg-amber-400/10 px-6 py-6">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-300/50 bg-amber-500/10 text-3xl">
+      <div className="flex w-full max-w-xs flex-col items-center gap-1.5 rounded-3xl border border-amber-300/25 bg-amber-400/10 px-6 py-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-amber-300/50 bg-amber-500/10 text-3xl">
           {resolveAvatarEmoji(challenge.creatorIcon)}
         </div>
         <p className="text-lg font-black text-white">{challenge.creatorNickname}</p>
@@ -111,7 +113,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
       </div>
 
       {challenge.performance && (
-        <div className="w-full max-w-xs space-y-1.5 rounded-2xl bg-white/5 px-4 py-4 text-sm">
+        <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-sm">
           <p className="mb-1 text-center text-[10px] font-black tracking-widest text-amber-200/80">
             この記録が挑戦者の比較対象になります
           </p>
@@ -123,15 +125,15 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
         </div>
       )}
 
-      <p className="w-full max-w-xs break-all rounded-2xl bg-white/5 px-4 py-3 text-[11px] text-white/50">{url}</p>
+      <p className="w-full max-w-xs break-all rounded-2xl bg-white/5 px-4 py-2.5 text-[11px] text-white/50">{url}</p>
 
-      <div className="flex w-full max-w-xs flex-col gap-3">
+      <div className="flex w-full max-w-xs flex-col gap-2">
         <button
           onClick={() => {
             sfx.uiTap()
             handleShare()
           }}
-          className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-4 text-base font-black text-[#2a1200] shadow-[0_6px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(154,52,18,0.8)]"
+          className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-base font-black text-[#2a1200] shadow-[0_6px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(154,52,18,0.8)]"
         >
           共有する
         </button>
@@ -140,7 +142,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
             sfx.uiTap()
             handleCopy()
           }}
-          className="w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white active:scale-95"
+          className="w-full rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
           {copied ? 'コピーしました！' : 'URLをコピー'}
         </button>

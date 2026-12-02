@@ -135,7 +135,9 @@ export function EndlessResultScreen({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-8 px-6 py-10 text-center">
+    // [post-QA統合ラウンド P1-6] 実機で画面内に収まらずスクロールが必要になっていた
+    // 問題への対応: gap-8/py-10という大きすぎる余白を縮小(情報は一切削らない)。
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 py-6 text-center">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlockedAchievements} />
 
       <div className="flex flex-col items-center gap-1">
@@ -173,7 +175,7 @@ export function EndlessResultScreen({
                 handleSendChallenge()
               }}
               disabled={challengeBusy}
-              className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
+              className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
             >
               {challengeBusy ? '挑戦状を作成中…' : '⚔️ この記録で挑戦状を送る'}
             </button>
@@ -201,7 +203,7 @@ export function EndlessResultScreen({
             sfx.uiTap()
             handleShareToX()
           }}
-          className="w-full rounded-2xl bg-black py-3.5 text-sm font-black text-white transition-transform active:scale-[0.98]"
+          className="w-full rounded-2xl bg-black py-3 text-sm font-black text-white transition-transform active:scale-[0.98]"
         >
           𝕏 結果をシェア{!hasPass && canRewardThisShare && ' ❤️+1'}
         </button>
@@ -225,13 +227,13 @@ export function EndlessResultScreen({
         {toast && <p className="anim-pop text-center text-xs font-bold text-amber-200/90">{toast}</p>}
       </div>
 
-      <div className="flex w-full max-w-xs flex-col gap-3">
+      <div className="flex w-full max-w-xs flex-col gap-2">
         <button
           onClick={() => {
             sfx.uiTap()
             onRetry()
           }}
-          className={`w-full rounded-2xl py-4 text-lg font-black tracking-widest text-white transition-transform active:translate-y-1 ${theme.buttonGradientClass} ${theme.buttonShadowClass}`}
+          className={`w-full rounded-2xl py-3.5 text-lg font-black tracking-widest text-white transition-transform active:translate-y-1 ${theme.buttonGradientClass} ${theme.buttonShadowClass}`}
         >
           もう一度
         </button>
@@ -240,7 +242,7 @@ export function EndlessResultScreen({
             sfx.uiTap()
             onChangeDifficulty()
           }}
-          className="w-full rounded-2xl bg-white/10 py-3 text-base font-bold text-white active:scale-95"
+          className="w-full rounded-2xl bg-white/10 py-2.5 text-base font-bold text-white active:scale-95"
         >
           難易度を選ぶ
         </button>

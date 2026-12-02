@@ -48,7 +48,8 @@ export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponen
         : null
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+    // [post-QA統合ラウンド P1-6] 他の結果画面と揃えて余白を縮小(情報は一切削らない)。
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 py-6 text-center">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlockedAchievements} />
       <p className="text-xs font-black tracking-[0.3em] text-white/40">BATTLE RESULT</p>
       <p className={`anim-pop text-5xl font-black tracking-widest ${outcomeClass}`}>{outcomeLabel}</p>

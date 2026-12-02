@@ -135,7 +135,9 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center gap-5 px-6 py-8">
+    // [post-QA統合ラウンド P1-6] 実機で画面内に収まらずスクロールが必要になっていた
+    // 問題への対応: 余白を縮小(情報は一切削らない)。
+    <div className="flex min-h-dvh flex-col items-center gap-3 px-6 py-5">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
 
       {result.isNewBest && !result.isFirstPlay && (
@@ -173,7 +175,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
               handleSendChallenge()
             }}
             disabled={challengeBusy}
-            className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
+            className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
           >
             {challengeBusy ? '挑戦状を作成中…' : '⚔️ 挑戦状を送る'}
           </button>
@@ -196,12 +198,12 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
           sfx.uiTap()
           handleShareToX()
         }}
-        className="w-full max-w-xs rounded-2xl bg-black py-3.5 text-sm font-black text-white transition-transform active:scale-[0.98]"
+        className="w-full max-w-xs rounded-2xl bg-black py-3 text-sm font-black text-white transition-transform active:scale-[0.98]"
       >
         𝕏 結果をシェア{!hasPass && canRewardThisShare && ' ❤️+1'}
       </button>
       {!hasPass && (
-        <p className="-mt-1 text-[10px] font-bold text-white/40">
+        <p className="-mt-1.5 text-[10px] font-bold text-white/40">
           {canRewardThisShare ? `シェアで+1 Heart（本日あと${Math.max(0, shareRewardRemainingToday)}回）` : '本日のHeart報酬は受取済み'}
         </p>
       )}
@@ -211,7 +213,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
           sfx.uiTap()
           handleShareResult()
         }}
-        className="w-full max-w-xs rounded-2xl bg-white/10 py-3 text-sm font-bold text-white transition-transform active:scale-[0.98]"
+        className="w-full max-w-xs rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.98]"
       >
         結果を共有
       </button>
@@ -222,7 +224,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
           sfx.uiTap()
           onRetry()
         }}
-        className="mt-2 w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-5 text-lg font-black text-white shadow-[0_8px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
+        className="mt-1 w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-lg font-black text-white shadow-[0_8px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
       >
         {getRetryLabel(result.percent)}
       </button>
