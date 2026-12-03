@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavBar } from '../components/NavBar'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { TitleDetailModal } from '../components/TitleDetailModal'
 import { TitleSlotPickerModal } from '../components/TitleSlotPickerModal'
 import { ACHIEVEMENT_DEFS } from '../config/achievements'
@@ -131,7 +132,11 @@ export function AchievementScreen({ onBack, onHome }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-3 px-5 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが実際に表示される。85件の
+          カードを最後までスクロールした時に末尾のカードがバナーの裏に隠れないよう、
+          バナー分の余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-3 px-5 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">ACHIEVEMENT</h1>
         <p className="text-xs font-bold tabular-nums text-white/40">
           {unlockedCount} / {ACHIEVEMENT_DEFS.length}

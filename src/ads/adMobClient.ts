@@ -201,3 +201,47 @@ export async function hideBannerAd(): Promise<void> {
     activeBanner = null
   }
 }
+
+/**
+ * [第2回post-QA統合ラウンド P0-3] App.tsxの画面遷移useEffectが`void showBannerAd()`/
+ * `void hideBannerAd()`を並行に(待たずに)呼び続けていたため、以下の実機再現可能な
+ * レースが起きていた:
+ *   1. PROFILE表示 → showBannerAd()開始(UMP同意確認→プラグインimport→load→showの
+ *      非同期チェーンは数百ms〜数秒かかる)。
+ *   2. その完了を待たずにDOPA PASS購入画面へ遷移 → hideBannerAd()が呼ばれるが、
+ *      この時点ではまだ`activeBanner`がnull(1.のshowがまだbanner.show()に到達していない)
+ *      ため、`if (!activeBanner) return`で即座に何もせず終わる。
+ *   3. その後1.のshowBannerAd()が完了し、`activeBanner`がセットされてバナーが実際に
+ *      画面上に表示される——しかし現在の画面はもうPASS購入画面であり、これ以降
+ *      誰もhideを呼ばない(2.のhideはもう終わっている)ため、バナーが居残り続ける。
+ * これが「result/challengeResult/passPaywall等、AD_SAFE_SCREENSに含まれない画面にも
+ * バナーが出る」というCEO実機報告の残留(レース)系の原因。
+ *
+ * 修正方針: 「現在望まれている表示状態」を単一のモジュール変数(desiredBannerVisible)で
+ * 管理し、実際のshow/hideのネイティブ呼び出しは直列キュー(bannerReconcileQueue)でしか
+ * 実行しない。キューの各ステップは実行時点の最新のdesiredBannerVisibleを見るため、
+ * 「show実行中に非表示が新たに望まれた」場合でも、そのshowが完了した直後に収束先の
+ * 状態を再確認して必要ならすぐ隠す(上記2.のように古い呼び出しが無力化されたまま
+ * 放置されることがない)。show/hide自体を中断する手段がネイティブ側に無いため、
+ * 「完了を待ってから収束を再確認する」方式で安全側に倒す。
+ */
+let desiredBannerVisible = false
+let bannerReconcileQueue: Promise<void> = Promise.resolve()
+
+function isBannerCurrentlyVisible(): boolean {
+  return activeBanner !== null
+}
+
+export function setBannerVisible(visible: boolean): void {
+  desiredBannerVisible = visible
+  bannerReconcileQueue = bannerReconcileQueue.then(async () => {
+    if (desiredBannerVisible === isBannerCurrentlyVisible()) return
+    if (desiredBannerVisible) {
+      await showBannerAd()
+      // showBannerAd()の非同期チェーン中に非表示へ切り替わっていた場合はここで即座に収束させる。
+      if (!desiredBannerVisible && isBannerCurrentlyVisible()) await hideBannerAd()
+    } else {
+      await hideBannerAd()
+    }
+  })
+}

@@ -6,6 +6,7 @@ import { PassTitleDetailModal } from '../components/PassTitleDetailModal'
 import { SubTitleBadge } from '../components/SubTitleBadge'
 import { TitleBadge } from '../components/TitleBadge'
 import { TitleDetailModal } from '../components/TitleDetailModal'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { ACHIEVEMENT_DEFS, getAchievementDefById } from '../config/achievements'
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { resolveAvatarEmoji } from '../config/profileConfig'
@@ -147,7 +148,11 @@ export function ProfileScreen({
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが実際に表示される。下部まで
+          スクロールした時にボタン等がバナーの裏に隠れないよう、バナー分の余白を確保する
+          (ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         {/* プレイヤーカード */}
         <div
           className={`relative flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl border border-fuchsia-400/20 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-6 py-6 text-center ${

@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { hideBannerAd, showBannerAd, showInterstitialAd } from './ads/adMobClient'
+import { setBannerVisible, showInterstitialAd } from './ads/adMobClient'
 import { Challenge500QaPreviewScreen } from './dev/Challenge500QaPreviewScreen'
 import { EndlessPreviewScreen } from './dev/EndlessPreviewScreen'
 import { FinalTrialPreviewScreen } from './dev/FinalTrialPreviewScreen'
@@ -314,11 +314,11 @@ export default function App() {
    */
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'ios') return
-    if (AD_SAFE_SCREENS.has(screen) && !qaLocalEntitlementRepository.hasEntitlement('AD_FREE')) {
-      void showBannerAd()
-    } else {
-      void hideBannerAd()
-    }
+    // [第2回post-QA統合ラウンド P0-3] 画面遷移ごとに素のshowBannerAd()/hideBannerAd()を
+    // 並行で叩くと、古い呼び出しの完了が新しい画面に追いついてバナーが居残るレースが
+    // 起きる(ads/adMobClient.ts setBannerVisible()のコメント参照)。常にこの1関数だけを
+    // 呼び、実際のネイティブ呼び出し順序の保証はadMobClient側の直列キューに委ねる。
+    setBannerVisible(AD_SAFE_SCREENS.has(screen) && !qaLocalEntitlementRepository.hasEntitlement('AD_FREE'))
   }, [screen])
 
   /**

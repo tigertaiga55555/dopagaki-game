@@ -143,11 +143,27 @@ interface RawTransactionPayload {
  * Appleへ直接pullする。どの環境（Sandbox/Production）のトランザクションかは呼び出し側には
  * わからないため、Appleの推奨どおりProduction→Sandboxの順に試す。
  */
-export async function fetchTransactionInfo(env: AppleIapEnv, transactionId: string, nowMs: number): Promise<AppStoreTransactionInfo | null> {
-  if (!isAppleIapConfigured(env)) return null
-  const jwt = await signAppStoreServerJwt(env, nowMs)
+/**
+ * [第2回post-QA統合ラウンド P0-2] Appleの App Store Server API は、クライアントで
+ * StoreKit2購入(purchaseProduct)が完了した直後の数百ms〜数秒間、同じtransactionIdを
+ * Transaction Info エンドポイントへ問い合わせても一時的に404/見つからない状態になる
+ * ことがある（Apple公式に「結果整合性(eventual consistency)」として知られる既知の挙動で、
+ * ドキュメント上も即時の整合性を保証していない）。これまでは本番→Sandboxの各1回だけの
+ * 単発fetchで、どちらも失敗した場合は即座にapple_lookup_failedとして購入全体を失敗扱い
+ * していた——クライアント側は「StoreKitの購入シートは正常に完了したのに、サーバー検証だけ
+ * 失敗する」という、今回のCEO報告（「購入を完了できませんでした」）と整合する症状になる。
+ * 各エンドポイントに対して短い間隔を空けて複数回リトライし、一時的な遅延を吸収する。
+ */
+const TRANSACTION_INFO_RETRY_DELAYS_MS = [0, 400, 900]
 
-  for (const base of ['https://api.storekit.itunes.apple.com', 'https://api.storekit-sandbox.itunes.apple.com']) {
+async function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function fetchTransactionInfoFromBase(base: string, transactionId: string, jwt: string): Promise<AppStoreTransactionInfo | null> {
+  for (const delayMs of TRANSACTION_INFO_RETRY_DELAYS_MS) {
+    await sleep(delayMs)
     try {
       const res = await fetch(`${base}/inApps/v1/transactions/${encodeURIComponent(transactionId)}`, {
         headers: { Authorization: `Bearer ${jwt}` },
@@ -169,6 +185,17 @@ export async function fetchTransactionInfo(env: AppleIapEnv, transactionId: stri
     } catch {
       continue
     }
+  }
+  return null
+}
+
+export async function fetchTransactionInfo(env: AppleIapEnv, transactionId: string, nowMs: number): Promise<AppStoreTransactionInfo | null> {
+  if (!isAppleIapConfigured(env)) return null
+  const jwt = await signAppStoreServerJwt(env, nowMs)
+
+  for (const base of ['https://api.storekit.itunes.apple.com', 'https://api.storekit-sandbox.itunes.apple.com']) {
+    const info = await fetchTransactionInfoFromBase(base, transactionId, jwt)
+    if (info) return info
   }
   return null
 }

@@ -79,22 +79,33 @@ const VALUE_POINTS: ValuePoint[] = [
  * account_token_unavailable・native_purchase_failedはStoreKitの購入自体が成立していない
  * ため、復元を案内しない。
  */
+/**
+ * [第2回post-QA統合ラウンド P0-2] 第1回QA後の修正では診断ログ(worker側のconsole.error)は
+ * 改善したが、UIに表示される文言自体は理由を問わず数種類の汎用メッセージへ丸められており、
+ * CEOが実機で再現させてもどの理由コードで失敗したのかをその場で確認できなかった
+ * （サーバーログはCEOから見えないため）。各メッセージの末尾に理由コードを常に添えることで、
+ * 次に実機で失敗が再現した場合、画面の文言だけで原因を一意に特定できるようにする
+ * （コード自体はPurchaseFailureReasonの型安全な値のみ――任意文字列や機密情報は出さない）。
+ */
 function describePurchaseFailure(reason: PurchaseFailureReason): string {
+  const suffix = `（コード: ${reason}）`
   switch (reason) {
     case 'account_token_unavailable':
-      return '購入準備に失敗しました。通信状態を確認してもう一度お試しください'
+      return `購入準備に失敗しました。通信状態を確認してもう一度お試しください${suffix}`
     case 'native_purchase_failed':
-      return '購入処理に失敗しました。もう一度お試しください'
+      return `購入処理に失敗しました。もう一度お試しください${suffix}`
     case 'sign_in_required':
-      return '以前のご購入の確認にはサインインが必要です。プロフィール画面でサインイン後、下の「購入情報を復元」をお試しください'
+      return `以前のご購入の確認にはサインインが必要です。プロフィール画面でサインイン後、下の「購入情報を復元」をお試しください${suffix}`
     case 'network_error':
     case 'apple_lookup_failed':
     case 'not_configured':
     case 'identity_deleted':
     case 'token_mismatch':
-      return '購入の確認中に通信エラーが発生しました。少し時間を置いて、下の「購入情報を復元」をお試しください'
+      return `購入の確認中に通信エラーが発生しました。少し時間を置いて、下の「購入情報を復元」をお試しください${suffix}`
+    case 'sandbox_not_allowed':
+      return `この購入はApple Sandbox環境のものと判定され、現在の設定では確認できませんでした。開発側の設定確認が必要です${suffix}`
     default:
-      return '購入を完了できませんでした。しばらくしてから「購入情報を復元」をお試しください'
+      return `購入を完了できませんでした。しばらくしてから「購入情報を復元」をお試しください${suffix}`
   }
 }
 
@@ -154,7 +165,9 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
     const result = await adapter.restorePurchases()
     setBusy(false)
     if (!result.ok) {
-      setRestoreMessage('復元に失敗しました。もう一度お試しください')
+      // [第2回post-QA統合ラウンド P0-2] 購入時のdescribePurchaseFailureと同じ理由で、
+      // 復元失敗時も理由コードを表示する(以前は常に同じ汎用文言で握りつぶしていた)。
+      setRestoreMessage(`復元に失敗しました。もう一度お試しください（コード: ${result.reason}）`)
       return
     }
     if (result.restoredCount > 0) {
