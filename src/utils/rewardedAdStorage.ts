@@ -57,11 +57,13 @@ export function recordRewardedAdViewed(now = Date.now()): number {
 
 /**
  * [Phase11] 実AdMob SDK導入ラウンド: iOSネイティブの実広告視聴後専用。本日の視聴回数だけを
- * 1進め、Heartはgrantしない——実際の付与はGoogleのSSVを経てサーバー側で確定済みで、
- * ads/adMobClient.tsのshowRewardedAdForHeart()が既にapplyServerHeartState()で
- * ローカルキャッシュへ反映している。ここでもgrantRewardedHeart()を呼ぶと、サーバーの
- * 正しい値の上にさらに+1してしまい、二重付与の見た目（表示だけ、実際のD1上の値はズレない）
- * になってしまう。
+ * 1進め、Heartはここではgrantしない——実際の付与はGoogleのSSVを経てサーバー側で確定した
+ * ことをads/adMobClient.tsのshowRewardedAdForHeart()自身が確認済みの上で、その内部で
+ * 既にgrantRewardedHeart()を1回呼んでいる（第2回post-QA統合ラウンド P0-5で、サーバー側の
+ * 絶対値をそのまま上書きする旧方式から、ローカルの値への+1デルタ方式へ変更——ゲームプレイ
+ * 消費を一切知らないサーバー側カウンタの絶対値で上書きすると、「+1ではなく満タン回復した
+ * ように見える」不具合があったため）。ここでもgrantRewardedHeart()を呼ぶと、二重付与に
+ * なってしまう。
  */
 export function recordRewardedAdViewedWithoutGrant(now = Date.now()): void {
   const state = readState(now)

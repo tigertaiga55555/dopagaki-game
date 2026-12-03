@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { authFetch } from '../auth/deviceAuthClient'
 import { getApiOrigin } from '../config/apiOrigin'
 import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId, getTestDeviceIds } from '../config/adMobConfig'
-import { applyServerHeartState } from '../utils/heartRepository'
+import { grantRewardedHeart } from '../utils/heartRepository'
 
 /**
  * [Phase11] 実AdMob SDK導入ラウンド: @capgo/capacitor-admob（CEO承認済み、Capacitor 9
@@ -89,25 +89,53 @@ async function createAdRewardSession(): Promise<string | null> {
   }
 }
 
-/** SSVがサーバー側のgrantHeartを完了するまでに数秒かかることがあるため、短い間隔で数回だけ再取得する。 */
-async function pollServerHeartStateAfterReward(): Promise<boolean> {
+/**
+ * [第2回post-QA統合ラウンド P0-5] 実機で「リワード広告が+1ではなく満タン回復してしまう」
+ * と報告されたバグの根本原因:
+ *
+ * このアプリのHeartは2つの独立したカウンタを持つ——(1) utils/heartRepository.ts の
+ * ローカルカウンタ（DOPA RUSH/ENDLESSのゲームプレイ消費はこちらだけを減らす。
+ * consumeHeart()はサーバーへ一切報告しない、純粋にローカルな実装）と、(2)
+ * worker/entitlementsRepository.ts のサーバー側カウンタ（IAP・広告SSV・シェア報酬の
+ * 付与だけがここを増やし、ゲームプレイ消費では一切減らない。自然回復も独立して進む）。
+ * 以前のpollServerHeartStateAfterReward()は、広告視聴後に単に/api/me/stateが
+ * 返した「サーバーの絶対値」でローカルカウンタを丸ごと上書き(applyServerHeartState)
+ * していた——サーバー側カウンタはゲームプレイ消費を一切知らないため、プレイで
+ * ローカルが減っている間にサーバー側は自然回復で満タン近くまで戻っていることが
+ * ありうる。その状態で広告を1回見ると、ローカルの表示が(+1ではなく)サーバーの
+ * 満タン近い絶対値へ一気に上書きされ、「1回見たら満タン回復した」ように見える。
+ *
+ * もう1つ、独立した不正確さもあった: 旧実装の「synced」判定は「/api/me/stateに
+ * 到達できたか」だけを見ており、実際にSSV経由の付与がその時点までに処理済みかを
+ * 確認していなかった——Google側のSSV到着には数秒以上かかることもあるため、
+ * まだ付与されていない状態でも「成功」として扱ってしまう可能性があった。
+ *
+ * 修正方針: 広告視聴前にサーバー側カウンタの値を記録し、視聴後のポーリングでは
+ * 「その値より実際に増えたか」だけを成功の条件にする(最小限の実証ベースの確認)。
+ * 確認できたら、ローカルカウンタには(サーバーの絶対値で上書きするのではなく)
+ * grantRewardedHeart()と同じ「+1だけ」を適用する——ゲームプレイ消費で既に減っている
+ * ローカルの値を正しく基準にする。
+ */
+async function fetchServerHeartCount(): Promise<number | null> {
+  try {
+    const res = await authFetch(`${getApiOrigin()}/api/me/state`)
+    if (!res.ok) return null
+    const body = (await res.json()) as { ok: boolean; heart?: { count: number } }
+    return body.ok && body.heart ? body.heart.count : null
+  } catch {
+    return null
+  }
+}
+
+/** 広告視聴前のサーバー側Heart数(beforeCount)より実際に増えるまで、短い間隔で数回だけ再確認する。 */
+async function pollForConfirmedHeartGrant(beforeCount: number): Promise<boolean> {
   const delaysMs = [1500, 2000, 2500]
-  let syncedOnce = false
   for (const delayMs of delaysMs) {
     await new Promise((resolve) => setTimeout(resolve, delayMs))
-    try {
-      const res = await authFetch(`${getApiOrigin()}/api/me/state`)
-      if (!res.ok) continue
-      const body = (await res.json()) as { ok: boolean; heart?: { count: number; lastUpdateAt: number } }
-      if (body.ok && body.heart) {
-        applyServerHeartState(body.heart)
-        syncedOnce = true
-      }
-    } catch {
-      // 次のリトライへ。
-    }
+    const count = await fetchServerHeartCount()
+    if (count !== null && count > beforeCount) return true
   }
-  return syncedOnce
+  return false
 }
 
 /** 強制インタースティシャル。表示できない場合もゲーム進行は止めない(呼び出し元は結果を待たず進めてよい)。 */
@@ -145,6 +173,13 @@ export async function showRewardedAdForHeart(): Promise<{ ok: boolean }> {
   const sessionId = await createAdRewardSession()
   if (!sessionId) return { ok: false }
 
+  // [第2回post-QA統合ラウンド P0-5] 「サーバー側カウンタが実際に増えたか」で判定するため、
+  // 広告視聴前のベースラインを先に確定させる。reward-sessionの作成が成功した直後なので
+  // 通常ここは失敗しないが、取れない場合は実際に増えたかを判定できないため安全側でfalseを返す
+  // (ユーザーは「動画を見て+1」をもう一度試せるだけで、ここで誤ってHeartを付与することはない)。
+  const beforeCount = await fetchServerHeartCount()
+  if (beforeCount === null) return { ok: false }
+
   try {
     const { AdMob, AdMobPlusEvents, RewardedAd } = await import('@capgo/capacitor-admob')
     const ad = new RewardedAd({ adUnitId: getRewardedAdUnitId(), serverSideVerification: { customData: sessionId } })
@@ -167,8 +202,13 @@ export async function showRewardedAdForHeart(): Promise<{ ok: boolean }> {
     void rewardHandlePromise.then((handle) => handle.remove())
 
     if (!rewardEarned) return { ok: false }
-    const synced = await pollServerHeartStateAfterReward()
-    return { ok: synced }
+    const granted = await pollForConfirmedHeartGrant(beforeCount)
+    // サーバー側で実際に新規付与が確認できた場合だけ、ローカルの表示カウンタへ+1を適用する
+    // (サーバーの絶対値で上書きするのではない——ゲームプレイ消費で既に減っているローカルの
+    // 値を正しく基準にするため。grantRewardedHeart()はWeb/QAのモック広告経路と全く同じ
+    // 「+1だけ、5の自然回復上限を超えて持てる」関数を再利用する)。
+    if (granted) grantRewardedHeart()
+    return { ok: granted }
   } catch {
     return { ok: false }
   }

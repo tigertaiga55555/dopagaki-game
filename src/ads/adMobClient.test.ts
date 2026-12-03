@@ -205,11 +205,25 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     expect(addListenerMock).not.toHaveBeenCalled()
   })
 
-  it('showRewardedAdForHeart: 視聴完了(reward+dismiss)したらサーバーのsessionIdをSSVのcustomDataへ渡し、/api/me/stateの結果をローカルHeartへ反映する', async () => {
-    // pollServerHeartStateAfterReward()は1500/2000/2500msの実待機を挟むため、デフォルトの5000msでは不足する。
+  /**
+   * [第2回post-QA統合ラウンド P0-5] 旧実装は/api/me/stateの絶対値でローカルHeartを
+   * 丸ごと上書きしていた——ゲームプレイ消費を知らないサーバー側カウンタの値で上書きすると、
+   * 「+1ではなく満タン回復したように見える」不具合があった。新実装は「視聴前のベースラインより
+   * 実際に増えたか」だけをサーバーに確認し、増えていたらローカルへ+1だけを適用する
+   * (ads/adMobClient.ts fetchServerHeartCount/pollForConfirmedHeartGrant参照)。
+   */
+  it('showRewardedAdForHeart: 視聴完了(reward+dismiss)後、サーバー側Heart数が実際に増えたことを確認してからローカルへ+1だけを適用する(サーバーの絶対値では上書きしない)', async () => {
+    // pollForConfirmedHeartGrant()は1500/2000/2500msの実待機を挟むため、デフォルトの5000msでは不足する。
+    let meStateCallCount = 0
     fetchImpl = async (url) => {
       if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-abc' })
-      if (url.includes('/api/me/state')) return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count: 4, lastUpdateAt: 123 } })
+      if (url.includes('/api/me/state')) {
+        meStateCallCount += 1
+        // 1回目(視聴前のベースライン)はまだ4のまま。2回目以降(視聴後のポーリング)で
+        // SSVが到着し5へ増えたことを表す。
+        const count = meStateCallCount === 1 ? 4 : 5
+        return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count, lastUpdateAt: 123 } })
+      }
       return jsonResponse(503, { ok: false, error: 'not_configured' })
     }
 
@@ -221,10 +235,29 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     const lastAdId = Math.max(...constructedAdOpts.keys())
     expect(constructedAdOpts.get(lastAdId)?.serverSideVerification?.customData).toBe('session-abc')
     expect(result).toEqual({ ok: true })
-    expect(localHeartRepository.getHeartCount(123)).toBe(4)
+    // ローカルの初期値(HEART_INITIAL_COUNT=5)に対してちょうど+1(=6)。サーバーが返した
+    // 絶対値(4→5)ではないことを確認する——もし旧実装のままなら5になってしまうはずの値。
+    expect(localHeartRepository.getHeartCount(123)).toBe(6)
   }, 10000)
 
-  it('showRewardedAdForHeart: dismissしたがreward(視聴完了)イベントが来なかった場合はok:falseを返し、/api/me/stateも呼ばない', async () => {
+  it('showRewardedAdForHeart: サーバー側Heart数が視聴前のベースラインより増えなかった場合はok:falseを返し、ローカルへは何も付与しない', async () => {
+    fetchImpl = async (url) => {
+      if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-stale' })
+      // ベースラインも視聴後のポーリングも、常に同じ4のまま(=SSVがまだ到着していない、
+      // またはこの広告の付与自体が実は無かった場合を想定)。
+      if (url.includes('/api/me/state')) return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count: 4, lastUpdateAt: 123 } })
+      return jsonResponse(503, { ok: false, error: 'not_configured' })
+    }
+
+    const { showRewardedAdForHeart } = await import('./adMobClient')
+    const { localHeartRepository } = await import('../utils/heartRepository')
+
+    const result = await showRewardedAdForHeart()
+    expect(result).toEqual({ ok: false })
+    expect(localHeartRepository.getHeartCount(123)).toBe(5) // HEART_INITIAL_COUNT、何も変化していない
+  }, 10000)
+
+  it('showRewardedAdForHeart: dismissしたがreward(視聴完了)イベントが来なかった場合はok:falseを返し、視聴前のベースライン取得1回だけで以降のポーリングは行わない', async () => {
     const meStateCalls: string[] = []
     fetchImpl = async (url) => {
       if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-xyz' })
@@ -239,6 +272,7 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     const { showRewardedAdForHeart } = await import('./adMobClient')
     const result = await showRewardedAdForHeart()
     expect(result).toEqual({ ok: false })
-    expect(meStateCalls).toHaveLength(0)
+    // 視聴前のベースライン取得の1回だけ(reward未発火のため、視聴後のポーリングには進まない)。
+    expect(meStateCalls).toHaveLength(1)
   })
 })
