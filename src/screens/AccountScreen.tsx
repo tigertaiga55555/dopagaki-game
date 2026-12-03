@@ -44,7 +44,12 @@ export function AccountScreen({ onBack, onHome }: Props) {
     setConfirmingDeletion(null)
     if (result.ok) {
       setDisplay(null)
-      setMessage('削除が完了しました')
+      setMessage('削除が完了しました。ホームに戻ります')
+      // [第2回post-QA統合ラウンド P0-4] ローカルキャッシュ一括削除(clearAllDopagakiLocalState)
+      // の直後にこの画面に留まり続けると、画面内のまだ古い値を保持したstate(profile等、
+      // マウント時に一度だけ読み込んだもの)が一瞬古いまま見える可能性がある。ホームへ戻す
+      // ことで、次に各画面を開いた時には必ず削除後の空の状態から再読み込みされる。
+      onHome()
     } else {
       setMessage('削除に失敗しました。通信状態を確認し、もう一度お試しください')
     }
@@ -159,8 +164,8 @@ export function AccountScreen({ onBack, onHome }: Props) {
           title={confirmingDeletion === 'account' ? 'アカウントを完全に削除しますか？' : 'この端末のデータを削除しますか？'}
           body={
             confirmingDeletion === 'account'
-              ? '連携している全ての端末のプレイ記録・フレンド関係・購入情報の紐付けが削除されます。元に戻せません。'
-              : 'この端末のプレイ記録・フレンド関係が削除されます。元に戻せません。'
+              ? '連携している全ての端末のプレイ記録・実績・Heart・フレンド関係・購入情報の紐付けがサーバーとこの端末の両方から削除され、この端末はサインアウトされます。元に戻せません。(※Apple/Googleでの購入履行記録自体は、Apple/Googleの規約により削除できません。DOPA PASS等の利用権は失われます)'
+              : 'この端末のプレイ記録・実績・Heart・フレンド関係がサーバーとこの端末の両方から削除されます。他の端末やアカウント本体には影響しません。元に戻せません。'
           }
           busy={deleting}
           onConfirm={() => void handleConfirmDeletion()}

@@ -1,5 +1,6 @@
 import { getApiOrigin } from '../config/apiOrigin'
 import { clearAccountDisplayState, recordProviderSignIn } from '../utils/accountStorage'
+import { clearAllDopagakiLocalState } from '../utils/localStateReset'
 import { adoptSignedInToken, authFetch, clearDeviceCredential } from './deviceAuthClient'
 
 /**
@@ -126,6 +127,12 @@ export async function deleteThisDevice(): Promise<{ ok: boolean }> {
     if (!res.ok || !body?.ok) return { ok: false }
     clearDeviceCredential()
     clearAccountDisplayState()
+    // [第2回post-QA統合ラウンド P0-4] worker/accountDeletion.tsのサーバー側削除自体は
+    // 元から正しく全テーブルを消していた。実機で「実績/Heartが消えていない」と見えた
+    // 原因は、クライアント側が認証トークンとサインイン表示状態の2キーしか消しておらず、
+    // 実績・Heart・プロフィール・PASS状態等のローカルキャッシュがサーバーの削除後も
+    // 端末に残り続けていたこと(utils/localStateReset.ts参照)。
+    clearAllDopagakiLocalState()
     return { ok: true }
   } catch {
     return { ok: false }
@@ -143,6 +150,8 @@ export async function deleteSignedInAccount(): Promise<{ ok: boolean }> {
     if (!res.ok || !body?.ok) return { ok: false }
     clearDeviceCredential()
     clearAccountDisplayState()
+    // [第2回post-QA統合ラウンド P0-4] deleteThisDevice()と同じ理由(utils/localStateReset.ts参照)。
+    clearAllDopagakiLocalState()
     return { ok: true }
   } catch {
     return { ok: false }

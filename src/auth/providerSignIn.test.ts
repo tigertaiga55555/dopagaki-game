@@ -145,9 +145,18 @@ describe('providerSignIn (Google/Apple Sign-In: nonce -> google/apple -> link)',
     await completeSignIn('google', idToken)
     expect(getAccountDisplayState()).not.toBeNull()
 
+    // [第2回post-QA統合ラウンド P0-4] 実績/Heart等、auth以外のdopagaki:キーも
+    // 成功時に一括で消えることを確認する(utils/localStateReset.ts)。
+    localStorage.setItem('dopagaki:achievementUnlocksV1', '["dopa500"]')
+    localStorage.setItem('dopagaki:heartStateV1', '{"count":5}')
+    localStorage.setItem('unrelated:not-ours', 'keep-me')
+
     const result = await deleteThisDevice()
     expect(result).toEqual({ ok: true })
     expect(getAccountDisplayState()).toBeNull()
+    expect(localStorage.getItem('dopagaki:achievementUnlocksV1')).toBeNull()
+    expect(localStorage.getItem('dopagaki:heartStateV1')).toBeNull()
+    expect(localStorage.getItem('unrelated:not-ours')).toBe('keep-me')
   })
 
   it('deleteThisDevice: サーバーが失敗を返した場合はローカルキャッシュを消さない', async () => {
@@ -178,9 +187,11 @@ describe('providerSignIn (Google/Apple Sign-In: nonce -> google/apple -> link)',
     }
     const { completeSignIn, deleteSignedInAccount } = await import('./providerSignIn')
     await completeSignIn('google', idToken)
+    localStorage.setItem('dopagaki:profileV1', '{"nickname":"foo"}')
 
     const result = await deleteSignedInAccount()
     expect(result).toEqual({ ok: true })
     expect(getAccountDisplayState()).toBeNull()
+    expect(localStorage.getItem('dopagaki:profileV1')).toBeNull()
   })
 })
