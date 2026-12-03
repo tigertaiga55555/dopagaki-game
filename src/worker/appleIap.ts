@@ -233,6 +233,93 @@ function bytesToUuid(bytes: Uint8Array): string {
 }
 
 /**
+ * [token_mismatch調査] 診断ログ専用のハッシュ化。SHA-256の先頭16文字(hex)だけを使う——
+ * 「2つの値が同じだったか」を後から確認できれば十分で、元の値（トークン・transactionId）を
+ * 復元できる必要は一切ない。生のトークン値やtransactionIdをログ・DBへそのまま出さないための
+ * 唯一の目的で、これ以外の場所（認可判定等）では使わない。
+ */
+export async function diagnosticHash(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16)
+}
+
+interface VerifyDiagnosticRow {
+  stage: 'token_issued' | 'new_purchase_mismatch' | 'restore_rescue_miss' | 'restore_rescue_hit'
+  environment: string | null
+  identityKind: 'device' | 'account'
+  tokenPresent: boolean | null
+  tokenLength: number | null
+  expectedTokenHash: string
+  actualTokenHash: string | null
+  purchaseDateMs: number | null
+  nowMs: number
+  transactionIdHash: string | null
+  originalTransactionIdHash: string | null
+}
+
+/**
+ * [token_mismatch調査] 購入検証フローの実際の挙動を、秘密情報・トークン生値を一切含まない
+ * 形（ハッシュ・真偽値・タイムスタンプのみ）でiap_verify_diagnostics（migrations/0017）へ
+ * 記録する。原因を仮説で決めつけて再修正→CEOに再テストを依頼することを避け、実際のログに
+ * 基づいて特定するための一時的な計測——購入の成否判定には一切関与しない（この関数の呼び出しを
+ * 全て削除しても、購入・復元のロジックは1行も変わらない）。書き込み失敗は握りつぶす
+ * （診断の都合で本来の購入フローを止めてはならない）。
+ */
+async function recordVerifyDiagnostic(db: D1Database, row: VerifyDiagnosticRow): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO iap_verify_diagnostics
+           (created_at, stage, environment, identity_kind, token_present, token_length, expected_token_hash, actual_token_hash, purchase_date_ms, now_ms, transaction_age_ms, transaction_id_hash, original_transaction_id_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        row.nowMs,
+        row.stage,
+        row.environment,
+        row.identityKind,
+        row.tokenPresent === null ? null : row.tokenPresent ? 1 : 0,
+        row.tokenLength,
+        row.expectedTokenHash,
+        row.actualTokenHash,
+        row.purchaseDateMs,
+        row.nowMs,
+        row.purchaseDateMs != null ? row.nowMs - row.purchaseDateMs : null,
+        row.transactionIdHash,
+        row.originalTransactionIdHash,
+      )
+      .run()
+  } catch (error) {
+    console.error('iap_verify_diagnostic_write_failed', { message: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/**
+ * [token_mismatch調査] GET /api/iap/app-account-token が呼ばれた時点のidentityを記録する。
+ * 後で検証失敗時の診断行と時系列・ハッシュを突き合わせることで、「購入開始時に発行した
+ * identityと、検証時に期待するidentityが本当に同じだったか」（ゲスト→ログイン、デバイス
+ * 再登録等による識別子の変化）を実ログから確認できるようにする。
+ */
+export async function recordTokenIssued(db: D1Database, auth: AuthContext, expectedToken: string, nowMs: number): Promise<void> {
+  await recordVerifyDiagnostic(db, {
+    stage: 'token_issued',
+    environment: null,
+    identityKind: auth.accountId ? 'account' : 'device',
+    tokenPresent: null,
+    tokenLength: null,
+    expectedTokenHash: await diagnosticHash(expectedToken),
+    actualTokenHash: null,
+    purchaseDateMs: null,
+    nowMs,
+    transactionIdHash: null,
+    originalTransactionIdHash: null,
+  })
+}
+
+/**
  * RFC4122 UUID v5（namespace+nameのSHA-1ハッシュ）。同じidentity文字列からは常に
  * 同じUUIDが決定的に導出されるため、サーバー側に「このユーザーのappAccountTokenは何か」を
  * 別途保存する必要がない——購入検証時に、今の認証済みidentityから同じ計算をもう一度行う
@@ -306,6 +393,22 @@ export async function verifyAndGrantPurchase(
   // ため再現しなかった）。UUID自体の値の比較であることに変わりはなく、照合の厳格さは
   // 一切緩めていない——大文字小文字を無視しただけの正規化。
   if (info.appAccountToken?.toLowerCase() !== expectedToken.toLowerCase()) {
+    // [token_mismatch調査] 大文字小文字の正規化後もなお実機でtoken_mismatchが再現したため、
+    // 仮説の積み重ねをやめ、実際のApple取引情報に基づく診断記録を残す（詳細はmigrations/0017・
+    // recordVerifyDiagnosticのコメント参照。生のトークン値・transactionIdは一切保存しない）。
+    await recordVerifyDiagnostic(db, {
+      stage: 'new_purchase_mismatch',
+      environment: info.environment,
+      identityKind: auth.accountId ? 'account' : 'device',
+      tokenPresent: info.appAccountToken != null,
+      tokenLength: info.appAccountToken?.length ?? null,
+      expectedTokenHash: await diagnosticHash(expectedToken),
+      actualTokenHash: info.appAccountToken ? await diagnosticHash(info.appAccountToken.toLowerCase()) : null,
+      purchaseDateMs: info.purchaseDate,
+      nowMs,
+      transactionIdHash: await diagnosticHash(info.transactionId),
+      originalTransactionIdHash: await diagnosticHash(info.originalTransactionId),
+    })
     return handleRestoreOnTokenMismatch(db, auth, info, nowMs)
   }
 
@@ -373,6 +476,23 @@ async function handleRestoreOnTokenMismatch(
     .prepare(`SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?`)
     .bind(info.transactionId, info.originalTransactionId)
     .first()
+  // [token_mismatch調査] この取引(transaction_id/original_transaction_id)が、過去に一度でも
+  // 「このWorker自身が正規に検証済み」の記録として存在するか（＝過去のSandbox購入が今回の
+  // 検証失敗の裏で既に成立・記録されていて、今回はただのrestore再送だったのか／本当に
+  // 一度も記録されたことのない新規取引なのか）を実データで確認するための診断記録。
+  await recordVerifyDiagnostic(db, {
+    stage: existingForTransaction ? 'restore_rescue_hit' : 'restore_rescue_miss',
+    environment: info.environment,
+    identityKind: auth.accountId ? 'account' : 'device',
+    tokenPresent: info.appAccountToken != null,
+    tokenLength: info.appAccountToken?.length ?? null,
+    expectedTokenHash: await diagnosticHash(await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))),
+    actualTokenHash: info.appAccountToken ? await diagnosticHash(info.appAccountToken.toLowerCase()) : null,
+    purchaseDateMs: info.purchaseDate,
+    nowMs,
+    transactionIdHash: await diagnosticHash(info.transactionId),
+    originalTransactionIdHash: await diagnosticHash(info.originalTransactionId),
+  })
   if (!existingForTransaction) return { ok: false, reason: 'token_mismatch' }
 
   // こちらもverifyAndGrantPurchase本体と同じ理由で、Apple側へのネットワーク往復中に

@@ -29,7 +29,13 @@ import {
   type AuthProvider,
 } from './providerAuth'
 import { consumeHeart, getEffectiveHeartState, getPassState, grantPass, grantShareReward, promoteDeviceToAccount } from './entitlementsRepository'
-import { deriveAppAccountToken, expectedAppAccountTokenIdentity, revokePassForOriginalTransaction, verifyAndGrantPurchase } from './appleIap'
+import {
+  deriveAppAccountToken,
+  expectedAppAccountTokenIdentity,
+  recordTokenIssued,
+  revokePassForOriginalTransaction,
+  verifyAndGrantPurchase,
+} from './appleIap'
 import { createRewardSession, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
@@ -1105,6 +1111,10 @@ async function handleGetIapAppAccountToken(request: Request, env: Env): Promise<
   if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
 
   const token = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+  // [token_mismatch調査] 購入開始時に発行したidentity/tokenを記録しておき、検証失敗時の
+  // 診断記録と突き合わせることで「購入開始から検証までの間にidentityが変化していないか」を
+  // 実ログから確認できるようにする（recordTokenIssuedのコメント参照、秘密情報は含まない）。
+  await recordTokenIssued(env.CHALLENGE_DB, auth, token, Date.now())
   return json({ ok: true, appAccountToken: token }, 200)
 }
 

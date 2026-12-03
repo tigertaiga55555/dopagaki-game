@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - claude/dopagaki-game-v1-pewz92
+  # [token_mismatch調査] 通常のpush以外に、D1(CHALLENGE_DB)のiap_verify_diagnostics
+  # （migrations/0017、秘密情報・トークン生値は一切含まない診断専用テーブル）を
+  # 手動で確認したい時に、コード変更なしで同じパイプラインを起動できるようにする。
+  # 末尾の"Dump IAP verify diagnostics"ステップがworkflow_dispatch時のみ実行される。
+  workflow_dispatch: {}
 
 jobs:
   preview:
@@ -894,3 +899,34 @@ jobs:
           else
             echo "✅ Battle用D1テーブル（migrations/0004）が実PreviewのCHALLENGE_DBバインディング経由で読み取れることを確認しました。"
           fi
+
+      - name: Dump IAP verify diagnostics (manual dispatch only, token_mismatch investigation)
+        if: github.event_name == 'workflow_dispatch' && steps.d1_setup.outputs.d1_available == 'true' && steps.d1_migrate.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # [token_mismatch調査専用] migrations/0017で作ったiap_verify_diagnostics
+          # （ハッシュ・真偽値・タイムスタンプのみ、秘密情報・トークン生値は一切含まない）を、
+          # コードを変更せずに手動(workflow_dispatch)でいつでも確認できるようにする。このステップは
+          # 通常のpushトリガーでは実行されない（if条件参照）。SQLは固定文字列で、このテーブルの
+          # SELECTだけに限定している（任意SQL実行エンドポイントにはしない）。
+          {
+            echo "## iap_verify_diagnostics（直近30件、token_mismatch調査専用・秘密情報/生トークン値は含まない）"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          npx wrangler d1 execute CHALLENGE_DB --remote --json --command \
+            "SELECT id, created_at, stage, environment, identity_kind, token_present, token_length, expected_token_hash, actual_token_hash, purchase_date_ms, now_ms, transaction_age_ms, transaction_id_hash, original_transaction_id_hash FROM iap_verify_diagnostics ORDER BY created_at DESC LIMIT 30" \
+            > diagnostics-output.json 2> diagnostics-stderr.log || true
+
+          echo "----- wrangler d1 execute stdout -----"
+          cat diagnostics-output.json || true
+          echo "----- wrangler d1 execute stderr -----"
+          cat diagnostics-stderr.log || true
+
+          {
+            echo '```json'
+            cat diagnostics-output.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
