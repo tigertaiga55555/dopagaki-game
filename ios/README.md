@@ -351,22 +351,49 @@ P0-4は呼び出し側のクライアントコードのみが原因だったた�
 
 ## App Store スクリーンショット素材（第2回post-QA統合ラウンド P5-15）
 
-CEO指定の「VS BOAT風」参照画像はこのセッションの会話コンテキストには残っていない
-（会話圧縮で失われた）ため、正確なスタイル再現は保証できない——あくまで
-「実際の画面からの第一稿」として、Playwright（`/opt/pw-browsers/chromium`）で
-iPhone 6.7"/6.5"クラスのApp Store審査提出用サイズ（論理解像度430×932、
-`deviceScaleFactor: 3`＝出力1290×2796px）で5枚撮影し、各画面に短い日本語
-キャプション帯を合成したものをCEOへ送付済み（ホーム/DOPA RUSHの実プレイ画面/
-ACHIEVEMENT（レアリティ演出）/ENDLESS難易度選択/BATTLE選択）。
+**修正履歴**: 最初に送付した5枚（ホーム画面/ACHIEVEMENT一覧/ENDLESS難易度選択/
+BATTLE選択等のメニュー画面中心・キャプションも独自案）はCEO指定と一致しておらず、
+コーディネーターの指摘を受けて全面的に撮り直した。古い5枚は破棄済み・CEOにも
+差し替えを送付済み。以下は撮り直し後（最終版）の記録。
 
-**撮影時の注意点（次回以降のため記録）**: ローカルで`npm run build`を素で実行
-すると、`vite.config.ts`の`isProductionBuild()`が`VERCEL_ENV`/`WORKERS_CI_BRANCH`
-のどちらも無い環境を「Production外」と判定し、`__DOPAGAKI_PREVIEW_ENABLED__`が
-`true`のままになる——その結果、本来ユーザーには見えないはずの🔧QAボタン
-（Preview専用のQAパネル入口）がホーム画面に映り込んでしまう。審査提出用の
-実画面を撮る時は、`WORKERS_CI_BRANCH=main npm run build`としてから
-`npm run preview`で配信すること（`.github/workflows`の実際のProduction
-ビルドが設定するのと同じ変数）。
+**CEO指定の5画面・5キャプション（原文どおり使用）**:
+| # | 画面（必ず実プレイ中、メニューではない） | キャプション |
+| --- | --- | --- |
+| 1 | DOPA RUSH 実プレイ | 60秒で、ドパガキ度100%を目指せ。 |
+| 2 | トリック問題画面（SKIP/GO待ち・文字と図形が食い違う問題等） | 素早く、正確に。指示を見逃すな。 |
+| 3 | OVERDRIVE演出 | 100%は、まだ通過点。 |
+| 4 | ENDLESS 実プレイ（難易度選択画面ではない） | 一度のミスも許されない。 |
+| 5 | ONLINE BATTLE 実際の1vs1対戦中（マッチング画面ではない） | 世界中のドパガキと1対1。 |
+
+**ネタバレ防止**: ACHIEVEMENT一覧は一切使用しない（LIMIT BREAKER等の称号名が
+写り込みFINAL/LIMIT BREAK/500%のネタバレになるため）。OVERDRIVEは専用のQA
+確認画面（`dev/OverdrivePreviewScreen.tsx`、`?preview=overdrive`）を使用——
+このプレビュー自体が119%で止まるよう意図的に設計されており（120%以降の
+FINAL DOPA TRIALには一切到達しない）、ネタバレにならない黄金OVERDRIVE演出
+だけを安全に撮影できる。
+
+**撮影方法**: 5枚とも`npx wrangler dev`（ローカルでWorker本体・D1・Durable
+Objectsをフル再現する開発サーバー、`http://localhost:8787`）に対してPlaywright
+（`/opt/pw-browsers/chromium`、iPhone 6.7"/6.5"クラス=論理解像度430×932・
+`deviceScaleFactor: 3`＝出力1290×2796px）で撮影した、実際の動作画面。
+ONLINE BATTLE（#5）は2つの独立したブラウザコンテキストを同時に`世界対戦`へ
+参加させ、実際にマッチングさせた上で一方の画面を撮影——スタブ・モックは
+一切使っていない。各画面にCEO指定のキャプション文言を、画面下部の半透明
+グラデーション帯（濃紺〜黒、派手な装飾は加えない）として合成した。
+
+**撮影時の注意点（次回以降のため記録）**:
+- ローカルで`npm run build`を素で実行すると、`vite.config.ts`の
+  `isProductionBuild()`が`VERCEL_ENV`/`WORKERS_CI_BRANCH`のどちらも無い環境を
+  「Production外」と判定し、`__DOPAGAKI_PREVIEW_ENABLED__`が`true`のままになる
+  ——ホーム画面等では本来ユーザーに見えないはずの🔧QAボタンが映り込む。
+  （ホーム画面を撮る場合は）`WORKERS_CI_BRANCH=main npm run build`としてから
+  配信すること。ただし今回の最終5枚はホーム画面を含まないため、この問題には
+  該当しない。
+- `?preview=overdrive`・`?preview=endless`自体がPreview専用QA画面のため、
+  逆に`__DOPAGAKI_PREVIEW_ENABLED__=true`のビルドが必要（Productionビルドだと
+  これらのルート自体に到達できない）。それぞれの画面が独自に表示する
+  「🔧 ... PREVIEW（本番には出ません）」という小さな注記は、撮影スクリプト側で
+  非表示にしてから撮影している（実装自体は変更していない）。
 
 実際にApp Store Connectへ提出する最終素材（正確な配置・文言・「VS BOAT」との
 比較調整）はCEOの確認・差し替えが必要——このラウンドの成果物は叩き台。
