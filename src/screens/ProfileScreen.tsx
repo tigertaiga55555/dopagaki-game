@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavBar } from '../components/NavBar'
+import { getApiOrigin } from '../config/apiOrigin'
 import { DopaPassBadge } from '../components/DopaPassBadge'
 import { PassTitleBadge } from '../components/PassTitleBadge'
 import { PassTitleDetailModal } from '../components/PassTitleDetailModal'
@@ -305,6 +306,24 @@ export function ProfileScreen({
           >
             参加したChallenge
           </button>
+        </div>
+
+        {/* [第2回post-QA統合ラウンド P3-11] 利用規約・プライバシーポリシー・お問い合わせへの
+            導線。ログイン不要で誰でも開ける場所（PROFILE末尾）に置く。Worker側が返す素の
+            HTML（legalPages.ts）を、APIと同じオリジン（getApiOrigin()、Web/iOSどちらでも
+            正しいオリジンに解決される）で開く。 */}
+        <div className="flex w-full max-w-xs flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[11px] text-white/40">
+          <a href={`${getApiOrigin()}/legal/terms`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
+            利用規約
+          </a>
+          <span aria-hidden>・</span>
+          <a href={`${getApiOrigin()}/legal/privacy`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
+            プライバシーポリシー
+          </a>
+          <span aria-hidden>・</span>
+          <a href={`${getApiOrigin()}/support`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
+            お問い合わせ
+          </a>
         </div>
       </div>
 

@@ -221,17 +221,27 @@ describe('worker fetch handler: /.well-known/apple-app-site-association（iOS化
 })
 
 describe('worker fetch handler: プライバシーポリシー・利用規約・サポートページ（iOS化ラウンド、作業B-6）', () => {
-  it('/legal/privacy, /legal/terms, /supportはいずれも200・text/html、ドラフト表記を含む（規約2つのみ）', async () => {
+  it('/legal/privacy, /legal/terms, /supportはいずれも200・text/html（ドラフト表記は含まない、内容監査済み）', async () => {
     for (const path of ['/legal/privacy', '/legal/terms']) {
       const res = await worker.fetch(new Request(`https://example.com${path}`), {})
       expect(res.status).toBe(200)
       expect(res.headers.get('content-type')).toContain('text/html')
       const html = await res.text()
-      expect(html).toContain('この文書はドラフトです')
+      expect(html).not.toContain('この文書はドラフトです')
     }
     const supportRes = await worker.fetch(new Request('https://example.com/support'), {})
     expect(supportRes.status).toBe(200)
     expect(supportRes.headers.get('content-type')).toContain('text/html')
+  })
+
+  it('[第2回post-QA統合ラウンド P3-11] プライバシーポリシー・利用規約は、退会・データ削除の実際の挙動を明記している', async () => {
+    const privacyHtml = await (await worker.fetch(new Request('https://example.com/legal/privacy'), {})).text()
+    expect(privacyHtml).toContain('退会・データ削除について')
+    expect(privacyHtml).toContain('この端末のデータを削除')
+    expect(privacyHtml).toContain('アカウントを完全に削除')
+
+    const termsHtml = await (await worker.fetch(new Request('https://example.com/legal/terms'), {})).text()
+    expect(termsHtml).toContain('アカウント・データの削除について')
   })
 
   it('[Phase12] プライバシーポリシーは、実装済みのDOPA PASS(IAP)・AdMob・サインインの情報取り扱いを明記している(未実装扱いの記載を残さない)', async () => {
