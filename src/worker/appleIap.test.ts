@@ -179,6 +179,38 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(true)
   })
 
+  it('grants DOPA_PASS when Apple echoes the appAccountToken back in uppercase (real-device token_mismatch regression, Swift UUID.uuidString is uppercase)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-uppercase')
+    const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity(auth))
+    expect(expectedToken).toBe(expectedToken.toLowerCase()) // サーバー導出は常に小文字
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-uppercase-1',
+              originalTransactionId: 'txn-uppercase-1',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: expectedToken.toUpperCase(), // AppleがSwiftのUUID.uuidString表現で返すケース
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, testEnv, auth, 'txn-uppercase-1', Date.now())
+    expect(result).toEqual({ ok: true, alreadyProcessed: false })
+    const pass = await getPassState(db as never, auth)
+    expect(pass.owned).toBe(true)
+  })
+
   it('rejects a transaction whose appAccountToken belongs to a different identity (anti-impersonation, signed-in caller)', async () => {
     const db = createAuthFakeD1Database()
     const auth = accountAuth(db, 'pid-1', 'account-1')

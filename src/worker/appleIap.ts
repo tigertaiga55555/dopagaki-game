@@ -296,7 +296,16 @@ export async function verifyAndGrantPurchase(
 
   const expectedIdentity = expectedAppAccountTokenIdentity(auth)
   const expectedToken = await deriveAppAccountToken(expectedIdentity)
-  if (info.appAccountToken !== expectedToken) {
+  // [token_mismatch根本原因] StoreKit2のpurchaseOptions(.appAccountToken(UUID))へ渡す際、
+  // @capgo/native-purchasesのiOS実装はUUID(uuidString:)でSwiftのUUID型に変換してから
+  // 渡す。AppleのApp Store Server APIがこのJWS内のappAccountTokenを返す際、SwiftのUUID型を
+  // 経由した値は大文字のuuidString表現で埋め込まれる——一方deriveAppAccountToken()が
+  // サーバー側で決定的に導出する値は常に小文字。両者は値として同一のUUIDでも文字列としては
+  // 一致せず、実機の本番トランザクションで初めてこの大文字小文字差が可視化された
+  // （ユニットテストはこれまで両辺とも小文字のderiveAppAccountToken()の出力同士を比較していた
+  // ため再現しなかった）。UUID自体の値の比較であることに変わりはなく、照合の厳格さは
+  // 一切緩めていない——大文字小文字を無視しただけの正規化。
+  if (info.appAccountToken?.toLowerCase() !== expectedToken.toLowerCase()) {
     return handleRestoreOnTokenMismatch(db, auth, info, nowMs)
   }
 
