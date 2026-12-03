@@ -30,9 +30,17 @@ const TICK_MS = 1000
  * を追加した（既存の「ハート自体をタップ」でも同じ詳細モーダルが開く挙動は維持しつつ、
  * 「＋」を一次的な見た目のaffordanceにする、というユーザー指示）。DOPA RUSH等の一次CTA
  * （rounded-2xl・py-4以上の大ボタン）より明確に控えめなサイズ（24px角丸circle・text-xs）に
- * 留める。②5枠超過時の「+N」オーバーフローバッジ（既存、琥珀/rose系の数字バッジ）とは
- * 色・形の両方で混同しないよう、この「＋」はニュートラルな白系の丸ボタンにする。
+ * 留める。この「＋」はニュートラルな白系の丸ボタンにする。
  * ③空枠は左・満枠は右（isHeartSlotFilledAt、heartDisplay.ts側の純粋関数）。
+ *
+ * [第2回post-QA統合ラウンド P1-6] CEO決定（Plan C）: 以前はここに5枠超過時の「+N」
+ * テキストバッジ（琥珀/rose系の数字）を表示していたが、桁数が増えるほど幅が伸び、
+ * 極端な所持数(例: +99)でFRIENDS/回復タイマー表示と衝突しうる実機問題があった。
+ * 「+N」テキストを完全に廃止し、代わりに5枠のハート自体の色をHeartIcon.tsxの
+ * tone='overflow'（赤紫系、CEO指示:「シアンではなく赤紫系」）へ切り替えるだけにする
+ * ——5枠という固定表示の幅は所持数に関わらず変わらないため、衝突する余地が構造的に
+ * 無くなる。既存の「＋」ボタン自体はそのまま残す（CEO指示）。DOPA PASS所有者の
+ * 「∞ HEART」表示（unlimited分岐）は無変更。
  */
 export function HeartDisplay({
   unlimited = false,
@@ -83,9 +91,13 @@ export function HeartDisplay({
             >
               <span className="flex items-center gap-0.5">
                 {Array.from({ length: view.totalSlots }, (_, index) => (
-                  <HeartIcon key={index} filled={isHeartSlotFilledAt(view, index)} size={20} />
+                  <HeartIcon
+                    key={index}
+                    filled={isHeartSlotFilledAt(view, index)}
+                    size={20}
+                    tone={view.overflow > 0 ? 'overflow' : 'normal'}
+                  />
                 ))}
-                {view.overflow > 0 && <span className="ml-0.5 text-sm font-black tabular-nums text-rose-300">+{view.overflow}</span>}
               </span>
               <span
                 aria-hidden="true"

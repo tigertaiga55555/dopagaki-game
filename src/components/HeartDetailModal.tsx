@@ -83,11 +83,11 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
           ×
         </button>
         <div className="mb-3 flex items-center justify-center gap-1">
-          <HeartIcon filled size={28} />
+          <HeartIcon filled size={28} tone={!unlimited && count > HEART_CAP ? 'overflow' : 'normal'} />
           {unlimited ? (
             <span className="text-2xl font-black text-amber-300">∞ HEART / DOPA PASS</span>
           ) : (
-            <span className="text-2xl font-black tabular-nums text-white">
+            <span className={`text-2xl font-black tabular-nums ${count > HEART_CAP ? 'text-fuchsia-300' : 'text-white'}`}>
               {count} <span className="text-sm font-bold text-white/40">/ {HEART_CAP}</span>
             </span>
           )}

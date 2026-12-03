@@ -4,8 +4,15 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<!-- [第2回post-QA統合ラウンド P1-7] 実機でiPhoneホーム画面上のアイコン名が
+	     「ドパガキゲーム」(6文字)だと省略(…)されて見づらいというCEO指示への対応。
+	     CFBundleDisplayNameはホーム画面アイコンのラベルにのみ影響する値——App Store
+	     掲載名(fastlane/metadata側のname、App Store Connect側の設定)・アプリ内の
+	     タイトル表示(TitleScreen.tsx等の文言)・Bundle ID/Product IDには一切影響しない。
+	     CFBundleName($(PRODUCT_NAME)、実行ファイル名等に使われる別の値)もここでは
+	     触れていない。 -->
 	<key>CFBundleDisplayName</key>
-        <string>ドパガキゲーム</string>
+        <string>ドパガキ</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
