@@ -128,7 +128,7 @@ CEOの追加作業は不要。
 
 | 項目 | 現状 | 必要な対応 |
 | --- | --- | --- |
-| プライバシーポリシーURL | `/legal/privacy`は実装済みだが、本文冒頭に「この文書はドラフトです。公開前に法務確認が必要です。」という明示的な注記が入っている（`src/worker/legalPages.ts`、意図的——AIが法的文書の最終確認を代行できないための安全策） | **CEOの判断が必要**: このドラフト注記が入ったままGoogleの審査（OAuth同意画面を「本番公開」ステータスへ移行する場合）に出すと、「実在する完成されたポリシーではない」と判定され却下される可能性が高い。法務確認を経て注記を外すか、却下を承知の上で進めるかはCEOが決定する事項——このラウンドでは注記を無断で削除していない |
+| プライバシーポリシーURL | **解決済み（第2回post-QA統合ラウンド P3-11、CEO承認済み）**: `/legal/privacy`・`/legal/terms`からドラフト注記を撤去し、退会・データ削除/不正利用対策/知的財産権の実態に即した内容を加筆済み（`src/worker/legalPages.ts`）。このVer.6 Preview Worker上では対応不要 | 下記「dopagakigame.comに対するGoogleブランディング確認の指摘」参照——`dopagakigame.com`（本番Ver.5）側には legalPages機能自体が存在しないため、別途CEO対応が必要 |
 | ユーザーサポートメール | 未設定（`/support`ページ自体が「お問い合わせ先は、CEOによる設定が必要です（現時点ではプレースホルダーです）」と明記） | Google Cloud ConsoleのOAuth同意画面に実在するサポートメールアドレスを入力する必要がある（存在しないアドレスを創作することはできない） |
 | ホームページURL | 現在のPreview Worker URL（`https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev/`、SPAのルート）をそのまま使える | 対応不要（本番カットオーバー時はドメインが変わる点に注意） |
 | 認可済みドメイン | 上記ドメインをGoogle Cloud Consoleへ登録する必要がある | CEO操作（Search Console等によるドメイン所有権確認を含む場合がある） |
@@ -143,6 +143,41 @@ CEOの追加作業は不要。
 Googleアカウントでのサインイン自体は問題なく動作する（ただし「このアプリは
 Googleで確認されていません」という警告画面がテスターに表示される——動作上の
 不具合ではなく、Googleの仕様どおりの挙動）。
+
+### dopagakigame.comに対するGoogleブランディング確認の指摘（第2回post-QA統合ラウンド P3-12）
+
+CEOより、Googleのブランディング確認（OAuth同意画面の審査）が
+`dopagakigame.com/legal/privacy`・`dopagakigame.com/legal/terms`に対して
+「プライバシーポリシーへのリンクがホームページに無い」「プライバシーポリシーURLが
+応答しない」「内容が不十分」「ホームページがログインページと誤認識される」
+という指摘を返した、との報告を受けた。
+
+**根本原因を特定した（コードで直接は修正できない）**: `dopagakigame.com`は
+`main`ブランチ（Web Production Ver.5、実際に稼働中のゲーム）がデプロイされている
+本番ドメインであり、本ラウンドおよび先行する複数ラウンドで追加した
+`/legal/privacy`・`/legal/terms`・`/support`（`src/worker/legalPages.ts`）と
+Google/Apple Sign-In機能自体が、**`main`ブランチには一切存在しない**
+（`git cat-file -e origin/main:src/worker/legalPages.ts`で確認済み、ファイルごと
+存在しない）。つまりGoogleの指摘はそのまま事実で、`dopagakigame.com`には
+そもそもプライバシーポリシーページが実在しない（ので「応答しない」「内容が
+不十分」はその通り）。
+
+このセッションは「本番（Web Production Ver.5/main/production）への変更は
+CEOの明示的な承認が無い限り一切行わない」というこのラウンドの方針、かつ
+このセッションのブランチ運用上`main`へ直接pushする権限が無いため、
+`dopagakigame.com`側を直接修正することはできない（誤って本番の稼働中ゲームに
+触れるリスクを避けるため、意図的に行っていない）。
+
+**CEOが選べる対応（どちらもコード変更は完了済み・あとはコンソール操作のみ）**:
+1. **（推奨・即時対応可）** Google Cloud ConsoleのOAuth同意画面の
+   プライバシーポリシーURL・利用規約URL・ホームページURLを、一時的に
+   このVer.6 Preview Worker（`https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev/legal/privacy`
+   等）へ向け直す。このラウンドで内容監査・ドラフト注記撤去まで完了済み
+   （本READMEの「Google Sign-Inブランディング」節の表を参照、プライバシー
+   ポリシーURLの行は解決済みへ更新した）。
+2. 下記「本番カットオーバー準備状況」の手順に沿って、CEO承認のもとVer.6一式を
+   `dopagakigame.com`へ正式にカットオーバーしてから、本番ドメイン上の
+   URLをそのまま使う（この場合は上記1の一時変更は不要になる）。
 
 ## Full App Review readiness audit（post-QA統合ラウンド P4-15）
 
@@ -208,7 +243,7 @@ Xcode OrganizerもしくはApp Store Connectの警告を確認し、不足があ
 | Universal Links（Associated Domains・AASA） | 現在のPreview workers.devドメインを指す | `App.entitlements`・`worker/appleAppSiteAssociation.ts`経由の`APPLE_TEAM_ID`共々、本番ドメインへ更新（詳細は上記「Universal Links / AASA」節） |
 | Google/Apple OAuth同意画面の認可済みドメイン | Preview workers.devドメインのみ登録想定 | 本番ドメインも追加登録（上記「Google Sign-Inブランディング」節） |
 | `GADApplicationIdentifier`（AdMob App ID） | CEO提供の実App IDを設定済み | 対応不要（環境を問わない固定値） |
-| プライバシーポリシー等のドラフト注記 | 法務確認待ちの明示的な注記あり | CEOの法務確認完了後、注記を外すかどうかを判断（このセッションは無断で変更しない） |
+| プライバシーポリシー等のドラフト注記 | **解決済み（P3-11、CEO承認済み）**: Ver.6側は既に注記を撤去し、内容監査も完了済み | 対応不要（カットオーバー時にVer.6のlegalPages.tsがそのまま本番へ載る） |
 | サポートメールアドレス | 未設定（プレースホルダー） | CEOが実在するアドレスを`/legal/privacy`・`/support`・Google OAuth同意画面それぞれへ設定 |
 
 上記はいずれも「コードがどこを参照しているか」の整理であり、実際の値の確定・
