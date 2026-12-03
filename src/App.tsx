@@ -18,6 +18,7 @@ import { AchievementScreen } from './screens/AchievementScreen'
 import { ChallengeHistoryScreen } from './screens/ChallengeHistoryScreen'
 import { ChallengePlayScreen } from './screens/ChallengePlayScreen'
 import { ChallengeReceiveScreen } from './screens/ChallengeReceiveScreen'
+import { ShareLandingGate } from './components/ShareLandingGate'
 import { ChallengeResultScreen } from './screens/ChallengeResultScreen'
 import { ChallengeSentScreen } from './screens/ChallengeSentScreen'
 import { EndlessPlayScreen } from './screens/EndlessPlayScreen'
@@ -840,12 +841,19 @@ export default function App() {
             <PassPaywallScreen source={passPaywallSource} onBack={popScreen} onHome={goHome} onPurchased={handlePassPurchased} />
           )}
           {screen === 'challengeReceive' && challengeId && (
-            <ChallengeReceiveScreen
-              challengeId={challengeId}
-              onAccept={handleChallengeAccept}
-              onHome={quitToHome}
-              onViewHistory={openChallengeHistory}
-            />
+            // [第2回post-QA統合ラウンド P1-9] 結果シェア(/s/:id、ResultShareLandingScreen)と
+            // 同じShareLandingGateで包むだけ——iOS＋App Store URL設定済みの間だけ「アプリで
+            // 開く／このままWebで見る」の2択を一度見せ、「Webで見る」を選んだ後は従来どおり
+            // この特定のChallengeへ直接進む(resultShareと違い、ホームではなくこのChallenge
+            // そのものへ着地する、という既存の挙動自体は一切変更していない)。
+            <ShareLandingGate>
+              <ChallengeReceiveScreen
+                challengeId={challengeId}
+                onAccept={handleChallengeAccept}
+                onHome={quitToHome}
+                onViewHistory={openChallengeHistory}
+              />
+            </ShareLandingGate>
           )}
           {screen === 'challengeSent' && activeChallenge && (
             <ChallengeSentScreen challenge={activeChallenge} onDone={quitToHome} onBack={popScreen} />

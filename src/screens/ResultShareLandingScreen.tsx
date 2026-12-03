@@ -1,7 +1,7 @@
 import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { TITLE_TEXT } from '../config/messagesV4'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
-import { resolveShareLandingDestination } from '../share/resultShareLanding'
+import { ShareLandingGate } from '../components/ShareLandingGate'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -20,75 +20,79 @@ interface Props {
  * 埋め込まれているため、静的なSPAルートとして完結する）。壊れた/改ざんされたIDは
  * 静かに「表示できませんでした」へフォールバックする（架空の結果をでっち上げて表示しない）。
  *
- * resolveShareLandingDestination()を呼ぶだけで、iOS化後のApp Store誘導／Universal Links
- * 判定を差し込める構造にしてある——今回は常に{kind:'web'}なので、このままこの画面を表示する。
+ * [第2回post-QA統合ラウンド P1-9] ShareLandingGate（共有）がkind:'ios-app-or-web-choice'
+ * （iOS＋App Store URL設定済み）の間だけ「アプリで開く／このままWebで見る」の2択を
+ * 一度だけ見せ、「Webで見る」を選んだ後は従来どおりこの画面の結果表示へそのまま進む。
  */
 export function ResultShareLandingScreen({ resultId, onHome, onStart }: Props) {
-  const destination = resolveShareLandingDestination()
-  const payload = destination.kind === 'web' ? decodeResultSharePayload(resultId) : null
+  const payload = decodeResultSharePayload(resultId)
 
   if (!payload) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
-        <p className="text-sm font-bold text-white/70">この結果は表示できませんでした。URLが正しいかご確認ください。</p>
+      <ShareLandingGate>
+        <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
+          <p className="text-sm font-bold text-white/70">この結果は表示できませんでした。URLが正しいかご確認ください。</p>
+          <button
+            onClick={() => {
+              sfx.navHome()
+              onHome()
+            }}
+            className="rounded-2xl bg-white/10 px-6 py-3 text-sm font-bold text-white active:scale-95"
+          >
+            ホームへ戻る
+          </button>
+        </div>
+      </ShareLandingGate>
+    )
+  }
+
+  return (
+    <ShareLandingGate>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+        <p className="text-xs font-black tracking-[0.3em] text-fuchsia-300/90">RESULT</p>
+        <h1 className="text-2xl font-black tracking-widest text-white">{TITLE_TEXT.heading}</h1>
+
+        <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl border border-fuchsia-400/25 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-6 py-8">
+          {payload.mode === 'rush' ? (
+            <>
+              <p className="text-[10px] font-black tracking-widest text-white/40">DOPAGAKI度</p>
+              <p className="text-5xl font-black tabular-nums text-amber-300">{payload.percent}％</p>
+            </>
+          ) : (
+            <>
+              <p className="text-[10px] font-black tracking-widest text-white/40">
+                ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[payload.difficulty]}
+              </p>
+              <p className="text-5xl font-black tabular-nums text-amber-300">
+                {payload.streak}
+                <span className="ml-1 text-xl align-middle text-white/60">STREAK</span>
+              </p>
+            </>
+          )}
+        </div>
+
+        {/* 次フェーズ（item 110）: 「お前」表現を削除し、自然な表現へ変更した。 */}
+        <p className="text-sm font-bold text-white/70">{payload.mode === 'rush' ? 'あなたは何％までいける？' : 'あなたはどこまで続けられる？'}</p>
+
+        <button
+          onClick={() => {
+            sfx.uiTap()
+            onStart()
+          }}
+          className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
+        >
+          自分もプレイする
+        </button>
         <button
           onClick={() => {
             sfx.navHome()
             onHome()
           }}
-          className="rounded-2xl bg-white/10 px-6 py-3 text-sm font-bold text-white active:scale-95"
+          className="w-full max-w-xs rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
         >
           ホームへ戻る
         </button>
       </div>
-    )
-  }
-
-  return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-      <p className="text-xs font-black tracking-[0.3em] text-fuchsia-300/90">RESULT</p>
-      <h1 className="text-2xl font-black tracking-widest text-white">{TITLE_TEXT.heading}</h1>
-
-      <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl border border-fuchsia-400/25 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-6 py-8">
-        {payload.mode === 'rush' ? (
-          <>
-            <p className="text-[10px] font-black tracking-widest text-white/40">DOPAGAKI度</p>
-            <p className="text-5xl font-black tabular-nums text-amber-300">{payload.percent}％</p>
-          </>
-        ) : (
-          <>
-            <p className="text-[10px] font-black tracking-widest text-white/40">
-              ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[payload.difficulty]}
-            </p>
-            <p className="text-5xl font-black tabular-nums text-amber-300">
-              {payload.streak}
-              <span className="ml-1 text-xl align-middle text-white/60">STREAK</span>
-            </p>
-          </>
-        )}
-      </div>
-
-      {/* 次フェーズ（item 110）: 「お前」表現を削除し、自然な表現へ変更した。 */}
-      <p className="text-sm font-bold text-white/70">{payload.mode === 'rush' ? 'あなたは何％までいける？' : 'あなたはどこまで続けられる？'}</p>
-
-      <button
-        onClick={() => {
-          sfx.uiTap()
-          onStart()
-        }}
-        className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
-      >
-        自分もプレイする
-      </button>
-      <button
-        onClick={() => {
-          sfx.navHome()
-          onHome()
-        }}
-        className="w-full max-w-xs rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
-      >
-        ホームへ戻る
-      </button>
-    </div>
+    </ShareLandingGate>
   )
 }
