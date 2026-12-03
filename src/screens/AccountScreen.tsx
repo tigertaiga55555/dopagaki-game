@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { AppleSignInButton } from '../auth/AppleSignInButton'
 import { GoogleSignInButton } from '../auth/GoogleSignInButton'
 import { NativeSignInButtons } from '../auth/NativeSignInButtons'
@@ -87,7 +88,10 @@ export function AccountScreen({ onBack, onHome }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-6 pb-10">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。削除ボタン等が
+          バナーの裏に隠れないよう、バナー分の余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-6 pb-10" style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">アカウント</h1>
 
         {isSignedIn ? (

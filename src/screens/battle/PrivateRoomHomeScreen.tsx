@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBannerAdBottomSpace } from '../../ads/bannerAdSpace'
 import { NavBar } from '../../components/NavBar'
 import { createPrivateRoom, getActiveRoomForPlayer, getPrivateRoomStatus } from '../../battle/privateRoomClient'
 import { normalizeRoomCode, isValidRoomCode } from '../../battle/roomCode'
@@ -113,7 +114,7 @@ export function PrivateRoomHomeScreen({
 
   if (view === 'checking') {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center" style={{ paddingBottom: getBannerAdBottomSpace() }}>
         <NavBar onBack={onBack} onHome={onHome} />
         <p className="text-sm font-bold text-white/50">確認しています…</p>
       </div>
@@ -122,7 +123,10 @@ export function PrivateRoomHomeScreen({
 
   if (view === 'returning' && activeRoom) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+      <div
+        className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center"
+        style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}
+      >
         <NavBar onBack={onBack} onHome={onHome} />
         <h1 className="text-2xl font-black tracking-widest text-white">🤝 友達と対戦</h1>
         <div className="w-full max-w-xs space-y-4">
@@ -154,7 +158,10 @@ export function PrivateRoomHomeScreen({
 
   if (view === 'join_input') {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
+      <div
+        className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center"
+        style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}
+      >
         <NavBar onBack={onBack} onHome={onHome} />
         <p className="text-sm font-bold text-white/70">ルームコードを入力</p>
         <input

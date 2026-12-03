@@ -2445,6 +2445,38 @@ describe('worker fetch handler: /api/iap/*（iOS化・認証基盤ラウンド�
     expect(res.status).toBe(503)
   })
 
+  /**
+   * [第2回post-QA統合ラウンド P0-2深掘り] 署名鍵の形式不正(APPLE_IAP_KEY_CONTENTの中身が
+   * 有効なPKCS8 EC鍵ではない、CEOの登録ミス等を想定)でsignAppStoreServerJwt内部が
+   * 例外を投げた場合、最上位まで伝播してCloudflareの汎用500(JSONボディ無し)になり、
+   * クライアントからは「Apple側がまだ見つけられない(結果整合性待ち)」ケースと見分けが
+   * つかなくなる問題への対応。handleVerifyIapPurchaseが明示的に捕捉し、専用のreason
+   * コード'internal_error'を持つJSONを返すことを確認する。
+   */
+  it('APPLE_IAP_KEY_CONTENTが有効なPKCS8鍵でない場合、/api/iap/verifyは汎用500ではなくinternal_errorを返す', async () => {
+    const db = createAuthFakeD1Database()
+    const env = {
+      CHALLENGE_DB: db as never,
+      AUTH_SECRET: 'test-secret',
+      APPLE_IAP_KEY_ID: 'KEYID123',
+      APPLE_IAP_ISSUER_ID: 'issuer-123',
+      APPLE_IAP_KEY_CONTENT: btoa('-----BEGIN PRIVATE KEY-----\nnotarealkeycontent\n-----END PRIVATE KEY-----'),
+      APPLE_BUNDLE_ID: 'com.yugonakai.dopagakigame',
+    }
+    const token = await registerAndGetDeviceToken(env, 'pid-1')
+    const res = await worker.fetch(
+      new Request('https://example.com/api/iap/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ transactionId: 'txn-1' }),
+      }),
+      env as never,
+    )
+    expect(res.status).toBe(500)
+    const body = (await res.json()) as { ok: boolean; error: string }
+    expect(body).toEqual({ ok: false, error: 'internal_error' })
+  })
+
   it('/api/iap/notificationsはパース不能なペイロードでも常に200を返す(Appleの到達性確認通知を含む)', async () => {
     const db = createAuthFakeD1Database()
     const res = await worker.fetch(

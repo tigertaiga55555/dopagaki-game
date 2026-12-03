@@ -104,6 +104,8 @@ function describePurchaseFailure(reason: PurchaseFailureReason): string {
       return `購入の確認中に通信エラーが発生しました。少し時間を置いて、下の「購入情報を復元」をお試しください${suffix}`
     case 'sandbox_not_allowed':
       return `この購入はApple Sandbox環境のものと判定され、現在の設定では確認できませんでした。開発側の設定確認が必要です${suffix}`
+    case 'internal_error':
+      return `購入の確認処理中にサーバー側で問題が発生しました。開発側の設定確認が必要です。少し時間を置いて、下の「購入情報を復元」もお試しください${suffix}`
     default:
       return `購入を完了できませんでした。しばらくしてから「購入情報を復元」をお試しください${suffix}`
   }

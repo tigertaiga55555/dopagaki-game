@@ -1,3 +1,4 @@
+import { getBannerAdBottomSpace } from '../../ads/bannerAdSpace'
 import { NavBar } from '../../components/NavBar'
 import { WORLD_BATTLE_RULESET, WORLD_BATTLE_RULESET_LABEL } from '../../config/worldBattleConfig'
 import { sfx } from '../../utils/sound'
@@ -36,7 +37,10 @@ export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom 
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-gradient-to-b from-black via-[#1a0510] to-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-10 text-center">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。バナー分の
+          余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-10 text-center" style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}>
         <p className="text-xs font-black tracking-[0.4em] text-rose-400/80">1 vs 1 REAL-TIME</p>
         <h1 className="text-4xl font-black tracking-widest text-white drop-shadow-[0_0_20px_rgba(244,63,94,0.5)]">BATTLE</h1>
 

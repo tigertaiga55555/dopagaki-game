@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { ConfirmRemoveFriendModal } from '../components/ConfirmRemoveFriendModal'
 import { NavBar } from '../components/NavBar'
 import { DopaPassBadge } from '../components/DopaPassBadge'
@@ -90,7 +91,10 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。バナー分の
+          余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">読み込み中…</p>}
         {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/50">プロフィールを読み込めませんでした</p>}
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
 import { trackRankingView } from '../utils/analytics'
@@ -32,7 +33,11 @@ export function RankingScreen({ onBack, onHome }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。ランキング
+          リストを最後までスクロールした時に末尾が隠れないよう、バナー分の余白を確保する
+          (ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">RANKING</h1>
 
         <div className="grid w-full max-w-xs grid-cols-2 gap-2">

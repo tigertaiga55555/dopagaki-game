@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { BackButton } from '../components/BackButton'
 import { ICON_CATEGORIES, NICKNAME_MAX_LENGTH, PRESET_ICON_EMOJI, resolveAvatarEmoji } from '../config/profileConfig'
 import { trackProfileEdit } from '../utils/analytics'
@@ -32,7 +33,10 @@ export function ProfileEditScreen({ onDone }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <BackButton onBack={onDone} label="キャンセル" />
 
-      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-4 pb-10">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。保存ボタン等が
+          バナーの裏に隠れないよう、バナー分の余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-6 px-6 py-4 pb-10" style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">プロフィール編集</h1>
 
         <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-fuchsia-400/50 bg-fuchsia-500/10 text-4xl shadow-[0_0_20px_rgba(217,70,239,0.3)]">

@@ -49,6 +49,10 @@ export type PurchaseFailureReason =
   | 'restore_limit_reached'
   | 'sandbox_not_allowed'
   | 'sign_in_required'
+  // [第2回post-QA統合ラウンド P0-2深掘り] こちらはVerifyPurchaseResult自身の理由ではなく、
+  // worker/index.ts handleVerifyIapPurchaseがverifyAndGrantPurchase呼び出し自体の想定外の
+  // 例外(署名鍵の形式不正等)を捕捉した場合に限って返す、ルートハンドラ発のreason。
+  | 'internal_error'
   | 'error' // 上記のどれにも当たらない未知の理由（フォールバック）
 
 export type PurchaseResult = { ok: true } | { ok: false; reason: PurchaseFailureReason }

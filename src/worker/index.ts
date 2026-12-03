@@ -1127,7 +1127,22 @@ async function handleVerifyIapPurchase(request: Request, env: Env): Promise<Resp
     return errorResponse({ ok: false, error: 'invalid_input', message: 'transactionId is required' })
   }
 
-  const result = await verifyAndGrantPurchase(env.CHALLENGE_DB, env, auth, body.transactionId, Date.now())
+  let result: Awaited<ReturnType<typeof verifyAndGrantPurchase>>
+  try {
+    result = await verifyAndGrantPurchase(env.CHALLENGE_DB, env, auth, body.transactionId, Date.now())
+  } catch (error) {
+    // [第2回post-QA統合ラウンド P0-2深掘り] verifyAndGrantPurchase内部(署名鍵の
+    // インポート/JWT署名、appleIap.ts signAppStoreServerJwt)が、鍵の形式不正等で
+    // 想定外の例外を投げた場合、これまでは最上位のexport default fetch()まで
+    // キャッチされずに伝播し、Cloudflareの汎用500エラー(JSONボディを持たない)に
+    // なっていた。クライアント側はres.json()が失敗して body=null → reason='error'
+    // のフォールバックへ丸められ、「結果整合性待ちでApple側がまだ見つけられない」
+    // ケースと見分けがつかなかった——この2つは全く異なる対処(前者は自然に解消する、
+    // 後者はCEOに登録してもらったApple API キー自体を再確認する必要がある)が必要。
+    // ここで明示的に捕捉し、内部エラーだと分かる専用のreasonコードを返す。
+    console.error('iap_verify_unexpected_error', { message: error instanceof Error ? error.message : String(error) })
+    return json({ ok: false, error: 'internal_error' }, 500)
+  }
   if (!result.ok) {
     // [post-QA統合ラウンド P0-1] 実機で「購入を完了できませんでした」しか出ず原因を特定できなかった
     // 問題への対応: 安全な診断情報（判定結果のreasonコードと、サインイン済みかどうかの真偽値だけ）に

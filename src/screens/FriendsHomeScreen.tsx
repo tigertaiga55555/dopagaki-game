@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { getActiveRoomForHost } from '../battle/privateRoomClient'
@@ -144,7 +145,11 @@ export function FriendsHomeScreen({
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-5 px-6 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。フレンドリストを
+          最後までスクロールした時に末尾が隠れないよう、バナー分の余白を確保する
+          (ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-5 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">👥 FRIENDS</h1>
 
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-3 text-center">

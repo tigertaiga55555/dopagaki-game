@@ -23,6 +23,7 @@ const KNOWN_SERVER_FAILURE_REASONS: ReadonlySet<string> = new Set([
   'restore_limit_reached',
   'sandbox_not_allowed',
   'sign_in_required',
+  'internal_error',
 ])
 
 function toPurchaseFailureReason(serverError: string | undefined): PurchaseFailureReason {

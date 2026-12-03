@@ -86,6 +86,19 @@ const PLAYING_SCREENS: ScreenName[] = ['playing', 'endlessPlaying', 'challengePl
 /**
  * [post-QA統合ラウンド P2-12] 常設バナー広告を出してよい「閲覧専用・非ゲームプレイ・
  * 非決済」画面の一覧。除外理由は呼び出し元（画面下部常設バナーのuseEffect）のコメント参照。
+ *
+ * [第2回post-QA統合ラウンド P0-3] この一覧の15画面のうち、'title'(TitleScreen.tsx)だけは
+ * ads/bannerAdSpace.ts のバナー分下部余白を意図的に適用していない——CEOが実機で「完璧」と
+ * 確認済みで変更しないよう明示された画面であり、かつ実際に確認した結果、この画面の
+ * 最も下にある実コンテンツ(PROFILE/ACHIEVEMENT/RANKINGへのテキストリンク行)の下には
+ * 常に`flex-[1]`の伸縮スペーサーしか無く(ADS_ENABLED_V6は既にfalseで旧忍者AdMax枠は
+ * 本番では描画されず、QAパネルも__DOPAGAKI_PREVIEW_ENABLED__でProductionビルドでは
+ * 完全に除去される)、バナーが重なる領域には本番ビルドで実際にタップ可能な要素が
+ * 存在しない。他の14画面(profile/profileEdit/account/achievements/ranking/
+ * passAnalytics/challengeHistory/challengeSentList/challengeParticipatedList/
+ * friendsHome/friendProfile/battleHome/endlessSelect/privateRoomHome)は、対応する
+ * 各画面コンポーネントで個別にgetBannerAdBottomSpace()を適用済み(「確認せず全画面へ
+ * 機械的に当てはめる」のではなく、本当に対象かどうかを都度確認した上での適用)。
  */
 const AD_SAFE_SCREENS = new Set<ScreenName>([
   'title',

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { fetchBattlePerformance, fetchBattleStats, type BattlePerformanceResponse, type BattleStatsResponse } from '../battle/battleClient'
 import { getOrCreatePlayerId } from '../utils/profileStorage'
@@ -46,7 +47,10 @@ export function PassAnalyticsScreen({ onBack, onHome }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。バナー分の
+          余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-amber-300">DOPA PASS 詳細分析</h1>
         <p className="text-[11px] text-white/40">※ 現時点では世界対戦のデータのみ集計対象です</p>
 

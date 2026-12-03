@@ -1,3 +1,4 @@
+import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { ENDLESS_DIFFICULTIES, ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { NavBar } from '../components/NavBar'
@@ -34,7 +35,10 @@ export function EndlessSelectScreen({ onSelect, onBack, onHome }: Props) {
           「ドパガキゲーム全体から広告が消えた」文脈に合わせて、上下の余白比率を少しだけ
           下寄りにし、画面全体がより中央〜やや下に収まって見えるようにする
           （カードサイズ・配色・説明文は一切変更しない）。 */}
-      <div className="flex flex-1 flex-col items-center gap-10 px-6 py-4 text-center">
+      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
+          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。難易度カードが
+          バナーの裏に隠れないよう、バナー分の余白を確保する(ads/bannerAdSpace.ts参照)。 */}
+      <div className="flex flex-1 flex-col items-center gap-10 px-6 py-4 text-center" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <div aria-hidden="true" className="flex-[1]" />
         <div className="flex flex-col items-center gap-2">
           <h1 className="text-4xl font-black tracking-[0.2em] text-fuchsia-300">ENDLESS</h1>

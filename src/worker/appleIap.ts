@@ -168,10 +168,22 @@ async function fetchTransactionInfoFromBase(base: string, transactionId: string,
       const res = await fetch(`${base}/inApps/v1/transactions/${encodeURIComponent(transactionId)}`, {
         headers: { Authorization: `Bearer ${jwt}` },
       })
-      if (!res.ok) continue
+      if (!res.ok) {
+        // [第2回post-QA統合ラウンド P0-2深掘り] これまでは404(結果整合性待ち)も401
+        // (JWT署名鍵/kid/issuer不一致——Apple側の認証情報の設定ミス)も区別せず同じ
+        // "apple_lookup_failed"へ握りつぶしていた。この2つは全く異なる対処が必要
+        // (前者はリトライで自然に解消する、後者はCEOに登録してもらったApple API
+        // キー自体を再確認する必要がある)。status（数値のみ、秘密情報を含まない）を
+        // ログへ残すことで、次回実機再現時にどちらだったかを判別できるようにする。
+        console.error('iap_apple_server_api_non_ok', { base, status: res.status })
+        continue
+      }
       const body = (await res.json()) as RawTransactionResponse
       const payload = decodeJwsPayload<RawTransactionPayload>(body.signedTransactionInfo)
-      if (!payload) continue
+      if (!payload) {
+        console.error('iap_apple_server_api_jws_decode_failed', { base })
+        continue
+      }
       return {
         transactionId: payload.transactionId,
         originalTransactionId: payload.originalTransactionId,
@@ -182,7 +194,8 @@ async function fetchTransactionInfoFromBase(base: string, transactionId: string,
         revocationDate: payload.revocationDate ?? null,
         environment: payload.environment,
       }
-    } catch {
+    } catch (error) {
+      console.error('iap_apple_server_api_fetch_error', { base, message: error instanceof Error ? error.message : String(error) })
       continue
     }
   }
