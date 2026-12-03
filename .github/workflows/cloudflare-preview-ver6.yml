@@ -168,7 +168,21 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set +e
-          npx wrangler preview --name ver6 --json > preview-output.json 2> preview-stderr.log
+          # [第2回post-QA統合ラウンド P0-2、4回目にして根本原因確定] `wrangler preview`
+          # （Cloudflare Workers Previews、open beta）は`wrangler deploy`/`wrangler dev`とは
+          # 別の配信経路で、wrangler.tomlのトップレベル[vars]を一切継承しない
+          # （https://developers.cloudflare.com/workers/previews/configuration/ の通り、
+          # Previewへ非シークレット変数を渡す唯一の手段は--varフラグ）。実際に以前の
+          # デプロイのpreview-output.jsonを確認したところ、env一覧にAPPLE_IAP_ALLOW_SANDBOX・
+          # ENVIRONMENTのどちらも存在しなかった——つまりこのver6 Preview Worker上では
+          # env.APPLE_IAP_ALLOW_SANDBOXは常にundefinedで、worker/appleIap.tsの
+          # `info.environment === 'Sandbox' && env.APPLE_IAP_ALLOW_SANDBOX !== 'true'`判定が
+          # 常にtrueになり、Sandboxでの購入が全て`sandbox_not_allowed`で弾かれていた。
+          # これが3ラウンドに渡り再現し続けていたDOPA PASS購入失敗の真の根本原因。
+          # この--varはこのver6 Preview専用ワークフローにしか存在せず、本番（Web
+          # Production Ver.5/main、将来追加される本番wrangler.toml環境）の`wrangler deploy`
+          # 経路には一切影響しない——Sandbox許可が本番ユーザーへ漏れる経路にはならない。
+          npx wrangler preview --name ver6 --var APPLE_IAP_ALLOW_SANDBOX:true --json > preview-output.json 2> preview-stderr.log
           WRANGLER_EXIT_CODE=$?
           set -e
 
