@@ -52,6 +52,38 @@ Xcode側の署名方式は「`xcodebuild -allowProvisioningUpdates`による都�
 `fastlane match`を採用した。CI実行のたびに新しい証明書を発行する方式は、Appleの証明書発行数
 上限に繰り返しのCI実行で抵触しうるため避けた。
 
+## DOPA PASS購入が"sandbox_not_allowed"で弾かれていた根本原因（確定・修正済み）
+
+3ラウンドに渡り再現し続けていたDOPA PASS購入失敗の真の根本原因が、CEOの実機
+再テストで得られた具体的なエラーコード"sandbox_not_allowed"をきっかけに確定した。
+
+**根本原因**: `.github/workflows/cloudflare-preview-ver6.yml`がver6 Preview Workerの
+デプロイに使っている`npx wrangler preview`（Cloudflare Workers Previews、open beta、
+`wrangler deploy`/`wrangler dev`とは別の配信経路）は、wrangler.tomlのトップレベル
+`[vars]`を一切継承しない（[Cloudflareの公式ドキュメント](https://developers.cloudflare.com/workers/previews/configuration/)
+の通り、非シークレット変数を渡す唯一の手段は`--var`フラグ）。実際にデプロイ済みの
+`preview-output.json`（Cloudflare自身のデプロイAPIレスポンス）を直接確認した結果、
+`env`一覧に`APPLE_IAP_ALLOW_SANDBOX`・`ENVIRONMENT`のどちらも存在しないことを
+確認——つまり`worker/appleIap.ts`の
+`info.environment === 'Sandbox' && env.APPLE_IAP_ALLOW_SANDBOX !== 'true'`判定が
+常にtrueになり、Sandbox購入が全て`sandbox_not_allowed`で弾かれていた。
+
+**修正**: 同ワークフローの`wrangler preview`呼び出しに
+`--var APPLE_IAP_ALLOW_SANDBOX:true`を追加し、ver6 Preview Workerのみ再デプロイした。
+修正後の`preview-output.json`で`"APPLE_IAP_ALLOW_SANDBOX": { "text": "true", "type":
+"plain_text" }`が実際に`env`一覧へ現れることを確認済み。
+
+**スコープ**: このフラグはver6 Preview専用ワークフローにしか存在せず、本番
+（Web Production Ver.5/main、将来追加される本番wrangler.toml環境）の`wrangler deploy`
+経路には一切影響しない——本番ユーザーへSandbox許可が漏れる経路にはならない。
+restore-purchasesも`worker/index.ts`の同一エンドポイント・`verifyAndGrantPurchase()`
+内の同一ゲートを通るため、別途の修正は不要（今回の修正で新規購入・restoreの
+どちらも直る）。
+
+**iOS/クライアント側は無変更**——サーバー側（Cloudflare Worker）の設定・デプロイのみの
+修正のため、ビルド番号は1.0(4)のまま。CEOは既存のTestFlightビルド1.0(4)の
+まま再テスト可能（Workerの再デプロイは完了済み）。
+
 ## 署名無しのビルド疎通確認（GitHub Actions）
 
 `.github/workflows/ios-build-check.yml`（`workflow_dispatch`のみ）は、Apple Developer/
