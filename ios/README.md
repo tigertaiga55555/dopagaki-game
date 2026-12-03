@@ -313,3 +313,38 @@ CEOがApp Store Connectの画面でどの選択肢をチェックすればよい
 
 上記はいずれも「コードがどこを参照しているか」の整理であり、実際の値の確定・
 Cloudflare/Apple/Google各コンソールでの操作そのものはCEOが行う。
+
+### バックエンド/広告/セキュリティ 再監査（第2回post-QA統合ラウンド P4-14）
+
+上記チェックリストと既存のPhase9セキュリティ強化ラウンドの実装を基準に、
+今回の第2回post-QA統合ラウンド（P0〜P3）で変更したバックエンドコードを
+再監査した。
+
+**監査対象（このラウンドでバックエンド側に変更があったファイルのみ、
+`git log --oneline -- src/worker/`で特定）**: `appleIap.ts`（診断ログ追加）・
+`index.ts`（IAP検証の例外処理・`/legal/*`・`/support`ルート追加）・
+`legalPages.ts`（内容監査・ドラフト注記撤去）・`accountDeletion.ts`（変更なし、
+P0-4は呼び出し側のクライアントコードのみが原因だったため）。
+
+**確認した内容**:
+- `handleDeleteDevice`/`handleDeleteAccount`（削除エンドポイント）: `playerId`/
+  `accountId`はどちらも`authenticateRequest()`が検証したトークンから取得しており、
+  クライアントから任意のIDを渡して他人のデータを消せる余地は無い（変更前から
+  この設計のまま、今回のP0-4修正でも崩れていないことを再確認）。
+- `appleIap.ts`の新規診断ログ（`console.error`）: 出力内容はAPIのbase URL・
+  HTTPステータスコード・JSのエラーメッセージ文字列のみで、JWT本文・署名鍵
+  （`APPLE_IAP_KEY_CONTENT`）等の秘匿情報は一切含まれていないことを確認。
+- `index.ts`の新規`internal_error`レスポンス（IAP検証で未知の例外が発生した場合）:
+  クライアントへ返すJSONは`{ok:false, error:'internal_error'}`のみで、
+  詳細なエラーメッセージ・スタックトレースは`console.error`（サーバー側ログ）
+  にしか出力されず、クライアントへは漏れないことを確認。
+- CORS許可オリジン（`src/worker/auth.ts`の`ALLOWED_ORIGINS`）: 引き続き
+  `https://dopagakigame.com`・Preview workers.devドメインの2つのみ（Phase9の
+  厳格化以降、緩んでいないことを確認）。
+- `wrangler.toml`: Preview環境（`ENVIRONMENT=preview`・`APPLE_IAP_ALLOW_SANDBOX=true`）
+  のみで、本番用`[env.production]`等は依然として未追加（上記チェックリストの
+  記載と相違なし）。
+
+**結論**: このラウンドでバックエンドに新たに持ち込んだセキュリティ上の懸念は
+見つからなかった。既存のチェックリスト項目（本番カットオーバー時の作業）にも
+変更は無い。
