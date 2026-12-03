@@ -348,3 +348,25 @@ P0-4は呼び出し側のクライアントコードのみが原因だったた�
 **結論**: このラウンドでバックエンドに新たに持ち込んだセキュリティ上の懸念は
 見つからなかった。既存のチェックリスト項目（本番カットオーバー時の作業）にも
 変更は無い。
+
+## App Store スクリーンショット素材（第2回post-QA統合ラウンド P5-15）
+
+CEO指定の「VS BOAT風」参照画像はこのセッションの会話コンテキストには残っていない
+（会話圧縮で失われた）ため、正確なスタイル再現は保証できない——あくまで
+「実際の画面からの第一稿」として、Playwright（`/opt/pw-browsers/chromium`）で
+iPhone 6.7"/6.5"クラスのApp Store審査提出用サイズ（論理解像度430×932、
+`deviceScaleFactor: 3`＝出力1290×2796px）で5枚撮影し、各画面に短い日本語
+キャプション帯を合成したものをCEOへ送付済み（ホーム/DOPA RUSHの実プレイ画面/
+ACHIEVEMENT（レアリティ演出）/ENDLESS難易度選択/BATTLE選択）。
+
+**撮影時の注意点（次回以降のため記録）**: ローカルで`npm run build`を素で実行
+すると、`vite.config.ts`の`isProductionBuild()`が`VERCEL_ENV`/`WORKERS_CI_BRANCH`
+のどちらも無い環境を「Production外」と判定し、`__DOPAGAKI_PREVIEW_ENABLED__`が
+`true`のままになる——その結果、本来ユーザーには見えないはずの🔧QAボタン
+（Preview専用のQAパネル入口）がホーム画面に映り込んでしまう。審査提出用の
+実画面を撮る時は、`WORKERS_CI_BRANCH=main npm run build`としてから
+`npm run preview`で配信すること（`.github/workflows`の実際のProduction
+ビルドが設定するのと同じ変数）。
+
+実際にApp Store Connectへ提出する最終素材（正確な配置・文言・「VS BOAT」との
+比較調整）はCEOの確認・差し替えが必要——このラウンドの成果物は叩き台。
