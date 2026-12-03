@@ -189,14 +189,26 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
 
         {campaignActive && (
           <p className="rounded-full border border-amber-400/50 bg-amber-500/10 px-3 py-1 text-[11px] font-black text-amber-300">
-            発売キャンペーン中・残り{daysLeft}日
+            発売記念価格・リリースから1か月限定（残り{daysLeft}日）
           </p>
         )}
 
         <div className="flex items-end gap-1">
-          {/* StoreKitの実価格が取れている間は「元の価格」の取り消し線を出さない——Appleの買い切り商品には
-              自動キャンペーン価格機構が無く、実際に課金される額と矛盾する表示になりかねないため。 */}
-          {campaignActive && !isRealPrice && <span className="text-sm font-bold text-white/30 line-through">¥1,980</span>}
+          {/*
+            [第2回post-QA統合ラウンド P1-8] 以前はStoreKitの実価格(displayPrice)が取れると
+            「通常価格¥1,980」の取り消し線を一律で消していた——CEOが実機で「キャンペーン
+            framingが見えない」と報告した原因そのもの（実機では必ずdisplayPriceが取れる
+            ため、常に取り消し線無しの素の価格表示にしかならなかった）。
+            実際に課金される額は常にStoreKitのdisplayPrice（priceText、下で使用）が権威であり
+            ここでは一切上書きしない——変えるのは「通常価格の参考として¥1,980の取り消し線を
+            添えるかどうか」という表示上の付加情報だけ。displayPriceの文字列自体に「¥」が
+            含まれる場合（＝日本のストアフロント、またはStoreKit取得前のローカル目安
+            フォールバック）だけ¥建ての取り消し線を出す——他のストアフロント(ドル/ユーロ等)
+            では当地の「通常価格」をこちらが把握できないため、誤った数字を出さない。
+          */}
+          {campaignActive && (!isRealPrice || product?.displayPrice?.includes('¥')) && (
+            <span className="text-sm font-bold text-white/30 line-through">通常価格¥{DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}</span>
+          )}
           <span className="text-4xl font-black text-white">{priceText}</span>
           <span className="text-xs font-bold text-white/40">買い切り</span>
         </div>

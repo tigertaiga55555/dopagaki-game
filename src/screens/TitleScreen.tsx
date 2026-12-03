@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AdSlot } from '../components/AdSlot'
 import { HeartDisplay } from '../components/HeartDisplay'
 import { AD_START_SCREEN, ADS_ENABLED_V6 } from '../config/ads'
+import { DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN, daysRemainingInLaunchCampaign, getEffectiveReleaseAtMs, isLaunchCampaignActive } from '../config/dopaPassConfig'
 import { HOME_MODES, type HomeModeId } from '../config/homeConfig'
 import { TITLE_TEXT } from '../config/messagesV4'
 import { AchievementQaPanel } from '../dev/AchievementQaPanel'
@@ -59,6 +60,19 @@ export function TitleScreen({
   onOpenPassPaywall,
 }: Props) {
   const best = getBestPercent()
+  // [第2回post-QA統合ラウンド P1-8] CEO指示: ホーム画面にも発売記念キャンペーンの
+  // 自然な気づきを置く。ただしこの画面は実機QAで「完璧」と確定済み・変更禁止対象のため、
+  // 既存の慎重に調整されたレイアウト(flex比率によるスペーサー・390px幅の行の収まり)には
+  // 一切触れない——既存の「自己ベスト」行（条件付きで1行だけ追加される、高さが
+  // flex-growではなく自然な行の高さ）と全く同じ場所・同じ挿入パターンに倣い、
+  // キャンペーン期間中だけ1行追加するだけに留める（30日経過後は要素ごと消える、
+  // 既存のPROFILE/ACHIEVEMENT/RANKING行には絶対に追加しない——この行は以前FRIENDSを
+  // 追加した結果390px幅で崩れたため3項目に戻した経緯があり、4項目目を足すと同じ不具合を
+  // 再発させる）。
+  const nowMs = Date.now()
+  const releaseAtMs = getEffectiveReleaseAtMs()
+  const passCampaignActive = isLaunchCampaignActive(nowMs, releaseAtMs)
+  const passCampaignDaysLeft = daysRemainingInLaunchCampaign(nowMs, releaseAtMs)
   // 次フェーズ（DOPA PASS基盤ラウンド）: PassQaPanelでの切り替えを即座に全PASS依存UIへ
   // 反映させるための再評価トリガー（qaLocalEntitlementRepositoryはlocalStorage読み取りのため
   // Reactのstateではなく、この値を変えて強制的に再読み込みさせる）。
@@ -156,6 +170,18 @@ export function TitleScreen({
       </div>
 
       {best > 0 && <p className="text-xs text-white/40">自己ベスト：ドパガキ度 {best}％</p>}
+
+      {passCampaignActive && !hasUnlimitedHeart && (
+        <button
+          onClick={() => {
+            sfx.uiTap()
+            onOpenPassPaywall()
+          }}
+          className="text-[11px] font-bold text-amber-300/80 active:text-amber-200"
+        >
+          発売記念価格 ¥{DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN.toLocaleString()}でDOPA PASS（残り{passCampaignDaysLeft}日）
+        </button>
+      )}
 
       {/* Ver.6 Phase 5: Profile/Achievement/Rankingへのサブ導線。ゲームモード選択の主導線を
           弱めないよう、あくまで控えめな小さいテキストリンク3つに留める
