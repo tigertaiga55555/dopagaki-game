@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const isNativePlatformMock = vi.fn(() => false)
+vi.mock('@capacitor/core', () => ({
+  Capacitor: {
+    isNativePlatform: () => isNativePlatformMock(),
+  },
+}))
 
 const APP_STORE_URL_ENV_KEY = 'VITE_APP_STORE_URL'
 
@@ -22,6 +29,7 @@ function setUserAgent(ua: string): void {
 describe('resultShareLanding / resolveShareLandingDestination', () => {
   afterEach(() => {
     clearAppStoreUrlEnv()
+    isNativePlatformMock.mockReturnValue(false)
   })
 
   it('VITE_APP_STORE_URL未設定: iOSであっても常にkind:webを返す(App Store未公開の安全な既定値)', async () => {
@@ -50,6 +58,14 @@ describe('resultShareLanding / resolveShareLandingDestination', () => {
   it('VITE_APP_STORE_URL設定済み + PC(デスクトップUA): kind:webのまま', async () => {
     setAppStoreUrlEnv('https://apps.apple.com/jp/app/id0000000000')
     setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36')
+    const { resolveShareLandingDestination } = await import('./resultShareLanding')
+    expect(resolveShareLandingDestination()).toEqual({ kind: 'web' })
+  })
+
+  it('[第2回post-QA統合ラウンド #223横断監査で発見・修正] VITE_APP_STORE_URL設定済み + iOS + ネイティブアプリ内(Universal Linksでの遷移等): 既にアプリの中にいるのでkind:webのまま——「アプリで開きますか？」を二重に聞かない', async () => {
+    isNativePlatformMock.mockReturnValue(true)
+    setAppStoreUrlEnv('https://apps.apple.com/jp/app/id0000000000')
+    setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15')
     const { resolveShareLandingDestination } = await import('./resultShareLanding')
     expect(resolveShareLandingDestination()).toEqual({ kind: 'web' })
   })

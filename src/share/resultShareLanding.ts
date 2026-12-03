@@ -1,3 +1,4 @@
+import { isNativePlatform } from '../config/apiOrigin'
 import { isIOS } from '../utils/platform'
 
 export type ShareLandingDestination = { kind: 'web' } | { kind: 'ios-app-or-web-choice'; appStoreUrl: string }
@@ -39,6 +40,15 @@ export function getAppStoreUrl(): string | undefined {
 
 export function resolveShareLandingDestination(): ShareLandingDestination {
   const appStoreUrl = getAppStoreUrl()
-  if (appStoreUrl && isIOS()) return { kind: 'ios-app-or-web-choice', appStoreUrl }
+  /**
+   * [第2回post-QA統合ラウンド #223 横断監査で発見] isNativePlatform()のガードが
+   * 無いと、VITE_APP_STORE_URLを設定した後（本番公開後）、既にインストール済みの
+   * ネイティブアプリ自身がUniversal Links経由で/s/:id・/challenge/:idへ遷移してきた
+   * 場合にもこの2択（「アプリで開く」/「このままWebで見る」）を出してしまう——
+   * 既にアプリの中にいる人に「アプリで開きますか？」と聞く、壊れたUXになる。
+   * この画面はSafari/サードパーティブラウザ上のWeb訪問者専用であるべきなので、
+   * ネイティブ実行中は常にkind:webへフォールスルーする。
+   */
+  if (appStoreUrl && isIOS() && !isNativePlatform()) return { kind: 'ios-app-or-web-choice', appStoreUrl }
   return { kind: 'web' }
 }

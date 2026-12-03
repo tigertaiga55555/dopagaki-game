@@ -433,3 +433,74 @@ CEO指示どおり「記録のみ・非ブロッキング」——実際の動�
 **このラウンドでの立ち位置**: TestFlight配布・App Store提出のいずれにも
 このCM自体は必須ではない——あくまでマーケティング用の別トラックであり、
 #224（最終ビルド再アップロード）をブロックしない。
+
+## 横断監査・回帰チェック 第2回ラウンド（タスク#223、バナー重なり/ライフサイクル/状態同期）
+
+CEO指示どおり、独立した検証として「実際のコード・ログを見る」方式で行った。
+対象は0282ed3（第2回ラウンド開始直前）からHEADまでの全コミット。
+
+**1. フリーズ対象（DOPA RUSHルール/OVERDRIVE/FINAL/LIMIT BREAK 500%/ENDLESS各難易度/
+世界対戦・友達対戦/Challenge/ランキング/実績称号85個/既存の購入特典/ホーム画面デザイン）
+への不用意な変更が無いか**: `git diff --stat 0282ed3 HEAD`で全変更ファイルを洗い出し、
+ゲームロジック本体（`src/engine/`・`src/config/scoreConfigV4.ts`・
+`src/config/finalTrialConfig.ts`・`src/config/achievements.ts`・`src/config/titles.ts`・
+`src/config/passTitles.ts`・`src/config/ads.ts`等）に変更が無いことを確認した。
+フリーズ対象側で変更があったのは以下4ファイルのみで、いずれも中身を直接確認済み:
+`RankingScreen.tsx`/`BattleHomeScreen.tsx`/`PrivateRoomHomeScreen.tsx`
+（P0-3のバナー余白`style={{paddingBottom:...}}`とコメント追加のみ、ルール・判定ロジックは
+無変更）、`TitleScreen.tsx`（P1-8でCEO承認済みのキャンペーン価格導線ボタン追加のみ、
+既存のPROFILE/ACHIEVEMENT/RANKING行には触れていない）。
+
+**2. Heart報酬の状態同期（広告視聴 vs 結果共有、P0-5の修正が他の付与経路と矛盾しないか）**:
+`src/share/shareRewardRepository.ts`を確認した結果、共有報酬も`utils/heartRepository.ts`の
+同じ`grantRewardedHeart()`（P0-5で直した、差分+1だけを足す関数）を呼んでおり、
+広告視聴報酬専用の別ロジックを複製していないことを確認——2つの付与経路が別々の
+カウンタを持って食い違う、という状態同期バグの余地は無い。
+
+**3. Heart表示の色分け（P1-6）が極端な所持数でも壊れないか**: `utils/heartDisplay.ts`の
+`computeHeartSlotsView()`を確認。`filledSlots`は`Math.min(safeCount, cap)`で常に
+0〜5に固定され、`overflow`（色分けのトリガーにしか使わない値）がどれだけ大きくても
+（所持数が99でも99999でも）表示されるハート自体は常に5個のまま変化しない——
+P1-6で「可変長の+Nバッジ」自体を廃止した設計のおかげで、本質的に極端な値でも
+崩れようがない。既存テスト（`heartDisplay.test.ts`、所持数8でoverflow3のケース）で
+clampの分岐自体は検証済み。
+
+**4. ShareLandingGate（P1-9で追加した共有リンクのApp/Web選択ラッパー）のライフサイクル**:
+コードを読み直した結果、**実際に未発見だった回帰リスクを1件発見・修正した**:
+`src/share/resultShareLanding.ts`の`resolveShareLandingDestination()`に
+`isNativePlatform()`のガードが無く、`VITE_APP_STORE_URL`を設定した後（本番公開後）に
+Universal Links経由で既にインストール済みのネイティブアプリ自身が`/s/:id`・
+`/challenge/:id`へ遷移してきた場合にも、「アプリで開きますか？それともこのまま
+Webで見ますか？」という2択を出してしまう状態だった——既にアプリの中にいる人に
+聞く、壊れたUX。`isIOS() && !isNativePlatform()`の条件へ修正し、ネイティブアプリ内では
+常に`kind:web`（＝素通りして普段どおりの画面）にフォールスルーするようにした。
+`src/share/resultShareLanding.test.ts`に専用のテストケースを追加し、
+`vitest run`で確認済み（修正前にテストを書いて失敗することも確認してから直した）。
+
+**5. アカウント/端末削除後の画面遷移（P0-4）**: コードを読み直した結果、もう1件
+**実際に未発見だった問題を発見・修正した**: `src/screens/AccountScreen.tsx`の
+`handleConfirmDeletion()`が、削除成功時に`setMessage('削除が完了しました。
+ホームに戻ります')`の直後で同期的に`onHome()`を呼んでいた。React
+18の自動バッチ処理により、この2つの`setState`呼び出し（子のメッセージ更新・
+親のnavStack更新）は同じコミットにまとめられ、結果としてこのコンポーネント自体が
+画面から消える前にメッセージが一度も描画されない——「ホームに戻ります」という
+文言どおりの体験を、ユーザーは実際には一度も見られない状態だった。
+`onHome()`を`setTimeout(onHome, 1200)`で次のマクロタスクへ遅らせることで、
+メッセージが実際にコミット・描画されてから遷移するよう修正した。この経路の
+完全なE2E実機確認（実際の削除成功レスポンスまで）は、このセッションのローカル
+`wrangler dev`環境のD1/認証まわりのセットアップが整わず実施できなかった——
+ただし`setTimeout`でコールバックをマクロタスクへ遅延させることでReactの
+バッチコミットと分離される、という修正の妥当性自体はReactのバッチ処理の
+仕様から直接導かれるものであり、別途推測に頼っていない。
+
+**6. Google/Apple Sign-In導線**: `git diff --stat 0282ed3 HEAD -- src/auth/`で
+確認した結果、このラウンドで`src/auth/`配下のファイルに変更は無く
+（`providerSignIn.ts`の変更はP0-4のローカルキャッシュ削除呼び出し追加のみ、
+サインインのロジック自体は無変更）、Google/Apple Sign-Inの導線そのものに
+この第2回ラウンドが回帰を持ち込む余地は無い。
+
+**結論**: 上記4・5は、タスク#223の横断監査で実際に発見・修正した回帰（どちらも
+軽微〜中程度、クラッシュやデータ破損は無いがユーザー体験上の実在するバグ）。
+1・2・3・6は確認の結果、問題なしと判断。修正後、`tsc -b --force`・`lint`・
+`vitest run`（1197件）・`build`・`wrangler deploy --dry-run`のフル検証を
+再実施し、いずれもクリーン。
