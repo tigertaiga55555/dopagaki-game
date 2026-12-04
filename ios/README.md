@@ -350,8 +350,9 @@ Cloudflare/Apple/Google各コンソールでの操作そのものはCEOが行う
 
 - CEOがGitHub SecretsへADMOB_BANNER_AD_UNIT_ID・ADMOB_INTERSTITIAL_AD_UNIT_ID・
   ADMOB_REWARDED_AD_UNIT_ID・GOOGLE_IOS_CLIENT_IDを登録済み。`ios-testflight.yml`
-  のビルドステップへの配線も完了（本番広告ユニットID・Google Sign-InのiOS向け
-  GIDClientID/URLスキームが、ここからのTestFlightビルドへ反映される）。
+  のビルドステップで、本番広告ユニットID（バナー・インタースティシャルのみ、下記の
+  理由によりリワードは意図的に未配線）・Google Sign-InのiOS向けGIDClientID/URL
+  スキームを反映している。
 - `vite.config.ts`の`isProductionBuild()`がiOS TestFlightビルドを一切認識せず、
   QAボタン・各QAパネルがTestFlight実機に残っていた不具合を修正（`ios-testflight.yml`
   が`IOS_TESTFLIGHT_BUILD=true`を渡すようになった）。これにより、上の「本番カット
@@ -362,10 +363,29 @@ Cloudflare/Apple/Google各コンソールでの操作そのものはCEOが行う
 - 通常の結果シェア（`/s/:id`）が、アプリ導入済み/未導入・Android/PCいずれの場合も
   （App/Web選択が必要な1パターンを除き）ホームへ直接誘導するよう変更
   （`ResultShareLandingScreen.tsx`）。Universal Links/AASA/Associated Domains/
-  App Store URLの設定自体はこのラウンド以前から正しく機能しており、変更不要だった。
+  App Store URLの設定自体はこのラウンド以前から正しく機能しており、変更不要だった
+  （アプリ導入済み実機でUniversal Linksが発火しない事象をCEOが報告したが、サーバー側
+  AASA/Associated Domains/共有URLドメインはすべて正しく、原因はiOS自身が古いビルド
+  （APPLE_TEAM_ID修正反映前）インストール時にUniversal Links関連付けの検証失敗を
+  キャッシュした可能性が高いと判断——アプリの完全削除→再インストールで解消する見込み）。
 - リワード広告のSSVコールバックが約6秒のクライアント側ポーリング窓を超えて遅延
   した場合でも、再視聴を要求せず・重複なく、後からローカルHeartへ安全に反映できる
   仕組みを追加（`GET /api/ads/reward-session-status`、`ads/pendingAdRewardSessions.ts`）。
+- **リワード広告（「動画を見て+1 Heart」）はCEO決定によりUIから一時的に非表示
+  （`config/adPolicyConfig.ts` `REWARDED_AD_FOR_HEART_UI_ENABLED = false`）**。
+  根本原因はGoogle AdMobのアーキテクチャ上の制約で、SSVコールバックURLは広告ユニット
+  所有者自身のAdMobアカウントでしか設定できず、Google共有のテスト広告ユニットIDには
+  原理的に届かない。一方、CEOの本番広告ユニット（バナー・インタースティシャル・
+  リワード）は発行直後で、ビルド1.0(5)の実機確認で読み込み自体に失敗した
+  （広告ユニットのApp ID紐付け・ステータス・形式・アカウント配信制限等、AdMob
+  コンソール側の確認が必要——コード側の不具合ではないことをクライアント/
+  ネイティブプラグイン（`@capgo/capacitor-admob`のSwift実装）まで追跡して確認済み）。
+  実装・SSV・紫HEART表示の仕組み自体は一切削除していないため、AdMobコンソールで
+  リワード広告ユニットの配信が確認でき次第、上記フラグをtrueへ戻すだけで次の
+  アップデートから再び有効化できる。バナー・インタースティシャルは本番広告ユニットIDを
+  使用しており（Googleポリシー上、公開ビルドで共有テスト広告IDを使い続けることは
+  許されないため）、配信されない場合でも`ads/adMobClient.ts`の既存のtry/catchにより
+  ゲーム進行には影響しない。
 
 ### バックエンド/広告/セキュリティ 再監査（第2回post-QA統合ラウンド P4-14）
 
