@@ -81,7 +81,60 @@ async function getOrCreateDeviceIdentity(localPlayerId: string): Promise<{ playe
 
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000
 
-/** 有効なトークンを返す（無い/期限切れなら取得し直す）。認証がまだ使えない環境ではnull。 */
+type DeviceTokenExchangeResult =
+  | { outcome: 'ok'; token: string; expiresAtMs: number }
+  | { outcome: 'invalid_credentials' }
+  | { outcome: 'failed' }
+
+/**
+ * [本番準備ラウンド後の実機不具合修正] worker/index.tsのhandleIssueDeviceTokenは、
+ * playerId+deviceSecretがそのバックエンドのdevice_credentialsに存在しない場合、
+ * HTTP 401 + {error: 'invalid_credentials'}を返す（CEOがまだこのsecretを設定していない
+ * ロールアウト初期の'not_configured'はHTTP 503で明確に区別される——どちらも「失敗」
+ * というだけでは、ここでinvalid_credentialsだけを特別扱いできない）。
+ */
+async function exchangeDeviceToken(playerId: string, deviceSecret: string): Promise<DeviceTokenExchangeResult> {
+  try {
+    const res = await fetch(`${getApiOrigin()}/api/auth/device-token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId, deviceSecret }),
+    })
+    const body = (await res.json().catch(() => null)) as { ok: boolean; token?: string; expiresAtMs?: number; error?: string } | null
+    if (res.ok && body?.ok && body.token && body.expiresAtMs) {
+      return { outcome: 'ok', token: body.token, expiresAtMs: body.expiresAtMs }
+    }
+    if (res.status === 401 && body?.error === 'invalid_credentials') {
+      return { outcome: 'invalid_credentials' }
+    }
+    return { outcome: 'failed' }
+  } catch {
+    return { outcome: 'failed' }
+  }
+}
+
+/**
+ * 有効なトークンを返す（無い/期限切れなら取得し直す）。認証がまだ使えない環境ではnull。
+ *
+ * [本番準備ラウンド後の実機不具合修正] 本番Cloudflare Worker環境（新しい・空のD1）への
+ * 切替後、実機でApple/Googleサインインとデバイス削除がすべて失敗する不具合が発覚した。
+ * 根本原因: このデバイスがPreview環境で以前取得したdeviceSecretがlocalStorageに
+ * そのまま残っており（localStorageはバックエンドのURLに関係なくアプリ単位で永続する）、
+ * getOrCreateDeviceIdentity()は「ローカルに既にdeviceSecretがある」ことしか見ていなかった
+ * ため、本番の新しいdevice_credentialsテーブルにそのplayerIdの行が存在しないにも関わらず
+ * そのまま使い続けていた。結果、/api/auth/device-tokenが401 invalid_credentialsを返し、
+ * getAuthToken()はnullを返し、authFetch()は無認証のまま送信——
+ * サーバー側のauthenticateRequest()が全て401を返すため、Google/Appleサインイン
+ * （handleSignInGoogle/Apple、どちらも最初にauthenticateRequestを要求する）・
+ * デバイス削除（DELETE /api/device）が軒並み失敗していた。
+ *
+ * 修正: invalid_credentialsを受け取った場合は「このデバイスの資格情報は現在の
+ * バックエンドでは無効」と判断し、ローカルの古いdeviceSecretを破棄して1回だけ
+ * 新規デバイスとして再登録する（サーバー側は変更不要、クライアントの自己修復のみ）。
+ * これにより、バックエンド切替・D1リストア等で同様の不整合が将来再発しても
+ * 自動的に復旧する。not_configured（503）の場合はこの再登録を行わない——
+ * 既存のロールアウト未有効化時の挙動（無認証フォールバック）を変えない。
+ */
 export async function getAuthToken(): Promise<string | null> {
   const localPlayerId = getOrCreatePlayerId()
   if (cachedToken && cachedToken.playerId === localPlayerId && Date.now() < cachedToken.expiresAtMs - TOKEN_REFRESH_MARGIN_MS) {
@@ -90,22 +143,21 @@ export async function getAuthToken(): Promise<string | null> {
 
   const identity = await getOrCreateDeviceIdentity(localPlayerId)
   if (!identity) return null
-  const { playerId, deviceSecret } = identity
 
-  try {
-    const res = await fetch(`${getApiOrigin()}/api/auth/device-token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ playerId, deviceSecret }),
-    })
-    if (!res.ok) return null
-    const body = (await res.json()) as { ok: boolean; token?: string; expiresAtMs?: number }
-    if (!body.ok || !body.token || !body.expiresAtMs) return null
-    cachedToken = { token: body.token, playerId, expiresAtMs: body.expiresAtMs }
-    return body.token
-  } catch {
-    return null
+  const result = await exchangeDeviceToken(identity.playerId, identity.deviceSecret)
+  if (result.outcome === 'ok') {
+    cachedToken = { token: result.token, playerId: identity.playerId, expiresAtMs: result.expiresAtMs }
+    return result.token
   }
+  if (result.outcome !== 'invalid_credentials') return null
+
+  clearDeviceCredential()
+  const freshIdentity = await getOrCreateDeviceIdentity(localPlayerId)
+  if (!freshIdentity) return null
+  const retried = await exchangeDeviceToken(freshIdentity.playerId, freshIdentity.deviceSecret)
+  if (retried.outcome !== 'ok') return null
+  cachedToken = { token: retried.token, playerId: freshIdentity.playerId, expiresAtMs: retried.expiresAtMs }
+  return retried.token
 }
 
 /** fetch()のラッパー。トークンが取得できればAuthorizationヘッダを付ける。取得できなければ無認証のまま従来通り送る。 */

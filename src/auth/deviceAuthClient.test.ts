@@ -137,4 +137,98 @@ describe('deviceAuthClient (Phase9: サーバー発行playerIdの採用)', () =>
     adoptSignedInToken('signed-in-token', Date.now() + 10 * 60_000)
     expect(await getAuthToken()).toBe('signed-in-token')
   })
+
+  /**
+   * [本番準備ラウンド後の実機不具合修正] 本番Cloudflare Worker環境（新しい・空のD1）へ
+   * 切替後、このデバイスがPreview環境で以前取得したdeviceSecretがlocalStorageに残っている
+   * せいで、Apple/Googleサインインとデバイス削除が軒並み401 invalid_credentialsで
+   * 失敗する不具合が実機で発覚した。この一群のテストは、その自己修復ロジックを検証する。
+   */
+  describe('バックエンド切替後のinvalid_credentials自己修復', () => {
+    it('既存のdeviceSecretが現在のバックエンドで無効(401 invalid_credentials)な場合、破棄して1回だけ再登録し、新しい資格情報でトークンを取得できる', async () => {
+      // 旧バックエンド（例: Preview）で発行された、現在のバックエンドのdevice_credentialsには
+      // 存在しない古いdeviceSecretが、既にlocalStorageに残っている状態を再現する。
+      localStorage.setItem('dopagaki:deviceSecretV1', 'stale-secret-from-old-backend')
+
+      const freshPlayerId = 'fresh-server-issued-uuid'
+      const freshSecret = 'fresh-secret-after-reregistration'
+      let registerCount = 0
+      let tokenCallCount = 0
+
+      fetchImpl = async (url, init) => {
+        if (url.includes('/api/auth/device-token')) {
+          tokenCallCount += 1
+          const sent = JSON.parse((init!.body as string)) as { playerId: string; deviceSecret: string }
+          if (sent.deviceSecret === 'stale-secret-from-old-backend') {
+            return jsonResponse(401, { ok: false, error: 'invalid_credentials' })
+          }
+          expect(sent.playerId).toBe(freshPlayerId)
+          expect(sent.deviceSecret).toBe(freshSecret)
+          return jsonResponse(200, { ok: true, token: 'token-after-reregistration', expiresAtMs: Date.now() + 60_000 })
+        }
+        if (url.includes('/api/device/register')) {
+          registerCount += 1
+          return jsonResponse(200, { ok: true, playerId: freshPlayerId, deviceSecret: freshSecret })
+        }
+        throw new Error(`unexpected fetch: ${url}`)
+      }
+
+      const { getAuthToken } = await import('./deviceAuthClient')
+      const token = await getAuthToken()
+
+      expect(token).toBe('token-after-reregistration')
+      expect(registerCount).toBe(1)
+      expect(tokenCallCount).toBe(2)
+      // 古い資格情報はlocalStorageから既に破棄され、新しいものに置き換わっている。
+      expect(localStorage.getItem('dopagaki:deviceSecretV1')).toBe(freshSecret)
+    })
+
+    it('再登録後もinvalid_credentialsが続く異常系では無限リトライせず、1回の再試行でnullを返す', async () => {
+      localStorage.setItem('dopagaki:deviceSecretV1', 'stale-secret-from-old-backend')
+      let registerCount = 0
+      let tokenCallCount = 0
+
+      fetchImpl = async (url) => {
+        if (url.includes('/api/auth/device-token')) {
+          tokenCallCount += 1
+          return jsonResponse(401, { ok: false, error: 'invalid_credentials' })
+        }
+        if (url.includes('/api/device/register')) {
+          registerCount += 1
+          return jsonResponse(200, { ok: true, playerId: `retry-uuid-${registerCount}`, deviceSecret: `retry-secret-${registerCount}` })
+        }
+        throw new Error(`unexpected fetch: ${url}`)
+      }
+
+      const { getAuthToken } = await import('./deviceAuthClient')
+      const token = await getAuthToken()
+
+      expect(token).toBeNull()
+      expect(registerCount).toBe(1)
+      expect(tokenCallCount).toBe(2)
+    })
+
+    it('503 not_configured（認証機能が未有効化の環境）ではこの自己修復を行わず、既存のdeviceSecretもlocalStorageに残したままnullを返す', async () => {
+      localStorage.setItem('dopagaki:deviceSecretV1', 'existing-secret-unrelated-to-this-case')
+      let registerCount = 0
+
+      fetchImpl = async (url) => {
+        if (url.includes('/api/auth/device-token')) {
+          return jsonResponse(503, { ok: false, error: 'not_configured' })
+        }
+        if (url.includes('/api/device/register')) {
+          registerCount += 1
+          return jsonResponse(200, { ok: true, playerId: 'should-not-be-used', deviceSecret: 'should-not-be-used' })
+        }
+        throw new Error(`unexpected fetch: ${url}`)
+      }
+
+      const { getAuthToken } = await import('./deviceAuthClient')
+      const token = await getAuthToken()
+
+      expect(token).toBeNull()
+      expect(registerCount).toBe(0)
+      expect(localStorage.getItem('dopagaki:deviceSecretV1')).toBe('existing-secret-unrelated-to-this-case')
+    })
+  })
 })
