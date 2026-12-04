@@ -451,6 +451,69 @@ describe('verifyAndGrantPurchase', () => {
     expect((await getPassState(db as never, attackerAuth)).owned).toBe(false)
   })
 
+  it('[token_mismatch復旧、一時的] 未記録のSandbox取引でtoken_mismatchになった時だけ、iap_recovery_pendingへ復旧用の記録を書き込もうとする（ok/reasonの判定結果は変わらない）', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = accountAuth(db, 'pid-sandbox-recovery', 'account-sandbox-recovery')
+    const staleToken = await deriveAppAccountToken('device:some-old-identity')
+    const prepareSpy = vi.spyOn(db, 'prepare')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-sandbox-recovery-candidate',
+              originalTransactionId: 'txn-sandbox-recovery-candidate',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: staleToken,
+              purchaseDate: 1000,
+              environment: 'Sandbox',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, { ...testEnv, APPLE_IAP_ALLOW_SANDBOX: 'true' }, auth, 'txn-sandbox-recovery-candidate', Date.now())
+    // 判定自体は従来通りtoken_mismatch——この記録はok/reasonの決定に一切関与しない。
+    expect(result).toEqual({ ok: false, reason: 'token_mismatch' })
+    expect(prepareSpy.mock.calls.some(([query]) => typeof query === 'string' && query.includes('INSERT INTO iap_recovery_pending'))).toBe(true)
+  })
+
+  it('[token_mismatch復旧、一時的] 同じ条件でもenvironment: Productionならiap_recovery_pendingへ一切書き込まない', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = accountAuth(db, 'pid-prod-no-recovery', 'account-prod-no-recovery')
+    const staleToken = await deriveAppAccountToken('device:some-old-identity-prod')
+    const prepareSpy = vi.spyOn(db, 'prepare')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            signedTransactionInfo: buildFakeJws({
+              transactionId: 'txn-production-no-recovery',
+              originalTransactionId: 'txn-production-no-recovery',
+              bundleId: 'com.yugonakai.dopagakigame',
+              productId: DOPA_PASS_PRODUCT_ID,
+              appAccountToken: staleToken,
+              purchaseDate: 1000,
+              environment: 'Production',
+            }),
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await verifyAndGrantPurchase(db as never, testEnv, auth, 'txn-production-no-recovery', Date.now())
+    expect(result).toEqual({ ok: false, reason: 'token_mismatch' })
+    expect(prepareSpy.mock.calls.some(([query]) => typeof query === 'string' && query.includes('INSERT INTO iap_recovery_pending'))).toBe(false)
+  })
+
   it('a refund on the original purchase also revokes the pass from every identity that restored it', async () => {
     const db = createAuthFakeD1Database()
     const oldDeviceAuth = deviceAuth(db, 'pid-old-device-2')

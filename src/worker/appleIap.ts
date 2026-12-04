@@ -111,8 +111,15 @@ function isAppleIapConfigured(env: AppleIapEnv): env is Required<AppleIapEnv> {
   return !!(env.APPLE_IAP_KEY_ID && env.APPLE_IAP_ISSUER_ID && env.APPLE_IAP_KEY_CONTENT && env.APPLE_BUNDLE_ID)
 }
 
-/** App Store Server APIを呼ぶためのES256署名付きJWT（最大1時間有効、Appleの要件）。 */
-async function signAppStoreServerJwt(env: Required<AppleIapEnv>, nowMs: number): Promise<string> {
+/**
+ * App Store Server APIを呼ぶためのES256署名付きJWT（最大1時間有効、Appleの要件）。
+ *
+ * [token_mismatch復旧、一時的なexport] 通常はこのファイル内のfetchTransactionInfo経由
+ * でしか使わないが、CEO承認済みのSet App Account Token復旧作業用に、scripts/配下の
+ * 一回限りのリカバリースクリプトから同じ署名ロジックを再利用するため、一時的にexportする。
+ * 復旧作業完了後、このexportとscripts/のリカバリースクリプトは撤去する。
+ */
+export async function signAppStoreServerJwt(env: Required<AppleIapEnv>, nowMs: number): Promise<string> {
   const header = { alg: 'ES256', kid: env.APPLE_IAP_KEY_ID, typ: 'JWT' }
   const nowSec = Math.floor(nowMs / 1000)
   const payload = { iss: env.APPLE_IAP_ISSUER_ID, iat: nowSec, exp: nowSec + 20 * 60, aud: 'appstoreconnect-v1', bid: env.APPLE_BUNDLE_ID }
@@ -320,6 +327,35 @@ export async function recordTokenIssued(db: D1Database, auth: AuthContext, expec
 }
 
 /**
+ * [token_mismatch復旧、CEO承認済み・一時的な機能] Apple公式のSet App Account Token
+ * （PUT /inApps/v1/transactions/{originalTransactionId}/appAccountToken）で、Sandbox環境の
+ * 特定の1件の取引のappAccountTokenだけを正しい値に書き換えて復旧するために、その取引の
+ * transactionId/originalTransactionId（平文、iap_transactions.transaction_idと同じ扱いで
+ * 機密情報ではない）をiap_recovery_pending（migrations/0018）へ記録する。
+ *
+ * info.environment === 'Sandbox'の場合にのみ呼ばれ、ok/reasonの判定には一切関与しない
+ * （verifyAndGrantPurchase/handleRestoreOnTokenMismatchの戻り値はこの呼び出しの前後で
+ * 変わらない——既存の購入者照合・不正購入防止ロジックを一切変更しない、副作用としての
+ * 記録のみ）。appAccountTokenの値そのものは保存しない。書き込み失敗は握りつぶす
+ * （本来の購入フローを一切妨げてはならない）。復旧作業完了後、この関数の呼び出しと
+ * iap_recovery_pendingテーブルは撤去する。
+ */
+async function recordSandboxRecoveryCandidate(db: D1Database, auth: AuthContext, info: AppStoreTransactionInfo, nowMs: number): Promise<void> {
+  if (info.environment !== 'Sandbox') return
+  try {
+    await db
+      .prepare(
+        `INSERT INTO iap_recovery_pending (created_at, transaction_id, original_transaction_id, bundle_id, product_id, environment, purchase_date_ms, account_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(nowMs, info.transactionId, info.originalTransactionId, info.bundleId, info.productId, info.environment, info.purchaseDate, auth.accountId)
+      .run()
+  } catch (error) {
+    console.error('iap_recovery_pending_write_failed', { message: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/**
  * RFC4122 UUID v5（namespace+nameのSHA-1ハッシュ）。同じidentity文字列からは常に
  * 同じUUIDが決定的に導出されるため、サーバー側に「このユーザーのappAccountTokenは何か」を
  * 別途保存する必要がない——購入検証時に、今の認証済みidentityから同じ計算をもう一度行う
@@ -493,7 +529,10 @@ async function handleRestoreOnTokenMismatch(
     transactionIdHash: await diagnosticHash(info.transactionId),
     originalTransactionIdHash: await diagnosticHash(info.originalTransactionId),
   })
-  if (!existingForTransaction) return { ok: false, reason: 'token_mismatch' }
+  if (!existingForTransaction) {
+    await recordSandboxRecoveryCandidate(db, auth, info, nowMs)
+    return { ok: false, reason: 'token_mismatch' }
+  }
 
   // こちらもverifyAndGrantPurchase本体と同じ理由で、Apple側へのネットワーク往復中に
   // 呼び出し元のidentityが削除されていないか、grantPassの直前に改めて確認する。

@@ -930,3 +930,34 @@ jobs:
             cat diagnostics-output.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dump IAP recovery pending (manual dispatch only, CEO-approved Set App Account Token recovery — temporary)
+        if: github.event_name == 'workflow_dispatch' && steps.d1_setup.outputs.d1_available == 'true' && steps.d1_migrate.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # [token_mismatch復旧専用・一時的] migrations/0018で作ったiap_recovery_pendingを
+          # 手動(workflow_dispatch)で確認する。transaction_id/original_transaction_idは
+          # Apple発行の取引参照番号で、iap_transactionsと同じく平文で保持している
+          # （秘密鍵・appAccountTokenの値そのものはこのテーブルにも一切含まれない）。
+          # 復旧作業完了後、このステップとmigrations/0018のテーブルは撤去する。
+          {
+            echo "## iap_recovery_pending（token_mismatch復旧専用・一時的、CEO承認済み）"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          npx wrangler d1 execute CHALLENGE_DB --remote --json --command \
+            "SELECT id, created_at, transaction_id, original_transaction_id, bundle_id, product_id, environment, purchase_date_ms, account_id FROM iap_recovery_pending ORDER BY created_at DESC LIMIT 10" \
+            > recovery-output.json 2> recovery-stderr.log || true
+
+          echo "----- wrangler d1 execute stdout -----"
+          cat recovery-output.json || true
+          echo "----- wrangler d1 execute stderr -----"
+          cat recovery-stderr.log || true
+
+          {
+            echo '```json'
+            cat recovery-output.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

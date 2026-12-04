@@ -1,0 +1,52 @@
+name: IAP Sandbox appAccountToken Recovery (CEO-approved, one-off, temporary)
+
+# [token_mismatch復旧、CEO承認済み・一時的] Apple公式のSet App Account Token API
+# （https://developer.apple.com/documentation/appstoreserverapi/set-app-account-token）で、
+# Sandbox環境の特定の1件の取引のappAccountTokenだけを正しい値に書き換えて復旧する。
+# scripts/recover-sandbox-app-account-token.mjsを実行するだけの、手動実行専用ワークフロー。
+# 既存の購入検証ロジック（verifyAndGrantPurchase/handleRestoreOnTokenMismatch）には一切
+# 触れない——これはApple側のデータだけを修正する独立した操作。
+#
+# original_transaction_id/account_idは、iap_recovery_pending（migrations/0018、
+# cloudflare-preview-ver6.ymlのworkflow_dispatch経由で確認済み）から取得した値を、
+# bundle_id・product_id・environment・account_idの確認を済ませた上で手動で入力する。
+#
+# 復旧作業完了後、このファイル・scripts/recover-sandbox-app-account-token.mjs・
+# migrations/0018のテーブル・appleIap.tsのsignAppStoreServerJwt exportは撤去する。
+on:
+  workflow_dispatch:
+    inputs:
+      original_transaction_id:
+        description: "iap_recovery_pendingで確認済みのoriginalTransactionId（生の値）"
+        required: true
+        type: string
+      account_id:
+        description: "iap_recovery_pendingで確認済みのaccount_id（本人確認済みのもの）"
+        required: true
+        type: string
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run recovery script
+        env:
+          APPLE_IAP_KEY_ID: ${{ secrets.APPLE_IAP_KEY_ID }}
+          APPLE_IAP_ISSUER_ID: ${{ secrets.APPLE_IAP_ISSUER_ID }}
+          APPLE_IAP_KEY_CONTENT: ${{ secrets.APPLE_IAP_KEY_CONTENT }}
+          APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+        run: |
+          npx tsx scripts/recover-sandbox-app-account-token.mjs \
+            --original-transaction-id "${{ inputs.original_transaction_id }}" \
+            --account-id "${{ inputs.account_id }}"
