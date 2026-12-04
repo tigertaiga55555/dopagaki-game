@@ -15,3 +15,13 @@ export const ELIGIBLE_PLAYS_PER_INTERSTITIAL = 3
 export const INTERSTITIAL_COOLDOWN_MS = 5 * 60 * 1000
 export const REWARDED_AD_DAILY_CAP = 3
 export const REWARDED_AD_HEART_GRANT = 1
+
+/**
+ * [審査提出ラウンド CEO決定] 本番広告ユニットがAdMob側でまだ安定して配信されないため、
+ * 審査提出に向けてリワード広告の「動画を見て+1 Heart」ボタン・導線だけをUIから一時的に
+ * 隠す（HeartDetailModal.tsx/HeartEmptyModal.tsx）。実装自体（ads/adMobClient.ts・
+ * worker/admobSsv.ts・SSV・session・紫HEART表示を含む超過報酬の仕組み全体）は一切
+ * 変更・削除しない——このフラグをtrueに戻すだけで、コード変更なしに再び使えるようにする。
+ * AdMobで本番広告ユニットの配信をCEOが確認でき次第、次のアップデートでtrueへ戻す。
+ */
+export const REWARDED_AD_FOR_HEART_UI_ENABLED = false

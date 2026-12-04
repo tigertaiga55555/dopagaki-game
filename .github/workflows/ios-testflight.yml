@@ -22,25 +22,20 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      # [最終ビルド準備ラウンド 実機是正] ビルド1.0(5)でVITE_ADMOB_*を本番広告ユニットIDへ
-      # 切り替えた直後、CEOの実機確認でバナー非表示・リワード広告ロード失敗（＝HEART報酬も
-      # 確認不能）という回帰が発生した——ビルド1.0(4)まではGoogleの共有テスト広告ユニットIDで
-      # 問題なく再生できていたことから、この回帰の引き金が本番広告ユニットIDへの切り替え
-      # そのものであることは実機結果からほぼ確定している。発行直後の新規広告ユニットは、
-      # アプリがまだApp Storeで公開されていない段階ではAdMob側の配信審査・在庫整備が未完了で
-      # ゼロフィル（広告自体が一切配信されない）になりやすく、これは本アプリのコード側では
-      # 制御できない（CEOのAdMobコンソール側の広告ユニット状態・審査状況の確認が必要）。
-      # CEO指示「公開前でも安全にテスト広告を再生できる状態にしてください」を受け、本番
-      # 広告ユニットIDの焼き込みを一旦取り消し、config/adMobConfig.tsの既存フォールバック
-      # 設計（環境変数未設定時はGoogleの共有テスト広告ユニットIDを使う）へ戻す——これにより
-      # バナー/リワード広告とも、常に確実に配信されるテスト広告での動作確認が可能になる。
-      # 本番広告ユニットが実際にApp Store公開後も含め安定して配信されることをAdMob管理画面
-      # （「広告ユニット」のステータス・レポート上のインプレッション数）で確認できた段階で、
-      # 下記3行のコメントアウトを解除するだけで再度本番広告ユニットへ切り替えられる
-      # （コード変更は不要、ビルド時入力の差し替えのみ）。
-      # VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
-      # VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
-      # VITE_ADMOB_REWARDED_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
+      # [審査提出ラウンド CEO最終決定] リワード広告の報酬(SSV)未解決を理由にこれ以上審査提出を
+      # 延期しないため、リワード広告はUI側で一時的に非表示にした
+      # （config/adPolicyConfig.ts REWARDED_AD_FOR_HEART_UI_ENABLED=false、
+      # HeartDetailModal.tsx/HeartEmptyModal.tsxのボタンがこのフラグで隠れる——実装・SSV・
+      # 紫HEARTの仕組み自体は一切削除していない）。このため、このビルドはそもそも
+      # リワード広告ユニットを要求しない。
+      #
+      # バナー・インタースティシャルは審査・公開に進めるため本番広告ユニットIDを使用する
+      # （CEO指示：一般公開用ビルドにGoogleの共有テスト広告ユニットIDを残さない——Google
+      # ポリシー上、公開ビルドでテスト広告IDを使い続けることはそもそも許されない）。これらが
+      # 万一配信されない（ゼロフィル等）場合でも、ads/adMobClient.tsのshowBannerAd()/
+      # showInterstitialAd()は元から読み込み・表示の失敗を握りつぶしてゲーム進行を一切
+      # 止めない設計（try/catchで囲われているのみ、呼び出し元に例外を伝播させない）ため、
+      # 追加のコード変更は不要。
       # なお、ios/App/App/Info.plistのGADApplicationIdentifier(実App ID)はテスト広告/
       # 実広告のどちらが配信されるかに影響しない(広告ユニットID側だけで決まる)ため、
       # そのままにしている。
@@ -68,6 +63,8 @@ jobs:
         env:
           IOS_TESTFLIGHT_BUILD: 'true'
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
+          VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
         run: npm run build
 
       - name: Sync Capacitor iOS project

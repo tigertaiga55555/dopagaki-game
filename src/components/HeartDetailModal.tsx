@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
 import { reconcilePendingAdRewardSessions, showRewardedAdForHeart } from '../ads/adMobClient'
+import { REWARDED_AD_FOR_HEART_UI_ENABLED } from '../config/adPolicyConfig'
 import { HEART_CAP, HEART_REGEN_MS, localHeartRepository } from '../utils/heartRepository'
 import { formatMmSs } from '../utils/formatTime'
 import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed, recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
@@ -50,7 +51,7 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
     void reconcilePendingAdRewardSessions()
   }, [])
 
-  const canWatch = !unlimited && canWatchRewardedAd() && !granted
+  const canWatch = REWARDED_AD_FOR_HEART_UI_ENABLED && !unlimited && canWatchRewardedAd() && !granted
 
   async function handleWatchAd() {
     sfx.uiTap()

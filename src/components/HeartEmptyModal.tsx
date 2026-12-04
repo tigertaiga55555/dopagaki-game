@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
 import { showRewardedAdForHeart } from '../ads/adMobClient'
+import { REWARDED_AD_FOR_HEART_UI_ENABLED } from '../config/adPolicyConfig'
 import { formatMmSs } from '../utils/formatTime'
 import { localHeartRepository } from '../utils/heartRepository'
 import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed, recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
@@ -35,7 +36,7 @@ export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true
     return () => clearInterval(interval)
   }, [])
 
-  const canWatch = canUseRewardedAd && canWatchRewardedAd() && !granted
+  const canWatch = REWARDED_AD_FOR_HEART_UI_ENABLED && canUseRewardedAd && canWatchRewardedAd() && !granted
 
   async function handleWatchAd() {
     sfx.uiTap()
