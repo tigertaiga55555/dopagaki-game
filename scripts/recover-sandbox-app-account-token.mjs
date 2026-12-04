@@ -58,17 +58,20 @@ async function main() {
     process.exit(1)
   }
 
-  const env = {
-    APPLE_IAP_KEY_ID: process.env.APPLE_IAP_KEY_ID,
-    APPLE_IAP_ISSUER_ID: process.env.APPLE_IAP_ISSUER_ID,
-    APPLE_IAP_KEY_CONTENT: process.env.APPLE_IAP_KEY_CONTENT,
-    APPLE_BUNDLE_ID: process.env.APPLE_BUNDLE_ID,
-  }
-  for (const [key, value] of Object.entries(env)) {
-    if (!value) {
+  for (const key of ['APPLE_IAP_KEY_ID', 'APPLE_IAP_ISSUER_ID', 'APPLE_IAP_KEY_CONTENT', 'APPLE_BUNDLE_ID']) {
+    if (!process.env[key]) {
       console.error(`Missing required env var: ${key}`)
       process.exit(1)
     }
+  }
+  const env = {
+    APPLE_IAP_KEY_ID: process.env.APPLE_IAP_KEY_ID,
+    APPLE_IAP_ISSUER_ID: process.env.APPLE_IAP_ISSUER_ID,
+    // [修正] GitHub Secretの中身は生のPEMテキストそのもの（cloudflare-secrets-sync.ymlが
+    // Cloudflare Worker Secretへ渡す時にも同じ変換をしている）。importIapPrivateKey()は
+    // 「既にbase64エンコードされたPEM」を期待するため、ここで一度base64化してから渡す。
+    APPLE_IAP_KEY_CONTENT: Buffer.from(process.env.APPLE_IAP_KEY_CONTENT, 'utf8').toString('base64'),
+    APPLE_BUNDLE_ID: process.env.APPLE_BUNDLE_ID,
   }
 
   const expectedToken = await deriveAppAccountToken(expectedAppAccountTokenIdentity({ playerId: '', accountId }))
