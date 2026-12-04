@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { isNativePlatform } from '../config/apiOrigin'
 import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { TITLE_TEXT } from '../config/messagesV4'
 import { decodeResultSharePayload } from '../share/resultSharePayload'
@@ -23,9 +25,25 @@ interface Props {
  * [第2回post-QA統合ラウンド P1-9] ShareLandingGate（共有）がkind:'ios-app-or-web-choice'
  * （iOS＋App Store URL設定済み）の間だけ「アプリで開く／このままWebで見る」の2択を
  * 一度だけ見せ、「Webで見る」を選んだ後は従来どおりこの画面の結果表示へそのまま進む。
+ *
+ * [審査提出ラウンド 結果シェア導線] CEO決定済み仕様：通常の結果シェア（本画面）は、
+ * アプリ内（ネイティブ）で開かれた場合はこの結果表示を見せずホームへ直接誘導する——
+ * 挑戦状（ChallengeReceiveScreen）だけが該当画面へ誘導する対象であり、通常結果シェアは
+ * 認知獲得のためのWeb着地ページとしてのみ機能する。Web/PC（非ネイティブ）訪問者には
+ * 従来通りこの結果表示を見せ続ける（マーケティング用途のシェアカードとして必要）。
  */
 export function ResultShareLandingScreen({ resultId, onHome, onStart }: Props) {
   const payload = decodeResultSharePayload(resultId)
+
+  useEffect(() => {
+    if (isNativePlatform()) {
+      onHome()
+    }
+  }, [onHome])
+
+  if (isNativePlatform()) {
+    return null
+  }
 
   if (!payload) {
     return (
