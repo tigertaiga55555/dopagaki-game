@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
-import { showRewardedAdForHeart } from '../ads/adMobClient'
+import { reconcilePendingAdRewardSessions, showRewardedAdForHeart } from '../ads/adMobClient'
 import { HEART_CAP, HEART_REGEN_MS, localHeartRepository } from '../utils/heartRepository'
 import { formatMmSs } from '../utils/formatTime'
 import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed, recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
@@ -41,6 +41,13 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
       setEtaMs(localHeartRepository.getNextRecoveryEtaMs())
     }, 1000)
     return () => clearInterval(interval)
+  }, [])
+
+  // [最終ビルド準備ラウンド] このモーダルを開くたびに、以前の広告視聴で届いていなかった
+  // 遅延SSVの付与を静かに尋ね直す——成功すればlocalHeartRepository側が+1されるため、
+  // 上の1秒おきのintervalが次のtickで自然に反映する(ここで明示的にsetCountし直す必要はない)。
+  useEffect(() => {
+    void reconcilePendingAdRewardSessions()
   }, [])
 
   const canWatch = !unlimited && canWatchRewardedAd() && !granted

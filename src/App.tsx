@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { setBannerVisible, showInterstitialAd } from './ads/adMobClient'
+import { reconcilePendingAdRewardSessions, setBannerVisible, showInterstitialAd } from './ads/adMobClient'
 import { Challenge500QaPreviewScreen } from './dev/Challenge500QaPreviewScreen'
 import { EndlessPreviewScreen } from './dev/EndlessPreviewScreen'
 import { FinalTrialPreviewScreen } from './dev/FinalTrialPreviewScreen'
@@ -241,6 +241,10 @@ export default function App() {
     getOrCreatePlayerId()
     setMigrationUnlocked(runMigrationsOnce())
     syncPublicProfile()
+    // [最終ビルド準備ラウンド] 前回起動時のリワード広告視聴で、約6秒のポーリング中には
+    // SSVが届かなかったsession_idが端末内に残っていれば、ここで静かに尋ね直す
+    // （adMobClient.ts reconcilePendingAdRewardSessions参照）。失敗しても画面には何も出さない。
+    void reconcilePendingAdRewardSessions()
   }, [])
 
   /**

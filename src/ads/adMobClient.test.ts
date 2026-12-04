@@ -240,21 +240,23 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     expect(localHeartRepository.getHeartCount(123)).toBe(6)
   }, 10000)
 
-  it('showRewardedAdForHeart: サーバー側Heart数が視聴前のベースラインより増えなかった場合はok:falseを返し、ローカルへは何も付与しない', async () => {
+  it('showRewardedAdForHeart: サーバー側Heart数が視聴前のベースラインより増えなかった場合はok:falseを返し、ローカルへは何も付与しない——ただし後で安全に尋ね直せるようsession_idを端末内に残す', async () => {
     fetchImpl = async (url) => {
       if (url.includes('/api/ads/reward-session')) return jsonResponse(200, { ok: true, sessionId: 'session-stale' })
-      // ベースラインも視聴後のポーリングも、常に同じ4のまま(=SSVがまだ到着していない、
-      // またはこの広告の付与自体が実は無かった場合を想定)。
+      // ベースラインも視聴後のポーリングも、常に同じ4のまま(=6秒以内にSSVが到着しなかった、
+      // ただし後で届く可能性は残っているケースを想定)。
       if (url.includes('/api/me/state')) return jsonResponse(200, { ok: true, pass: { owned: false, grantedAt: null, isLaunchCampaignPurchaser: false }, heart: { count: 4, lastUpdateAt: 123 } })
       return jsonResponse(503, { ok: false, error: 'not_configured' })
     }
 
     const { showRewardedAdForHeart } = await import('./adMobClient')
     const { localHeartRepository } = await import('../utils/heartRepository')
+    const { getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
 
     const result = await showRewardedAdForHeart()
     expect(result).toEqual({ ok: false })
     expect(localHeartRepository.getHeartCount(123)).toBe(5) // HEART_INITIAL_COUNT、何も変化していない
+    expect(getPendingAdRewardSessionIds()).toEqual(['session-stale'])
   }, 10000)
 
   it('showRewardedAdForHeart: dismissしたがreward(視聴完了)イベントが来なかった場合はok:falseを返し、視聴前のベースライン取得1回だけで以降のポーリングは行わない', async () => {
@@ -274,5 +276,105 @@ describe('adMobClient (実AdMob SDK: 同意/ATT→広告表示→(リワード�
     expect(result).toEqual({ ok: false })
     // 視聴前のベースライン取得の1回だけ(reward未発火のため、視聴後のポーリングには進まない)。
     expect(meStateCalls).toHaveLength(1)
+  })
+
+  /**
+   * [最終ビルド準備ラウンド] CEO実機確認を受けての対応——showRewardedAdForHeart()の約6秒
+   * ポーリングで確認できなかった(=上の「サーバー側Heart数が...増えなかった場合」テストの
+   * ケース)session_idを、reconcilePendingAdRewardSessions()が後から安全に(重複なく)
+   * 尋ね直せることを検証する。
+   */
+  describe('reconcilePendingAdRewardSessions', () => {
+    it('statusがgrantedのsession_idはローカルへ+1を適用し、本日の視聴回数も1消費してから保留リストから外す', async () => {
+      const { addPendingAdRewardSession, getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
+      addPendingAdRewardSession('session-delayed')
+      fetchImpl = async (url) => {
+        if (url.includes('/api/ads/reward-session-status')) return jsonResponse(200, { ok: true, status: 'granted' })
+        return jsonResponse(503, { ok: false, error: 'not_configured' })
+      }
+
+      const { reconcilePendingAdRewardSessions } = await import('./adMobClient')
+      const { localHeartRepository } = await import('../utils/heartRepository')
+      const { getRewardedAdViewsRemainingToday } = await import('../utils/rewardedAdStorage')
+
+      await reconcilePendingAdRewardSessions()
+
+      expect(localHeartRepository.getHeartCount(123)).toBe(6) // HEART_INITIAL_COUNT(5) + 1
+      expect(getRewardedAdViewsRemainingToday()).toBe(2) // 3日次上限から1消費
+      expect(getPendingAdRewardSessionIds()).toEqual([])
+    })
+
+    it('statusがpendingのままのsession_idは保留リストに残し、次回また尋ね直せるようにする', async () => {
+      const { addPendingAdRewardSession, getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
+      addPendingAdRewardSession('session-still-pending')
+      fetchImpl = async (url) => {
+        if (url.includes('/api/ads/reward-session-status')) return jsonResponse(200, { ok: true, status: 'pending' })
+        return jsonResponse(503, { ok: false, error: 'not_configured' })
+      }
+
+      const { reconcilePendingAdRewardSessions } = await import('./adMobClient')
+      const { localHeartRepository } = await import('../utils/heartRepository')
+
+      await reconcilePendingAdRewardSessions()
+
+      expect(localHeartRepository.getHeartCount(123)).toBe(5) // 何も変化していない
+      expect(getPendingAdRewardSessionIds()).toEqual(['session-still-pending'])
+    })
+
+    it('statusがnot_foundのsession_idは何も付与せず保留リストから外す', async () => {
+      const { addPendingAdRewardSession, getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
+      addPendingAdRewardSession('session-expired-or-foreign')
+      fetchImpl = async (url) => {
+        if (url.includes('/api/ads/reward-session-status')) return jsonResponse(200, { ok: true, status: 'not_found' })
+        return jsonResponse(503, { ok: false, error: 'not_configured' })
+      }
+
+      const { reconcilePendingAdRewardSessions } = await import('./adMobClient')
+      const { localHeartRepository } = await import('../utils/heartRepository')
+
+      await reconcilePendingAdRewardSessions()
+
+      expect(localHeartRepository.getHeartCount(123)).toBe(5)
+      expect(getPendingAdRewardSessionIds()).toEqual([])
+    })
+
+    it('Web/非iOSでは何もしない(問い合わせ自体を行わない)', async () => {
+      getPlatformMock.mockReturnValue('web')
+      const { addPendingAdRewardSession, getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
+      addPendingAdRewardSession('session-web')
+      let statusCalled = false
+      fetchImpl = async (url) => {
+        if (url.includes('/api/ads/reward-session-status')) {
+          statusCalled = true
+          return jsonResponse(200, { ok: true, status: 'granted' })
+        }
+        return jsonResponse(503, { ok: false, error: 'not_configured' })
+      }
+
+      const { reconcilePendingAdRewardSessions } = await import('./adMobClient')
+      await reconcilePendingAdRewardSessions()
+
+      expect(statusCalled).toBe(false)
+      expect(getPendingAdRewardSessionIds()).toEqual(['session-web']) // 変更されない
+    })
+
+    it('1件の通信失敗で他のsession_idの確認を止めない', async () => {
+      const { addPendingAdRewardSession, getPendingAdRewardSessionIds } = await import('./pendingAdRewardSessions')
+      addPendingAdRewardSession('session-fails')
+      addPendingAdRewardSession('session-succeeds')
+      fetchImpl = async (url) => {
+        if (url.includes('session-fails')) throw new Error('network down')
+        if (url.includes('/api/ads/reward-session-status')) return jsonResponse(200, { ok: true, status: 'granted' })
+        return jsonResponse(503, { ok: false, error: 'not_configured' })
+      }
+
+      const { reconcilePendingAdRewardSessions } = await import('./adMobClient')
+      const { localHeartRepository } = await import('../utils/heartRepository')
+
+      await reconcilePendingAdRewardSessions()
+
+      expect(localHeartRepository.getHeartCount(123)).toBe(6)
+      expect(getPendingAdRewardSessionIds()).toEqual(['session-fails']) // 失敗した分だけ次回のために残る
+    })
   })
 })

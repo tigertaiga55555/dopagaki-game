@@ -215,3 +215,34 @@ export async function processSsvCallback(db: D1Database, url: URL, nowMs: number
   const state = await grantHeart(db, auth, nowMs, 1)
   return { ok: true, remaining: state.count }
 }
+
+export type RewardSessionStatus = 'pending' | 'granted' | 'not_found'
+
+/**
+ * [最終ビルド準備ラウンド] クライアントは広告視聴後、最大約6秒だけサーバーをポーリングして
+ * SSVの到着を待つ（adMobClient.ts pollForConfirmedHeartGrant）。その間にSSVが届かなかった
+ * 場合、以前はそのまま諦めていた——しかしGoogle側のSSV到着が6秒を超えて遅れても、
+ * 正当な報酬自体はサーバー側（ad_reward_sessions.consumed_at・ad_reward_grants）に
+ * 確定して記録される（processSsvCallback参照）。CEO指示: この「正当だが遅れて届いた報酬」を、
+ * ユーザーに再度広告を見させることなく、後から安全に（重複なく）反映できるようにする。
+ *
+ * このため、クライアントは一度ポーリングを諦めたsession_idを端末内に保持しておき、
+ * 後からこの関数で「もう付与済みか」だけを尋ね直せる。認証済みidentityと紐付かない
+ * session_idや他人のsession_idは常にnot_found扱いにする（他人の広告視聴状況を覗けない
+ * ようにする）。grantHeart自体はここでは一切呼ばない——既にprocessSsvCallback内で
+ * 確定済みの結果を読むだけで、サーバー側カウンタを変更しない（クライアント側は
+ * この返り値を見て、自分のローカルカウンタへ+1だけを適用する——ローカル残数を
+ * サーバーの絶対値で上書きする旧バグを再発させない）。
+ */
+export async function getRewardSessionStatus(db: D1Database, auth: AuthContext, sessionId: string): Promise<RewardSessionStatus> {
+  const session = await db
+    .prepare(`SELECT player_id, account_id, consumed_at FROM ad_reward_sessions WHERE session_id = ?`)
+    .bind(sessionId)
+    .first<{ player_id: string | null; account_id: string | null; consumed_at: number | null }>()
+  if (!session) return 'not_found'
+
+  const belongsToCaller = auth.accountId ? session.account_id === auth.accountId : session.player_id === auth.playerId && session.account_id === null
+  if (!belongsToCaller) return 'not_found'
+
+  return session.consumed_at !== null ? 'granted' : 'pending'
+}

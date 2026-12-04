@@ -3,6 +3,8 @@ import { authFetch } from '../auth/deviceAuthClient'
 import { getApiOrigin } from '../config/apiOrigin'
 import { getBannerAdUnitId, getInterstitialAdUnitId, getRewardedAdUnitId, getTestDeviceIds } from '../config/adMobConfig'
 import { grantRewardedHeart } from '../utils/heartRepository'
+import { recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
+import { addPendingAdRewardSession, getPendingAdRewardSessionIds, removePendingAdRewardSession } from './pendingAdRewardSessions'
 
 /**
  * [Phase11] 実AdMob SDK導入ラウンド: @capgo/capacitor-admob（CEO承認済み、Capacitor 9
@@ -207,10 +209,60 @@ export async function showRewardedAdForHeart(): Promise<{ ok: boolean }> {
     // (サーバーの絶対値で上書きするのではない——ゲームプレイ消費で既に減っているローカルの
     // 値を正しく基準にするため。grantRewardedHeart()はWeb/QAのモック広告経路と全く同じ
     // 「+1だけ、5の自然回復上限を超えて持てる」関数を再利用する)。
-    if (granted) grantRewardedHeart()
+    if (granted) {
+      grantRewardedHeart()
+    } else {
+      // [最終ビルド準備ラウンド] 約6秒のポーリングで確認できなかっただけで、SSV自体が
+      // 届かなかったとは限らない——到着が遅れただけの正当な報酬を、ユーザーに再視聴を
+      // 要求せず後から安全に反映するため、session_idを端末内に残す
+      // （reconcilePendingAdRewardSessions参照）。
+      addPendingAdRewardSession(sessionId)
+    }
     return { ok: granted }
   } catch {
     return { ok: false }
+  }
+}
+
+/**
+ * [最終ビルド準備ラウンド] CEO実機確認（HEART5個のまま広告視聴後も変化なし・本日視聴可能
+ * 回数も減らない）を受けての対応。showRewardedAdForHeart()の約6秒ポーリングで確認できな
+ * かったsession_idを後から安全に（重複なく）尋ね直す——GET /api/ads/reward-session-status
+ * （admobSsv.ts getRewardSessionStatus）が返すのは、既にprocessSsvCallbackで確定済みの
+ * 結果を読むだけで、ここからgrantHeartを呼び直すことは一切ない。
+ *
+ * 'granted'になっていたら、ここで初めてローカルへ+1を適用する（絶対値での上書きは
+ * 一切行わない、showRewardedAdForHeart()と同じ+1だけの方式）。本日の視聴可能回数も、
+ * この遅延確認が成功した時点でようやく1消費する——6秒以内に確認できた場合と同じ
+ * タイミング（「確認できた瞬間に両方を進める」という既存の契約を維持する）。
+ * 'not_found'（期限切れ・他端末での処理済み等）は保存対象から外して終える。
+ * 'pending'（まだ本当に届いていない）はそのまま保持し、次回の呼び出しで再確認する
+ * （pendingAdRewardSessions.ts側が48時間を超えたエントリを自動的に諦める）。
+ *
+ * 呼び出し元（App.tsx起動時・HeartDetailModalマウント時）は結果を待たずに呼べる
+ * ——失敗しても画面に何も表示しない、完全にバックグラウンドの静かな処理。
+ */
+export async function reconcilePendingAdRewardSessions(): Promise<void> {
+  if (!isIosNative()) return
+  const sessionIds = getPendingAdRewardSessionIds()
+  for (const sessionId of sessionIds) {
+    try {
+      const res = await authFetch(`${getApiOrigin()}/api/ads/reward-session-status?sessionId=${encodeURIComponent(sessionId)}`)
+      if (!res.ok) continue
+      const body = (await res.json()) as { ok: boolean; status?: 'pending' | 'granted' | 'not_found' }
+      if (!body.ok || !body.status) continue
+
+      if (body.status === 'granted') {
+        grantRewardedHeart()
+        recordRewardedAdViewedWithoutGrant()
+        removePendingAdRewardSession(sessionId)
+      } else if (body.status === 'not_found') {
+        removePendingAdRewardSession(sessionId)
+      }
+      // 'pending'はそのまま保持し、次回の呼び出しで再確認する。
+    } catch {
+      // 1件の通信失敗で他のsession_idの確認を止めない。このエントリは次回また試す。
+    }
   }
 }
 

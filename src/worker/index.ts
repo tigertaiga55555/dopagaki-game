@@ -36,7 +36,7 @@ import {
   revokePassForOriginalTransaction,
   verifyAndGrantPurchase,
 } from './appleIap'
-import { createRewardSession, processSsvCallback } from './admobSsv'
+import { createRewardSession, getRewardSessionStatus, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
@@ -1230,6 +1230,26 @@ async function handleAdMobSsvCallback(request: Request, env: Env): Promise<Respo
 }
 
 /**
+ * [最終ビルド準備ラウンド] クライアントが広告視聴直後の約6秒ポーリングでSSVの到着を
+ * 確認できなかったsession_idについて、後から「もう付与済みになっているか」だけを
+ * 安全に尋ね直すための読み取り専用エンドポイント（admobSsv.ts getRewardSessionStatus参照）。
+ * 認証済みidentityと紐付かないsession_idは常にnot_found扱いにする。
+ */
+async function handleGetAdRewardSessionStatus(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ad reward backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const sessionId = new URL(request.url).searchParams.get('sessionId')
+  if (!sessionId) return json({ ok: false, error: 'missing_session_id' }, 400)
+
+  const status = await getRewardSessionStatus(env.CHALLENGE_DB, auth, sessionId)
+  return json({ ok: true, status }, 200)
+}
+
+/**
  * iOS化・認証基盤ラウンド（設計書§10、Apple Guideline 5.1.1(v)）: このデバイス自身の
  * アカウント削除。アカウント未連携のゲストにとっては、これが実質的な「アカウント削除」。
  * アカウント連携済みの場合は、このデバイスの紐付けだけを外す（アカウント本体・他デバイスは
@@ -1423,6 +1443,9 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/ads/ssv-callback' && request.method === 'GET') {
       return handleAdMobSsvCallback(request, env)
+    }
+    if (url.pathname === '/api/ads/reward-session-status' && request.method === 'GET') {
+      return handleGetAdRewardSessionStatus(request, env)
     }
 
     // iOS化・認証基盤ラウンド（設計書§10、Apple Guideline 5.1.1(v)）: アカウント/デバイス削除。

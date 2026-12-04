@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createRewardSession, processSsvCallback, verifyGoogleSsvSignature } from './admobSsv'
+import { createRewardSession, getRewardSessionStatus, processSsvCallback, verifyGoogleSsvSignature } from './admobSsv'
 import { createAuthFakeD1Database } from './authTestFakeD1'
 import type { AuthContext } from './auth'
 import { deleteDevice } from './accountDeletion'
@@ -235,5 +235,51 @@ describe('processSsvCallback (end to end)', () => {
     expect(result).toEqual({ ok: false, reason: 'identity_deleted' })
     // 削除されたはずのplayer_idへ向けて、device_heartsの行が復活していないこと。
     expect(db._getDeviceHeart(auth.playerId)).toBeUndefined()
+  })
+})
+
+describe('getRewardSessionStatus', () => {
+  it('returns pending for a session that has not been consumed by an SSV callback yet', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-pending')
+    const sessionId = await createRewardSession(db as never, auth, Date.now())
+
+    const status = await getRewardSessionStatus(db as never, auth, sessionId)
+    expect(status).toBe('pending')
+  })
+
+  it('returns granted once processSsvCallback has consumed the session, even long after it was created', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-delayed-ssv')
+    db._seedDeviceHeart(auth.playerId, 5, Date.now())
+    const sessionId = await createRewardSession(db as never, auth, Date.now())
+
+    const { url, keyId, base64PublicKey } = await buildSignedCallback({ reward_amount: '1', transaction_id: 'txn-delayed', custom_data: sessionId })
+    stubKeyServer([{ keyId, base64: base64PublicKey }])
+    // SSVコールバック自体が、ポーリング終了後の遅延到着を模す（タイマー自体は検証対象ではない
+    // ——processSsvCallbackがいつ呼ばれても、その結果がgetRewardSessionStatusへ正しく
+    // 反映されることだけを確認する）。
+    const callbackResult = await processSsvCallback(db as never, new URL(url), Date.now())
+    expect(callbackResult.ok).toBe(true)
+
+    const status = await getRewardSessionStatus(db as never, auth, sessionId)
+    expect(status).toBe('granted')
+  })
+
+  it('returns not_found for a session_id that was never created', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth(db, 'pid-unknown')
+    const status = await getRewardSessionStatus(db as never, auth, 'never-created-session')
+    expect(status).toBe('not_found')
+  })
+
+  it('returns not_found when asked about another identity\'s session (no cross-user leak)', async () => {
+    const db = createAuthFakeD1Database()
+    const owner = deviceAuth(db, 'pid-owner')
+    const intruder = deviceAuth(db, 'pid-intruder')
+    const sessionId = await createRewardSession(db as never, owner, Date.now())
+
+    const status = await getRewardSessionStatus(db as never, intruder, sessionId)
+    expect(status).toBe('not_found')
   })
 })
