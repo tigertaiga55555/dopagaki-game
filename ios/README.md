@@ -341,10 +341,31 @@ CEOがApp Store Connectの画面でどの選択肢をチェックすればよい
 | Google/Apple OAuth同意画面の認可済みドメイン | Preview workers.devドメインのみ登録想定 | 本番ドメインも追加登録（上記「Google Sign-Inブランディング」節） |
 | `GADApplicationIdentifier`（AdMob App ID） | CEO提供の実App IDを設定済み | 対応不要（環境を問わない固定値） |
 | プライバシーポリシー等のドラフト注記 | **解決済み（P3-11、CEO承認済み）**: Ver.6側は既に注記を撤去し、内容監査も完了済み | 対応不要（カットオーバー時にVer.6のlegalPages.tsがそのまま本番へ載る） |
-| サポートメールアドレス | 未設定（プレースホルダー） | CEOが実在するアドレスを`/legal/privacy`・`/support`・Google OAuth同意画面それぞれへ設定 |
+| サポートメールアドレス | **解決済み（最終ビルド準備ラウンド）**: `torachanai.27@gmail.com`を`/support`へ反映済み（`/legal/privacy`は`/support`へのリンクのみのため、これで両方対応済み） | CEOがGoogle OAuth同意画面の「サポートメール」欄にも同じアドレスを設定（コードでは直せない） |
 
 上記はいずれも「コードがどこを参照しているか」の整理であり、実際の値の確定・
 Cloudflare/Apple/Google各コンソールでの操作そのものはCEOが行う。
+
+### 最終ビルド準備ラウンドでの変更点（記録）
+
+- CEOがGitHub SecretsへADMOB_BANNER_AD_UNIT_ID・ADMOB_INTERSTITIAL_AD_UNIT_ID・
+  ADMOB_REWARDED_AD_UNIT_ID・GOOGLE_IOS_CLIENT_IDを登録済み。`ios-testflight.yml`
+  のビルドステップへの配線も完了（本番広告ユニットID・Google Sign-InのiOS向け
+  GIDClientID/URLスキームが、ここからのTestFlightビルドへ反映される）。
+- `vite.config.ts`の`isProductionBuild()`がiOS TestFlightビルドを一切認識せず、
+  QAボタン・各QAパネルがTestFlight実機に残っていた不具合を修正（`ios-testflight.yml`
+  が`IOS_TESTFLIGHT_BUILD=true`を渡すようになった）。これにより、上の「本番カット
+  オーバー準備状況」チェックリストにはもう1行足す必要がある: **QAボタン等の無効化**
+  （現状: 解決済み。カットオーバー時に必要な作業: 無し——iOS側はこのビルドパイプライン
+  自体が常にIOS_TESTFLIGHT_BUILD=trueを渡すため、Web本番側（Ver.5/main/production）の
+  既存のWORKERS_CI_BRANCH判定と合わせて両系統ともProduction扱いになる）。
+- 通常の結果シェア（`/s/:id`）が、アプリ導入済み/未導入・Android/PCいずれの場合も
+  （App/Web選択が必要な1パターンを除き）ホームへ直接誘導するよう変更
+  （`ResultShareLandingScreen.tsx`）。Universal Links/AASA/Associated Domains/
+  App Store URLの設定自体はこのラウンド以前から正しく機能しており、変更不要だった。
+- リワード広告のSSVコールバックが約6秒のクライアント側ポーリング窓を超えて遅延
+  した場合でも、再視聴を要求せず・重複なく、後からローカルHeartへ安全に反映できる
+  仕組みを追加（`GET /api/ads/reward-session-status`、`ads/pendingAdRewardSessions.ts`）。
 
 ### バックエンド/広告/セキュリティ 再監査（第2回post-QA統合ラウンド P4-14）
 
