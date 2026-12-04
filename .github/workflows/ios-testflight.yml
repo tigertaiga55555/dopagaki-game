@@ -22,12 +22,25 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      # [審査提出ラウンド 最終統合] CEOが本番広告ユニット(バナー/インタースティシャル/
-      # リワード)をAdMobコンソールで発行済み、SSVコールバックURLも設定済みと確認したため、
-      # このビルドから実広告ユニットIDをVITE_ADMOB_*としてここへ焼き込む
-      # (config/adMobConfig.tsは環境変数が未設定ならGoogleの共有テストIDへ自動フォールバック
-      # する既存設計のため、Secrets未登録の間はビルドが壊れることなく従来どおりテスト広告の
-      # ままになる——コード変更ではなくビルド時入力の追加のみ)。
+      # [最終ビルド準備ラウンド 実機是正] ビルド1.0(5)でVITE_ADMOB_*を本番広告ユニットIDへ
+      # 切り替えた直後、CEOの実機確認でバナー非表示・リワード広告ロード失敗（＝HEART報酬も
+      # 確認不能）という回帰が発生した——ビルド1.0(4)まではGoogleの共有テスト広告ユニットIDで
+      # 問題なく再生できていたことから、この回帰の引き金が本番広告ユニットIDへの切り替え
+      # そのものであることは実機結果からほぼ確定している。発行直後の新規広告ユニットは、
+      # アプリがまだApp Storeで公開されていない段階ではAdMob側の配信審査・在庫整備が未完了で
+      # ゼロフィル（広告自体が一切配信されない）になりやすく、これは本アプリのコード側では
+      # 制御できない（CEOのAdMobコンソール側の広告ユニット状態・審査状況の確認が必要）。
+      # CEO指示「公開前でも安全にテスト広告を再生できる状態にしてください」を受け、本番
+      # 広告ユニットIDの焼き込みを一旦取り消し、config/adMobConfig.tsの既存フォールバック
+      # 設計（環境変数未設定時はGoogleの共有テスト広告ユニットIDを使う）へ戻す——これにより
+      # バナー/リワード広告とも、常に確実に配信されるテスト広告での動作確認が可能になる。
+      # 本番広告ユニットが実際にApp Store公開後も含め安定して配信されることをAdMob管理画面
+      # （「広告ユニット」のステータス・レポート上のインプレッション数）で確認できた段階で、
+      # 下記3行のコメントアウトを解除するだけで再度本番広告ユニットへ切り替えられる
+      # （コード変更は不要、ビルド時入力の差し替えのみ）。
+      # VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
+      # VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
+      # VITE_ADMOB_REWARDED_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
       # なお、ios/App/App/Info.plistのGADApplicationIdentifier(実App ID)はテスト広告/
       # 実広告のどちらが配信されるかに影響しない(広告ユニットID側だけで決まる)ため、
       # そのままにしている。
@@ -55,9 +68,6 @@ jobs:
         env:
           IOS_TESTFLIGHT_BUILD: 'true'
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-          VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
-          VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
-          VITE_ADMOB_REWARDED_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
         run: npm run build
 
       - name: Sync Capacitor iOS project
