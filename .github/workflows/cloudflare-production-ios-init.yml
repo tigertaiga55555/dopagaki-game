@@ -272,13 +272,17 @@ jobs:
           fi
 
           # Durable Object（Matchmaker）バインディングの疎通確認。
-          WS_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' \
-            -H "Connection: Upgrade" -H "Upgrade: websocket" \
-            -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Sec-WebSocket-Version: 13" \
-            "${PRODUCTION_URL}/api/battle/matchmaker?playerId=ci-prod-verify&mode=rush")
-          echo "WebSocket upgrade probe (Matchmaker) -> HTTP $WS_STATUS"
-          if [ "$WS_STATUS" != "101" ]; then
-            echo "::error::Matchmaker Durable Objectへの接続確認に失敗しました（HTTP $WS_STATUS、期待値: 101）。"
+          # 実際のWebSocketハンドシェイク（認証トークン+プロフィールJSON必須、
+          # worker/durableObjects/matchmaker.ts参照）をCIから再現するのは本来のマッチング
+          # 機能テストであり、このスモークテストの範囲外——ここではUpgradeヘッダー無しで
+          # GET /api/battles/queue/wsを呼び、Matchmaker DOのfetch()が実際に実行されて
+          # 「expected websocket」(400)を返すことだけを確認する。もしDOバインディング自体が
+          # 壊れていれば、ここは代わりに"not_configured"エラー(index.tsのenv.MATCHMAKER未定義
+          # 分岐)か、未知のルートとして404になる。
+          DO_PROBE_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/api/battles/queue/ws")
+          echo "Matchmaker Durable Object probe (no Upgrade header) -> HTTP $DO_PROBE_STATUS"
+          if [ "$DO_PROBE_STATUS" != "400" ]; then
+            echo "::error::Matchmaker Durable Objectへの疎通確認に失敗しました（HTTP $DO_PROBE_STATUS、期待値: 400 'expected websocket'）。"
             exit 1
           fi
 
