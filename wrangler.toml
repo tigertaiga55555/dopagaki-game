@@ -105,6 +105,51 @@ class_name = "PrivateRoom"
 name = "PRESENCE_HUB"
 class_name = "PresenceHub"
 
+# [本番準備ラウンド] iOS版Ver.6専用の独立した本番環境。既存Web版Ver.5（dopagakigame.com）の
+# デプロイとは完全に別物——このリポジトリのwrangler.tomlにはVer.5の設定自体が元々
+# 存在せず（Ver.5は別のデプロイ経路で運用されている）、このブロックを追加してもVer.5には
+# 一切影響しない。名前（dopagaki-game-production）・D1（dopagaki-challenges-production）
+# いずれも、Preview（"dopagaki-game"トップレベル名＋"ver6" wrangler preview名、
+# "dopagaki-challenges-preview"）と明確に別の識別子にしてある。
+#
+# [previews]セクションの先例どおり、環境固有のbinding（vars/durable_objects/d1_databases）
+# だけをここに複製する——assets/compatibility_date/migrationsはCloudflare公式ドキュメント
+# （上記[previews]コメント参照）どおりトップレベルのみで、環境ごとの複製は不要。
+[env.ios_production]
+name = "dopagaki-game-production"
+
+[env.ios_production.vars]
+# Phase 9の設計どおり、Production環境ではAPPLE_IAP_ALLOW_SANDBOXを一切定義しない
+# （未設定時はappleIap.tsがSandboxトランザクションを拒否する、既存の安全側デフォルト）。
+# App Store審査担当者がSandboxアカウントで購入テストを行う際は、CEOが審査期間中だけ
+# 一時的にWorker Secretとして`APPLE_IAP_ALLOW_SANDBOX=true`を設定し、承認後に速やかに
+# 削除する運用とする（最終報告に手順を明記）。
+ENVIRONMENT = "production"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "BATTLE_ROOM"
+class_name = "BattleRoom"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "PRIVATE_ROOM"
+class_name = "PrivateRoom"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "PRESENCE_HUB"
+class_name = "PresenceHub"
+
+# database_idはCI実行時にCloudflare D1 REST APIから動的取得し、このリポジトリには
+# 固定で書き込まない（[previews.d1_databases]の先例と同じ方針）。
+#
+# [[env.ios_production.d1_databases]]
+# binding = "CHALLENGE_DB"
+# database_name = "dopagaki-challenges-production"
+# database_id = "<CI実行時にCloudflare D1 REST APIから取得した値>"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Matchmaker", "BattleRoom"]
