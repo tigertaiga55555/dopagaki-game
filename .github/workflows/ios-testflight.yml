@@ -45,8 +45,15 @@ jobs:
       # 発行済みのWeb用クライアントID文字列（"xxxxx.apps.googleusercontent.com"形式）を登録
       # する必要がある——未設定の間は空文字列になり、isGoogleNativeSignInConfigured()が
       # 従来どおりfalseを返すだけ（既存のnot_configuredロールアウト方針を一切壊さない）。
+      # [最終ビルド準備ラウンド] このビルドはCEO自身・TestFlightテスター・将来のApple審査担当者が
+      # 実機で開く、公開に最も近いビルドそのもの。vite.config.tsのisProductionBuild()は元々
+      # Web（Vercel/Cloudflare Workers Builds）のCI変数しか見ておらず、iOS側は常に
+      # 「Production外」と誤判定されてQAボタン/各QAパネルが実機に残っていた（CEOの実機確認で
+      # 発覚）。IOS_TESTFLIGHT_BUILD=trueを渡すことで、ここからはこの系統もProduction相当に
+      # 切り替える。
       - name: Build web assets
         env:
+          IOS_TESTFLIGHT_BUILD: 'true'
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
           VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}

@@ -97,7 +97,8 @@ export function buildSupportPageHtml(): string {
     'サポート',
     `<h1>サポート</h1>
 <h2>お問い合わせ</h2>
-<p>ドパガキゲームに関するお問い合わせ先は、CEOによる設定が必要です（現時点ではプレースホルダーです）。</p>
+<p>ドパガキゲームに関するお問い合わせは、以下のメールアドレスまでご連絡ください。</p>
+<p><a href="mailto:torachanai.27@gmail.com">torachanai.27@gmail.com</a></p>
 <h2>よくある質問</h2>
 <p><strong>Q. データは引き継げますか？</strong><br>A. 現在、端末・OS間（Web／iOS）での実績・称号等の引き継ぎ機能は準備中です。ただしGoogle/Appleでサインインしている場合は、同じアカウントでサインインした端末間でDOPA PASSの利用権・Heart残高は引き継がれます。</p>
 <p><strong>Q. DOPA PASSの購入を復元したい</strong><br>A. DOPA PASS購入画面の「購入情報を復元」からお試しください。</p>

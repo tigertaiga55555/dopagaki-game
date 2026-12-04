@@ -161,7 +161,7 @@ CEOの追加作業は不要。
 | 項目 | 現状 | 必要な対応 |
 | --- | --- | --- |
 | プライバシーポリシーURL | **解決済み（第2回post-QA統合ラウンド P3-11、CEO承認済み）**: `/legal/privacy`・`/legal/terms`からドラフト注記を撤去し、退会・データ削除/不正利用対策/知的財産権の実態に即した内容を加筆済み（`src/worker/legalPages.ts`）。このVer.6 Preview Worker上では対応不要 | 下記「dopagakigame.comに対するGoogleブランディング確認の指摘」参照——`dopagakigame.com`（本番Ver.5）側には legalPages機能自体が存在しないため、別途CEO対応が必要 |
-| ユーザーサポートメール | 未設定（`/support`ページ自体が「お問い合わせ先は、CEOによる設定が必要です（現時点ではプレースホルダーです）」と明記） | Google Cloud ConsoleのOAuth同意画面に実在するサポートメールアドレスを入力する必要がある（存在しないアドレスを創作することはできない） |
+| ユーザーサポートメール | **解決済み（最終ビルド準備ラウンド）**: CEOが正式なサポート窓口`torachanai.27@gmail.com`を確定し、`/support`ページに反映済み（`src/worker/legalPages.ts`） | Google Cloud ConsoleのOAuth同意画面にも同じアドレスを入力する必要がある（コードでは直せない、CEO操作） |
 | ホームページURL | 現在のPreview Worker URL（`https://ver6-dopagaki-game.tiger-taiga-55555.workers.dev/`、SPAのルート）をそのまま使える | 対応不要（本番カットオーバー時はドメインが変わる点に注意） |
 | 認可済みドメイン | 上記ドメインをGoogle Cloud Consoleへ登録する必要がある | CEO操作（Search Console等によるドメイン所有権確認を含む場合がある） |
 | アプリのロゴ画像 | 未アップロード | Google Cloud Console側でロゴ画像をアップロードする必要がある |

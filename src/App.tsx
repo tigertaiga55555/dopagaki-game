@@ -815,9 +815,7 @@ export default function App() {
               onHome={() => maybeGateWithInterstitial(goHome)}
             />
           )}
-          {screen === 'resultShareLanding' && initialResultShareId && (
-            <ResultShareLandingScreen resultId={initialResultShareId} onHome={goHome} onStart={() => startPlay('title')} />
-          )}
+          {screen === 'resultShareLanding' && initialResultShareId && <ResultShareLandingScreen onHome={goHome} />}
           {screen === 'profile' && (
             <ProfileScreen
               onBack={popScreen}
