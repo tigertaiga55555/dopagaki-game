@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<!-- [第2回post-QA統合ラウンド P1-7] 実機でiPhoneホーム画面上のアイコン名が
+	     「ドパガキゲーム」(6文字)だと省略(…)されて見づらいというCEO指示への対応。
+	     CFBundleDisplayNameはホーム画面アイコンのラベルにのみ影響する値——App Store
+	     掲載名(fastlane/metadata側のname、App Store Connect側の設定)・アプリ内の
+	     タイトル表示(TitleScreen.tsx等の文言)・Bundle ID/Product IDには一切影響しない。
+	     CFBundleName($(PRODUCT_NAME)、実行ファイル名等に使われる別の値)もここでは
+	     触れていない。 -->
+	<key>CFBundleDisplayName</key>
+        <string>ドパガキ</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GADApplicationIdentifier</key>
+	<!-- [Phase12] CEOから提供された実際のAdMob App ID。 -->
+	<string>ca-app-pub-3409269926205415~2046016628</string>
+	<!-- [post-QA統合ラウンド P0-3] @capawesome/capacitor-google-sign-inのiOS向け必須設定
+	     (README「iOS」節)。$(GOOGLE_IOS_CLIENT_ID)・$(GOOGLE_IOS_CLIENT_ID_REVERSED)は
+	     Xcodeビルド設定(App.xcodeprojに既定値""で定義済み、.github/workflows/
+	     ios-testflight.ymlがビルド時に実際の値を注入する)。未設定の間は両方空文字列に
+	     展開されるだけで、Info.plist処理自体は壊れない。 -->
+	<key>GIDClientID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_IOS_CLIENT_ID_REVERSED)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>ユーザーに合った広告を表示するために、他社アプリ・ウェブサイトでの行動データを利用します。</string>
+	<!-- [post-QA統合ラウンド P4-16] 輸出コンプライアンス（暗号化）申告。このアプリは
+	     標準のHTTPS/TLS通信（URLSession・WKWebView）とApple標準フレームワーク
+	     （StoreKit・Sign in with Apple等、いずれもAppleの定める除外対象）以外に、
+	     独自の暗号化実装を一切持たない——falseはこの「標準以外の暗号化を含まない」
+	     申告そのもの。これが無いと、App Store Connectへアップロードするたびに
+	     同じ質問（暗号化の使用有無）へ毎回手動で答える必要がある。 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>armv7</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+</dict>
+</plist>

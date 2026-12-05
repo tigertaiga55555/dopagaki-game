@@ -1,0 +1,284 @@
+# iOS化ラウンド（作業A）: GitHub Actions の macOS runner から
+# ビルド → 署名 → TestFlightアップロードまで到達するための最小構成。
+#
+# 署名方式は fastlane match（readonly）を採用する。CI実行のたびに新しい証明書/
+# プロビジョニングプロファイルを発行する「xcodebuild -allowProvisioningUpdates」方式は、
+# Appleの証明書発行数上限に繰り返しのCI実行で抵触しうるため避け、1つの証明書を
+# 専用の非公開Gitリポジトリで使い回すmatch方式を初回から採用する。
+#
+# 必要なGitHub Secrets（CEO確認事項、詳細はAuditレポート⑥・設計書§7参照）:
+#   APPLE_TEAM_ID                 - Apple Developer PortalのTeam ID（10桁）
+#   APP_STORE_CONNECT_KEY_ID      - App Store Connect APIキーのKey ID
+#   APP_STORE_CONNECT_ISSUER_ID   - 同Issuer ID
+#   APP_STORE_CONNECT_KEY_CONTENT - 同.p8ファイルの中身。生のPEMテキスト
+#     （"-----BEGIN PRIVATE KEY-----"で始まる）・Base64エンコード済みのどちらで
+#     登録してもよい（下のapp_store_connect_key_is_base64?が自動判定する）。
+#   MATCH_GIT_URL                 - 証明書を保管する専用の非公開Gitリポジトリ（新規作成が必要）
+#   MATCH_PASSWORD                - match暗号化用パスフレーズ（CEOが新規に決める）
+#   MATCH_GIT_BASIC_AUTHORIZATION - GitHub Actions実行者からMATCH_GIT_URLへの読み取り専用
+#     アクセス用。"username:fine-grained-PAT"をbase64エンコードした文字列（fastlane matchが
+#     公式にサポートするgit_basic_authorizationパラメータ。既存6件のSecretsは一切変更せず、
+#     この1件を追加するだけでよい）。
+#
+# 1つでも未設定の間は .github/workflows/ios-testflight.yml 側でこのlaneの実行自体を
+# スキップする（空のSecretsでmatch/fastlaneを呼んで失敗させない）。
+#
+# [Phase12] init_signing lane（.github/workflows/ios-match-init.yml専用、CEOがMac/Xcodeを
+# 持たないWindows環境のため、証明書の初回生成自体もGitHub Actions経由で行う）を実行する
+# 回だけは、MATCH_GIT_BASIC_AUTHORIZATION（上記）の背後のPATがMATCH_GIT_URLへの
+# 書き込み権限を持っている必要がある（match(readonly: false)が新規証明書をpushするため）。
+# ios-match-init.yml実行後、CEOは読み取り専用PATへ差し替えてよい
+# （build_only/betaの既存readonly運用には何の影響も無い）。
+
+require "shellwords"
+
+default_platform(:ios)
+
+XCODE_PROJECT = "App/App.xcodeproj"
+XCODE_SCHEME = "App"
+BUNDLE_IDENTIFIER = "com.yugonakai.dopagakigame"
+
+# [Phase12] バグ修正: ios-match-init.yml初回実行で発見。APP_STORE_CONNECT_KEY_CONTENTを
+# CEOが生の.p8 PEMテキスト（"-----BEGIN PRIVATE KEY-----"で始まる）のまま登録していた
+# 場合、is_key_content_base64: trueで強制デコードするとヌルバイトを含む壊れたバイナリに
+# なり、OpenSSL::PKey::EC.new(key)がArgumentError（string contains null byte）で
+# クラッシュする（spaceship/lib/spaceship/connect_api/token.rb）。APPLE_IAP_KEY_CONTENT
+# （Cloudflare Worker側）・MATCH_GIT_TOKENと同じ「CEOは生のまま登録する」パターンが
+# ここでも起きていた。fastlaneのapp_store_connect_api_keyはis_key_content_base64: false
+# を渡せば生PEMをそのまま受け付けるため、値そのもの（秘密情報なのでログには一切出さない）
+# の先頭が"-----BEGIN"かどうかだけを見て、base64化が必要かどうかをその場で判定する。
+def app_store_connect_key_is_base64?(raw_key_content)
+  !raw_key_content.strip.start_with?("-----BEGIN")
+end
+
+# [post-QA統合ラウンド P0-3] Google Sign-InのiOS向け設定(ios/App/App/Info.plistの
+# GIDClientID・CFBundleURLTypesが$(GOOGLE_IOS_CLIENT_ID)・$(GOOGLE_IOS_CLIENT_ID_REVERSED)
+# というXcodeビルド設定を参照する——両方ともios.xcodeproj側に既定値""を持つ(xcodeprojで
+# 設定済み)ため、未設定でもInfo.plist処理自体は常に成功する)を、ビルド時にxcargs経由で
+# 注入するための共通ヘルパー。GOOGLE_IOS_CLIENT_ID未設定(CEOがまだ発行していない、または
+# GOOGLE_IOS_CLIENT_ID_REVERSEDの計算ステップで形式エラーになった場合)は両方空文字列になり、
+# Info.plist側は従来どおり空のGIDClientID・空のURLスキームになるだけ
+# (既存のnot_configuredロールアウト方針を壊さない、xcodebuild自体は落ちない)。
+def google_sign_in_xcargs
+  client_id = ENV.fetch("GOOGLE_IOS_CLIENT_ID", "")
+  reversed = ENV.fetch("GOOGLE_IOS_CLIENT_ID_REVERSED", "")
+  "GOOGLE_IOS_CLIENT_ID=#{client_id.shellescape} GOOGLE_IOS_CLIENT_ID_REVERSED=#{reversed.shellescape}"
+end
+
+platform :ios do
+  # [post-QA統合ラウンド P0-2] 実機で「Appleでサインインをタップしても何も起きない」問題の
+  # 根本原因: このXcodeプロジェクトには"Sign In with Apple"のCapability・entitlements
+  # ファイル（ios/App/App/App.entitlements、このラウンドで追加）が一切無く、Apple Developer
+  # Portal側のApp ID(BUNDLE_IDENTIFIER)でもこのCapabilityが有効化されていなかった
+  # （entitlement無し・App ID未許可の状態でASAuthorizationAppleIDProviderを呼ぶと、
+  # 実機では例外を投げる——呼び出し元のnativeSignIn.ts nativeAppleSignIn()がtry/catchで
+  # 全ての例外をnullへ握りつぶし、呼び出し元のNativeSignInButtons.tsxもnullを何も表示せず
+  # 無視するため、ユーザーからは「ボタンを押しても何も起きない」ように見えていた）。
+  #
+  # entitlementsファイル自体はこのリポジトリのXcodeプロジェクト設定で完結するため今回の
+  # コミットに含めたが、Apple Developer Portal側のApp ID Capability有効化はCEOのApple
+  # Developerアカウントに対する操作であり、このセッション（Linuxコンテナ、Appleアカウントへの
+  # 対話的ログイン手段を持たない）からは実機での最終確認ができない。既存のmatch/
+  # app_store_connect_api_key認証（App Store Connect APIキー、JWT）がSpaceship::ConnectAPIの
+  # 認証コンテキストをプロセス全体へセットする仕組みを使い、同じ認証でこのCapabilityの
+  # 有効化も試みる——fastlaneの`produce`アクションはApp ID新規作成時のみCapabilityを設定し、
+  # 既存App ID（今回のケース）には何もしない（produce/developer_center.rbで確認済み）ため、
+  # 使えない。Spaceship::ConnectAPI::BundleIdCapability（App Store Connect API一次ソース、
+  # spaceship/connect_api/models/bundle_id_capability.rb）を直接呼ぶ。
+  #
+  # 失敗してもinit_signing全体を止めない(UI.importantで警告するだけ)——仮にこの自動化が
+  # 期待通りに動かなくても、CEOがApple Developer Portal
+  # (https://developer.apple.com/account/resources/identifiers/ → 対象App ID → Capabilities)
+  # で"Sign In with Apple"を手動でON にすれば同じ結果になる（ブラウザだけで完結する操作、
+  # Mac/Xcode不要）。
+  desc "[冪等] App Store Connect APIでSign In with Apple CapabilityをApp IDへ有効化する（未有効時のみ）"
+  private_lane :ensure_apple_sign_in_capability do
+    begin
+      bundle_id = Spaceship::ConnectAPI::BundleId.find(BUNDLE_IDENTIFIER)
+      unless bundle_id
+        UI.important("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' がApple Developer Portal上に見つかりませんでした。Capability有効化をスキップします。")
+        next
+      end
+
+      capability_type = Spaceship::ConnectAPI::BundleIdCapability::Type::APPLE_ID_AUTH
+      existing = Spaceship::ConnectAPI::BundleIdCapability.all(bundle_id_id: bundle_id.id)
+      if existing.any? { |c| c.is_type?(capability_type) }
+        UI.success("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' では既にCapabilityが有効です。")
+      else
+        Spaceship::ConnectAPI::BundleIdCapability.create(
+          bundle_id_id: bundle_id.id,
+          capability_type: capability_type,
+          settings: [
+            {
+              "key" => Spaceship::ConnectAPI::BundleIdCapability::Settings::APPLE_ID_AUTH_APP_CONSENT,
+              "options" => [{ "key" => Spaceship::ConnectAPI::BundleIdCapability::Options::PRIMARY_APP_CONSENT, "enabled" => true }],
+            },
+          ],
+        )
+        UI.success("[Sign In with Apple] App ID '#{BUNDLE_IDENTIFIER}' でCapabilityを有効化しました。")
+      end
+    rescue => e
+      UI.important("[Sign In with Apple] Capability自動有効化に失敗しました（#{e.message}）。Apple Developer Portal (https://developer.apple.com/account/resources/identifiers/) で手動確認・有効化してください。処理は続行します。")
+    end
+  end
+
+  # [post-QA統合ラウンド P3-13] Universal Links（/challenge/:id・/s/:idの共有URLをタップで
+  # アプリへ直接ディープリンクさせる機能）には、entitlements（ios/App/App/App.entitlements、
+  # このラウンドで追加）だけでなく、Apple Developer Portal側のApp IDでも"Associated
+  # Domains"Capabilityを有効化する必要がある——ensure_apple_sign_in_capability（上記）と
+  # 全く同じ理由・同じ仕組み（Spaceship::ConnectAPI::BundleIdCapability、App Store
+  # Connect API一次ソース）。ASSOCIATED_DOMAINSはAPPLE_ID_AUTHと異なりsettings指定が
+  # 不要（Type定義のみで有効化できる）。
+  desc "[冪等] App Store Connect APIでAssociated Domains CapabilityをApp IDへ有効化する（未有効時のみ）"
+  private_lane :ensure_associated_domains_capability do
+    begin
+      bundle_id = Spaceship::ConnectAPI::BundleId.find(BUNDLE_IDENTIFIER)
+      unless bundle_id
+        UI.important("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' がApple Developer Portal上に見つかりませんでした。Capability有効化をスキップします。")
+        next
+      end
+
+      capability_type = Spaceship::ConnectAPI::BundleIdCapability::Type::ASSOCIATED_DOMAINS
+      existing = Spaceship::ConnectAPI::BundleIdCapability.all(bundle_id_id: bundle_id.id)
+      if existing.any? { |c| c.is_type?(capability_type) }
+        UI.success("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' では既にCapabilityが有効です。")
+      else
+        Spaceship::ConnectAPI::BundleIdCapability.create(bundle_id_id: bundle_id.id, capability_type: capability_type)
+        UI.success("[Associated Domains] App ID '#{BUNDLE_IDENTIFIER}' でCapabilityを有効化しました。")
+      end
+    rescue => e
+      UI.important("[Associated Domains] Capability自動有効化に失敗しました（#{e.message}）。Apple Developer Portal (https://developer.apple.com/account/resources/identifiers/) で手動確認・有効化してください。処理は続行します。")
+    end
+  end
+
+  desc "App Store Connect APIキーをセットし、matchで署名証明書を同期する（内部lane）"
+  private_lane :authenticate_and_sync_signing do
+    # [Phase12] バグ修正: d4ec35f（Manual signing化）の後、ios-testflight.yml実行が
+    # 「Build & upload to TestFlight」で50-60分以上ハング（エラー出力なし）するようになった。
+    # d4ec35f以前はarchiveが署名未設定で即座に失敗していたため、xcodebuildの実際のcodesign
+    # 呼び出し自体がCI上で一度も実行されたことが無かった——Manual signing化によって初めて
+    # 実際にcodesignへ到達するようになり、このラウンドで初めて踏んだ経路。match(...)には
+    # keychain_name/keychain_passwordを渡していないため、証明書はrunnerのambientな
+    # デフォルトログインkeychainへインポートされるが、そのkeychainのパスワードはfastlane
+    # プロセスから分からず、秘密鍵のACL（security set-key-partition-list）を非対話的に
+    # 設定できない。結果としてcodesignが鍵を使う際、ヘッドレスなCI runnerでは誰も応答できない
+    # 認可ダイアログ待ちになり、エラーにもならずプロセスがハングする（fastlane+matchでの
+    # 既知の定型的な問題）。setup_ci（fastlane公式action）は既知パスワードの一時keychainを
+    # 作成しデフォルト化し、MATCH_KEYCHAIN_NAME/MATCH_KEYCHAIN_PASSWORDをexportする——
+    # match側のkeychain_name/keychain_password ConfigItemは明示的に渡していない限りこの
+    # 環境変数をそのまま使う（match/options.rbで確認済み）ため、match呼び出し自体の変更は
+    # 不要。Helper.ci?はGITHUB_ACTIONS環境変数で判定されGitHub Actions runner上では必ず
+    # trueになる（fastlane_core/helper.rbで確認済み）ため、ローカル実行時は何もしない。
+    setup_ci
+
+    raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
+    app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: raw_key_content,
+      is_key_content_base64: app_store_connect_key_is_base64?(raw_key_content),
+    )
+    match(
+      type: "appstore",
+      readonly: true,
+      git_url: ENV.fetch("MATCH_GIT_URL"),
+      git_basic_authorization: ENV["MATCH_GIT_BASIC_AUTHORIZATION"],
+    )
+
+    # [Phase12] バグ修正: ios-testflight.yml初回実行で発見。Capacitorスキャフォールド既定値の
+    # ままproject.pbxprojがXcode管理の"Automatic"署名（CODE_SIGN_STYLE/ProvisioningStyle =
+    # Automatic）になっており、これはXcode UI上でチームをインタラクティブに選択する操作を
+    # 要求するため、ヘッドレスなCI runner上のxcodebuild archiveでは原理的に満たせず、常に
+    # 「Signing for "App" requires a development team」で失敗する。直前のmatchが証明書・
+    # プロビジョニングプロファイルをkeychain・ディスクへ正しく同期していても、xcodebuild
+    # archiveはプロジェクト側の"Automatic"設定自体を見てチーム選択を要求するため無関係。
+    # update_code_signing_settingsでプロジェクトをManual署名へ切り替え、matchが用意した
+    # Team ID・証明書・プロビジョニングプロファイル名を明示的に紐付ける。
+    #
+    # code_sign_identityについて: match(type: "appstore")はgenerate_apple_certsオプションの
+    # 既定値（FastlaneCore::Helper.mac? && xcode_at_least?('11') — GitHub Actionsの
+    # macOS runnerでは常にtrue）により、Xcode 11以降の統合証明書である「Apple Distribution」
+    # を生成する（旧式の「iPhone Distribution」はApp Store Connect API経由の新規発行では
+    # もはや作成されない）。
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: XCODE_PROJECT,
+      team_id: ENV.fetch("APPLE_TEAM_ID"),
+      code_sign_identity: "Apple Distribution",
+      bundle_identifier: BUNDLE_IDENTIFIER,
+      profile_name: ENV["sigh_#{BUNDLE_IDENTIFIER}_appstore_profile-name"],
+    )
+  end
+
+  desc "署名確認込みでビルドのみ行う（TestFlightへはアップロードしない、動作確認用）"
+  lane :build_only do
+    authenticate_and_sync_signing
+    build_app(
+      project: XCODE_PROJECT,
+      scheme: XCODE_SCHEME,
+      export_method: "app-store",
+      xcargs: google_sign_in_xcargs,
+    )
+  end
+
+  desc "ビルドしてTestFlightへアップロードする"
+  lane :beta do
+    authenticate_and_sync_signing
+    build_app(
+      project: XCODE_PROJECT,
+      scheme: XCODE_SCHEME,
+      export_method: "app-store",
+      xcargs: google_sign_in_xcargs,
+    )
+    upload_to_testflight(
+      skip_waiting_for_build_processing: true,
+    )
+  end
+
+  # [Phase12] CEOはWindows環境でMac/Xcodeを一切持たないため、matchの証明書/
+  # プロビジョニングプロファイル自体の初回生成も、GitHub ActionsのmacOS runner経由で
+  # 行う必要がある。authenticate_and_sync_signing（readonly: true、既存の証明書を
+  # 読み取るだけ）とは異なり、このlaneはreadonly: falseで呼ぶ——MATCH_GIT_URLに
+  # まだ証明書が存在しない状態から、新規に生成してpushする、1回限りの初期化専用lane。
+  # .github/workflows/ios-match-init.ymlからのみ呼ばれる想定（build_only/betaは
+  # 一切変更していない、既存どおりreadonlyのまま）。
+  desc "[初回限定] matchの証明書/プロビジョニングプロファイルを新規生成し、MATCH_GIT_URLへpushする"
+  lane :init_signing do
+    # [Phase12] authenticate_and_sync_signing側と同じCI keychainハング対策（詳細はそちら参照）。
+    # このlaneはmatch(readonly: false)で新規に証明書/秘密鍵を生成してインポートする側だが、
+    # インポート先のkeychainが既知パスワードの一時keychainである必要があるのはreadonly: true
+    # の場合と同じ（import自体の仕組みはfastlane_core/keychain_importer.rbで共通——鍵が
+    # 新規生成されたか既存のものを読み込んだかに関わらず、インポート後のACL設定
+    # (security set-key-partition-list)に同じ既知パスワードを要求する）。
+    # setup_ciはENV["MATCH_READONLY"]="true"を無条件にセットするが、これは下のmatch呼び出しが
+    # 明示的に渡すreadonly: falseを上書きしない——FastlaneCore::Configuration#fetchは
+    # Fastfile側で明示的に渡された値を常にENV変数より先に見るため（fastlane_core/
+    # configuration/configuration.rbで確認済み）、このlaneの新規生成動作に影響は無い。
+    setup_ci
+
+    raw_key_content = ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT")
+    app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: raw_key_content,
+      is_key_content_base64: app_store_connect_key_is_base64?(raw_key_content),
+    )
+
+    # [post-QA統合ラウンド P0-2] App ID側のCapabilityをmatchでのプロビジョニングプロファイル
+    # 生成より前に有効化しておく必要がある——プロファイルはApp IDのCapability状態を生成時点
+    # で焼き込むスナップショットのため、後からApp ID側だけ有効化しても既存プロファイルには
+    # 反映されない（このラウンドでSign In with Apple Capabilityを追加した後、CEOには
+    # init_signing(このlane)をもう一度実行してもらう/実行する必要がある、という前提）。
+    ensure_apple_sign_in_capability
+    # [post-QA統合ラウンド P3-13] 同じ理由でAssociated Domains（Universal Links）も
+    # プロファイル再生成前に有効化する。
+    ensure_associated_domains_capability
+
+    match(
+      type: "appstore",
+      readonly: false,
+      git_url: ENV.fetch("MATCH_GIT_URL"),
+      git_basic_authorization: ENV["MATCH_GIT_BASIC_AUTHORIZATION"],
+    )
+  end
+end

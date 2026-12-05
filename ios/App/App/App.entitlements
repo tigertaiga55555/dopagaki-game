@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<!--
+		[post-QA統合ラウンド P3-13] Universal Links（/challenge/:id・/s/:id、
+		worker/appleAppSiteAssociation.ts参照）用。ドメインは現在の実機ビルドが実際に使う
+		API/共有URLオリジン（config/apiOrigin.ts DEFAULT_NATIVE_API_ORIGIN、スキーム抜き）と
+		一致させる必要がある。
+
+		[本番準備ラウンド] 審査提出用ビルドから、独立した本番Worker
+		（dopagaki-game-production.tiger-taiga-55555.workers.dev、
+		cloudflare-production-ios-init.yml参照）へ切り替えたため、ここも合わせて更新した。
+		Preview（ver6-dopagaki-game...）へ戻す場合は、ios-testflight.ymlの
+		VITE_NATIVE_API_ORIGINと必ずセットでこの値も戻すこと。
+	-->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:dopagaki-game-production.tiger-taiga-55555.workers.dev</string>
+	</array>
+</dict>
+</plist>
