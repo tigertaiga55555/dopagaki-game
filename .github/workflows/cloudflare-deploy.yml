@@ -1,11 +1,12 @@
 name: Cloudflare Deploy (cloudflare/ver5-migration)
 
-# [本番公開ラウンド] dopagakigame.comをVer.5からVer.6へ切り替えるにあたり、このファイルを
-# このコミットでは意図的に"常にdry-run"の安全な状態にしてある(DRY_RUN固定、D1 migrations
-# apply自体も実行しない)。新しいwrangler.toml(クロススクリプトDurable Objectバインディング・
-# D1動的追記)が実際にwrangler構文として成立するか、実デプロイ前にCI上で確認するための
-# 一時的な中間コミット。確認後、追って本当のデプロイを有効化する後続コミットを別途push する
-# (このコメント自体もその時に更新する)。
+# [本番公開ラウンド] dopagakigame.comをVer.5からVer.6へ切り替える、本番デプロイ本体。
+# 直前のコミットでwrangler.toml(クロススクリプトDurable Objectバインディング・D1動的追記)が
+# `wrangler deploy --dry-run`で問題なく解決することをCI上で確認済み
+# (env.MATCHMAKER等が"defined in dopagaki-game-production"、env.CHALLENGE_DBが
+# 既存のdopagaki-challenges-productionへ正しく解決された)。このコミットから実デプロイを
+# 有効化する。Workerの名前(dopagaki-game)は変えていないため、Cloudflareダッシュボード側の
+# dopagakigame.comカスタムドメインバインディングはそのまま引き継がれる(DNS操作は一切不要)。
 
 on:
   push:
@@ -73,8 +74,29 @@ jobs:
           migrations_dir = "migrations"
           EOF
 
-      - name: Deploy to Cloudflare Workers (dry-run only — temporary safety state)
+      - name: Apply D1 migrations (idempotent — already applied via dopagaki-game-production's own deploy)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --dry-run
+        run: npx wrangler d1 migrations apply CHALLENGE_DB --remote
+
+      - name: Deploy to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      - name: Smoke-test the production Worker (dopagakigame.com)
+        run: |
+          set -e
+          for i in 1 2 3 4 5; do
+            STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "https://dopagakigame.com/" || true)
+            if [ "$STATUS" != "000" ]; then break; fi
+            echo "Not ready yet (attempt $i), retrying in 3s..."
+            sleep 3
+          done
+          echo "Probe GET https://dopagakigame.com/ -> HTTP $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::https://dopagakigame.com/ がHTTP $STATUS を返しました（期待値: 200）。"
+            exit 1
+          fi
