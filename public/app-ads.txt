@@ -1,0 +1,8 @@
+# [Phase12] app-ads.txt（IAB Tech Lab仕様: https://iabtechlab.com/ads-txt/app-ads-txt/）
+#
+# ドパガキゲーム(iOS)のモバイルアプリ内広告枠(AdMob、ads/adMobClient.ts)に対する、
+# 正規の広告枠販売者を宣言するファイル。App Store Connectの「デベロッパのWebサイト」
+# 欄がこのドメインを指している必要がある。
+#
+# CEOから提供された実際のAdMob Publisher ID。
+google.com, pub-3409269926205415, DIRECT, f08c47fec0942fa0

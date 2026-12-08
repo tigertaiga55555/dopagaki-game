@@ -1,9 +1,17 @@
 name: Cloudflare Deploy (cloudflare/ver5-migration)
 
+# [本番公開ラウンド] dopagakigame.comをVer.5からVer.6へ切り替えるにあたり、このファイルを
+# このコミットでは意図的に"常にdry-run"の安全な状態にしてある(DRY_RUN固定、D1 migrations
+# apply自体も実行しない)。新しいwrangler.toml(クロススクリプトDurable Objectバインディング・
+# D1動的追記)が実際にwrangler構文として成立するか、実デプロイ前にCI上で確認するための
+# 一時的な中間コミット。確認後、追って本当のデプロイを有効化する後続コミットを別途push する
+# (このコメント自体もその時に更新する)。
+
 on:
   push:
     branches:
       - cloudflare/ver5-migration
+  workflow_dispatch: {}
 
 jobs:
   deploy:
@@ -25,10 +33,48 @@ jobs:
       - name: Build
         env:
           WORKERS_CI_BRANCH: ${{ github.ref_name }}
+          # CEOから明示された正式なApp Store URL。この1変数が設定されることで、
+          # iOS Safari等からの訪問者への「アプリで開く/このままWebで見る」導線が
+          # 既存コード(src/share/resultShareLanding.ts)のまま自動的に有効化される。
+          VITE_APP_STORE_URL: https://apps.apple.com/jp/app/id6838747996
+          # 2026-12-08(本番公開日、JST 0:00起点)を正式リリース日時として設定。
+          # 発売記念価格(¥1,500)キャンペーンがこの日から30日間有効になる
+          # (src/config/dopaPassConfig.ts参照)。
+          VITE_DOPA_PASS_RELEASE_AT_ISO: 2026-12-08T00:00:00+09:00
         run: npm run build
 
-      - name: Deploy to Cloudflare Workers
+      - name: Look up existing production D1 database (dopagaki-challenges-production)
+        id: d1_lookup
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+        run: |
+          set -e
+          API_BASE="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database"
+          DB_NAME="dopagaki-challenges-production"
+          RESP=$(curl -sS "${API_BASE}?per_page=50" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json")
+          DB_ID=$(echo "$RESP" | jq -r --arg name "$DB_NAME" '.result[] | select(.name==$name) | .uuid' | head -1)
+          if [ -z "$DB_ID" ] || [ "$DB_ID" == "null" ]; then
+            echo "::error::既存の${DB_NAME} D1データベースが見つかりませんでした。"
+            exit 1
+          fi
+          echo "d1_database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "## Production D1 lookup" >> "$GITHUB_STEP_SUMMARY"
+          echo "Found existing D1 database: \`$DB_ID\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Append D1 binding to wrangler.toml (workspace only, not committed)
+        run: |
+          cat >> wrangler.toml <<EOF
+
+          [[d1_databases]]
+          binding = "CHALLENGE_DB"
+          database_name = "dopagaki-challenges-production"
+          database_id = "${{ steps.d1_lookup.outputs.d1_database_id }}"
+          migrations_dir = "migrations"
+          EOF
+
+      - name: Deploy to Cloudflare Workers (dry-run only — temporary safety state)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --dry-run

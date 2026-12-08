@@ -1,6 +1,68 @@
+# [本番公開ラウンド] dopagakigame.com（Web版Ver.6一般公開）用のWorker設定。
+#
+# このファイルはcloudflare/ver5-migrationブランチ専用（claude/dopagaki-game-v1-pewz92の
+# トップレベルwrangler.tomlとは別物。あちらの[env.ios_production]はiOS専用Worker
+# （dopagaki-game-production）向けで、このファイルには一切含めない——誤って
+# `wrangler deploy --env ios_production`をこのブランチから実行してしまう事故を
+# 構造的に防ぐため）。
+#
+# Workerの名前（dopagaki-game）は変更しない——Cloudflareダッシュボード側で
+# dopagakigame.comカスタムドメインが既にこの名前のWorkerへバインドされているため、
+# 名前を変えるとドメインとの紐付けが切れる（DNS/カスタムドメイン設定はこのリポジトリから
+# 一切操作しない、という既存の安全方針どおり）。
 name = "dopagaki-game"
 compatibility_date = "2026-10-21"
+main = "src/worker/index.ts"
+
+[vars]
+# claude/dopagaki-game-v1-pewz92の[env.ios_production.vars]と同じ方針:
+# APPLE_IAP_ALLOW_SANDBOXは意図的にここでは定義しない（未設定時はappleIap.tsが
+# Sandboxトランザクションを拒否する、本番の安全側デフォルト）。
+ENVIRONMENT = "production"
 
 [assets]
 directory = "./dist"
 not_found_handling = "single-page-application"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/s/*", "/challenge/*", "/.well-known/apple-app-site-association", "/legal/privacy", "/legal/terms", "/support"]
+
+# [本番公開ラウンド] iOS本番Worker（dopagaki-game-production）が既に所有・migration済みの
+# Durable Objectクラスへ、script_nameによるクロススクリプトバインディングで接続する
+# （Cloudflare公式: durable_objects.bindingsのscript_nameは省略時は自分自身のWorkerの
+# コードを指すが、明示すると別Workerが所有するクラスへバインドできる）。これにより
+# Challenge・世界対戦・フレンド対戦のDurable Object状態がiOS版とWeb版で完全に同じ
+# インスタンスを指す（CEO指示「本番バックエンドおよびデータベースを共通化する」）。
+#
+# 重要: このWorker自身はこれらのクラスを所有しない（exportはコード上存在するが、
+# migrationsは一切ここに含めない）。migrationsは所有者であるdopagaki-game-production側
+# （claude/dopagaki-game-v1-pewz92のwrangler.toml、[[migrations]] v1/v2/v3）にのみ存在し、
+# 既に適用済み。クロススクリプトで接続するだけのこのWorkerが重複してmigrationsを
+# 宣言する必要は無い（Cloudflare公式ドキュメント: migrationsはクラスをexportする
+# Worker自身の責務）。
+[[durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+script_name = "dopagaki-game-production"
+
+[[durable_objects.bindings]]
+name = "BATTLE_ROOM"
+class_name = "BattleRoom"
+script_name = "dopagaki-game-production"
+
+[[durable_objects.bindings]]
+name = "PRIVATE_ROOM"
+class_name = "PrivateRoom"
+script_name = "dopagaki-game-production"
+
+[[durable_objects.bindings]]
+name = "PRESENCE_HUB"
+class_name = "PresenceHub"
+script_name = "dopagaki-game-production"
+
+# [[d1_databases]]はcloudflare-deploy.ymlがデプロイ直前に動的に追記する
+# （database_idをCloudflare D1 REST APIから毎回取得するため、このファイルには
+# 固定値を書かない——claude/dopagaki-game-v1-pewz92の[env.ios_production]を
+# 構築したcloudflare-production-ios-init.ymlと同じ手法）。
+# binding = "CHALLENGE_DB"
+# database_name = "dopagaki-challenges-production"
+# database_id = "<deploy時にCloudflare D1 REST APIから取得>"

@@ -23,3 +23,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Capacitor iOS: `ios/App/App/public` is just `dist` copied in by `cap sync`/`cap copy`
+# (regenerate it on the Mac that builds this, don't commit the build output twice).
+ios/App/App/public
+ios/App/Pods
+ios/App/output
+ios/.xcode.env.local
+**/xcuserdata/
+DerivedData/
