@@ -27,6 +27,11 @@ export const qaPaymentAdapter: PaymentAdapter = {
   },
 
   async startPurchase(productId: string): Promise<PurchaseResult> {
+    // [本番公開ラウンド] このQA購入は無料でローカルentitlementを即付与するだけ
+    // （実決済なし）——Preview/開発中限定の前提だった（本ファイル冒頭コメント参照）。
+    // Web版Ver.6が一般公開される今、__DOPAGAKI_PREVIEW_ENABLED__がfalse（本番ビルド）
+    // の間はこの経路自体を無効化し、一般ユーザーが無料でDOPA PASSを取得できる穴を閉じる。
+    if (!__DOPAGAKI_PREVIEW_ENABLED__) return { ok: false, reason: 'not_configured' }
     if (productId !== 'dopa_pass') return { ok: false, reason: 'error' }
     const now = Date.now()
     const releaseAt = getEffectiveReleaseAtMs()

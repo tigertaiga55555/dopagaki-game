@@ -1,5 +1,7 @@
+import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
 import { NavBar } from '../components/NavBar'
+import { getAppStoreUrl } from '../share/resultShareLanding'
 import {
   DOPA_PASS_STANDARD_PRICE_YEN,
   DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN,
@@ -111,8 +113,20 @@ function describePurchaseFailure(reason: PurchaseFailureReason): string {
   }
 }
 
+/**
+ * [本番公開ラウンド] Web版Ver.6の一般公開に伴い、qaPaymentAdapter.startPurchaseを
+ * 本番ビルドでは無効化した（qaPaymentAdapter.ts参照、無料でDOPA PASSが付与される穴を
+ * 閉じるため）。ボタンを押させてから汎用エラーを出すのではなく、そもそも購入できない
+ * ことを事前に正直に伝え、iOS版への誘導（CEO指示のApp Store誘導を兼ねる）に置き換える。
+ */
+function isRealPurchaseAvailable(): boolean {
+  return Capacitor.getPlatform() === 'ios' || __DOPAGAKI_PREVIEW_ENABLED__
+}
+
 export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props) {
   const [adapter] = useState(() => selectPaymentAdapter())
+  const [purchaseAvailable] = useState(isRealPurchaseAvailable)
+  const appStoreUrl = getAppStoreUrl()
   const [product, setProduct] = useState<PassProduct | null>(null)
   const [busy, setBusy] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -257,20 +271,37 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
         {errorMessage && <p className="text-xs font-bold text-rose-300">{errorMessage}</p>}
         {restoreMessage && <p className="text-xs font-bold text-sky-300">{restoreMessage}</p>}
 
-        <button
-          onClick={handlePurchase}
-          disabled={busy}
-          className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)] disabled:opacity-60"
-        >
-          {busy ? '処理中…' : isRealPrice ? `${priceText} で購入` : `${priceText} で購入（QA）`}
-        </button>
-        <button onClick={() => void handleRestore()} disabled={busy} className="text-xs font-bold text-white/40 underline disabled:opacity-60">
-          購入情報を復元
-        </button>
-        {!isRealPrice && (
-          <p className="text-[9px] leading-tight text-white/25">
-            ※ Previewの検証用QA購入です。実際の決済は発生しません（iOSアプリでは実際のApp Store決済になります）。
-          </p>
+        {purchaseAvailable ? (
+          <>
+            <button
+              onClick={handlePurchase}
+              disabled={busy}
+              className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)] disabled:opacity-60"
+            >
+              {busy ? '処理中…' : isRealPrice ? `${priceText} で購入` : `${priceText} で購入（QA）`}
+            </button>
+            <button onClick={() => void handleRestore()} disabled={busy} className="text-xs font-bold text-white/40 underline disabled:opacity-60">
+              購入情報を復元
+            </button>
+            {!isRealPrice && (
+              <p className="text-[9px] leading-tight text-white/25">
+                ※ Previewの検証用QA購入です。実際の決済は発生しません（iOSアプリでは実際のApp Store決済になります）。
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-center text-[11px] font-bold text-white/50">現在、DOPA PASSのご購入はiOSアプリからのみご利用いただけます</p>
+            {appStoreUrl && (
+              <a
+                href={appStoreUrl}
+                onClick={() => sfx.uiTap()}
+                className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-center text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)]"
+              >
+                App Storeでドパガキを開く
+              </a>
+            )}
+          </>
         )}
       </div>
     </div>
