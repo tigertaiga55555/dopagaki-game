@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { trackChallengeCreated, trackChallengeOpened, trackChallengePlayed, trackChallengeWin } from './analytics'
+import { trackAppDownloadClick, trackChallengeCreated, trackChallengeOpened, trackChallengePlayed, trackChallengeWin } from './analytics'
 
 /**
  * Ver.6 Phase 5.2（Challenge機能完成）: このプロジェクトのvitestはdefault（node環境、
@@ -35,5 +35,26 @@ describe('Challenge analytics events (Ver.6 Phase 5.2)', () => {
     expect(gtag).toHaveBeenCalledWith('event', 'challenge_played', { mode: 'normal' })
     expect(gtag).toHaveBeenCalledWith('event', 'challenge_win', { mode: 'challenge500' })
     expect(gtag).toHaveBeenCalledTimes(4)
+  })
+})
+
+/** [公開後アップデートラウンド] Web版常設「アプリで遊ぶ」ボタンのクリック計測。どの画面から押されたかをscreenパラメータで送る。 */
+describe('trackAppDownloadClick', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window
+  })
+
+  it('window.gtagが無い環境でも例外を投げない', () => {
+    expect(() => trackAppDownloadClick('title')).not.toThrow()
+  })
+
+  it('window.gtagがある場合、screenパラメータ付きで正しいevent名で送信する', () => {
+    const gtag = vi.fn()
+    ;(globalThis as unknown as { window: { gtag: typeof gtag } }).window = { gtag }
+
+    trackAppDownloadClick('result')
+
+    expect(gtag).toHaveBeenCalledWith('event', 'app_download_click', { screen: 'result' })
+    expect(gtag).toHaveBeenCalledTimes(1)
   })
 })

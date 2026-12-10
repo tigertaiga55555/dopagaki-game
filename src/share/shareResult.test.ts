@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SHARE_HASHTAG } from '../config/messagesV4'
 import { buildXShareText, shareResultViaWebShare } from './shareResult'
 
 /**
@@ -90,5 +91,21 @@ describe('buildXShareText（item 107, 110: DOPA TYPE名を必ず含める／「�
     const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
     expect(text).not.toContain('お前')
     expect(text).not.toContain('型ドパガキ')
+  })
+})
+
+/**
+ * [公開後アップデートラウンド] SNS拡散のためのハッシュタグが、DOPA RUSH/ENDLESSの
+ * どちらの共有文にも必ず1個だけ（重複なし）含まれることを直接確認する。
+ */
+describe('buildXShareText: SHARE_HASHTAGを必ず1個だけ含む', () => {
+  it('DOPA RUSH', () => {
+    const text = buildXShareText({ mode: 'rush', percent: 50, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
+  })
+
+  it('ENDLESS', () => {
+    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
   })
 })

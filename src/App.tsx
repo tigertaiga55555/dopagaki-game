@@ -70,6 +70,7 @@ import type { ChallengeRecord } from './challenge/types'
 import type { AchievementId, EndlessDifficulty, FinalResultV4, ScreenName } from './types'
 import { AchievementUnlockBanner } from './components/AchievementUnlockBanner'
 import { HeartEmptyModal } from './components/HeartEmptyModal'
+import { AppDownloadCta } from './components/AppDownloadCta'
 import { MockInterstitialAd } from './components/MockInterstitialAd'
 import { RoomInviteBanner } from './components/RoomInviteBanner'
 
@@ -1019,6 +1020,7 @@ export default function App() {
           }}
         />
       )}
+      <AppDownloadCta screen={screen} />
     </div>
   )
 }
