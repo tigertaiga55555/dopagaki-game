@@ -1,0 +1,222 @@
+import { describe, expect, it } from 'vitest'
+import {
+  deleteRankingDataForIdentity,
+  getSoloMyRank,
+  getSoloTop,
+  issueRunToken,
+  mergeDeviceRankingIntoAccount,
+  rankingIdentityKey,
+  submitSoloRun,
+} from './rankingRepository'
+import { createAuthFakeD1Database } from './authTestFakeD1'
+import type { AuthContext } from './auth'
+
+function deviceAuth(playerId: string): AuthContext {
+  return { playerId, accountId: null }
+}
+function accountAuth(playerId: string, accountId: string): AuthContext {
+  return { playerId, accountId }
+}
+
+const SNAPSHOT = { nickname: 'テストプレイヤー', avatarJson: '{"kind":"preset","iconId":"neon1"}', equippedTitleId: null }
+
+describe('issueRunToken', () => {
+  it('ソロカテゴリならトークンを発行する', async () => {
+    const db = createAuthFakeD1Database()
+    const result = await issueRunToken(db as never, deviceAuth('pid-1'), 'maxDopaPercent', 1000)
+    expect(result.ok).toBe(true)
+  })
+
+  it('未知のカテゴリ・世界対戦カテゴリでは発行しない', async () => {
+    const db = createAuthFakeD1Database()
+    expect((await issueRunToken(db as never, deviceAuth('pid-1'), 'worldBattleWins', 1000)).ok).toBe(false)
+    expect((await issueRunToken(db as never, deviceAuth('pid-1'), 'nonsense', 1000)).ok).toBe(false)
+  })
+})
+
+describe('submitSoloRun', () => {
+  it('正規のトークン・妥当な経過時間・妥当な値なら新規ベストとして受理する', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    expect(issued.ok).toBe(true)
+    if (!issued.ok) return
+
+    const result = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 120, ...SNAPSHOT }, 1000 + 10_000)
+    expect(result).toEqual({ ok: true, isNewBest: true, value: 120 })
+  })
+
+  it('同じトークンを2回使うと2回目は拒否される(リプレイ対策)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+
+    const first = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 120, ...SNAPSHOT }, 1000 + 10_000)
+    expect(first.ok).toBe(true)
+    const second = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 500, ...SNAPSHOT }, 1000 + 20_000)
+    expect(second).toEqual({ ok: false, reason: 'token_already_consumed' })
+  })
+
+  it('存在しないトークン・別identity発行のトークン・別カテゴリのトークンは拒否される', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const other = deviceAuth('pid-other')
+    const issuedForOther = await issueRunToken(db as never, other, 'maxDopaPercent', 1000)
+    if (!issuedForOther.ok) throw new Error('unreachable')
+    const issuedWrongCategory = await issueRunToken(db as never, auth, 'endlessBeginner', 1000)
+    if (!issuedWrongCategory.ok) throw new Error('unreachable')
+
+    expect(await submitSoloRun(db as never, auth, { token: 'does-not-exist', category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 20_000)).toEqual({
+      ok: false,
+      reason: 'invalid_token',
+    })
+    expect(
+      await submitSoloRun(db as never, auth, { token: issuedForOther.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 20_000),
+    ).toEqual({ ok: false, reason: 'invalid_token' })
+    expect(
+      await submitSoloRun(db as never, auth, { token: issuedWrongCategory.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 20_000),
+    ).toEqual({ ok: false, reason: 'invalid_token' })
+  })
+
+  it('期限切れのトークンは拒否される', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    const farFuture = issued.expiresAtMs + 1
+    const result = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, farFuture)
+    expect(result).toEqual({ ok: false, reason: 'token_expired' })
+  })
+
+  it('発行から提出までが短すぎる場合(too_fast)は拒否される', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    const result = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 1000 + 100)
+    expect(result).toEqual({ ok: false, reason: 'too_fast' })
+  })
+
+  it('境界値(0未満・上限超・非整数)は拒否される', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    for (const value of [-1, 501, 100.5]) {
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+      if (!issued.ok) throw new Error('unreachable')
+      const result = await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value, ...SNAPSHOT }, 1000 + 10_000)
+      expect(result).toEqual({ ok: false, reason: 'invalid_value' })
+    }
+  })
+
+  it('自己ベストを超えない提出はisNewBest:falseで、既存の最高値を保持する', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const first = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!first.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, auth, { token: first.token, category: 'maxDopaPercent', value: 200, ...SNAPSHOT }, 1000 + 10_000)
+
+    const second = await issueRunToken(db as never, auth, 'maxDopaPercent', 50_000)
+    if (!second.ok) throw new Error('unreachable')
+    const result = await submitSoloRun(db as never, auth, { token: second.token, category: 'maxDopaPercent', value: 150, ...SNAPSHOT }, 50_000 + 10_000)
+    expect(result).toEqual({ ok: true, isNewBest: false, value: 200 })
+  })
+
+  it('1時間あたりの提出回数上限を超えると拒否される(レート制限)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    let nowMs = 1000
+    const results: boolean[] = []
+    for (let i = 0; i < 21; i++) {
+      const issued = await issueRunToken(db as never, auth, 'endlessBeginner', nowMs)
+      if (!issued.ok) throw new Error('unreachable')
+      nowMs += 5_000
+      const result = await submitSoloRun(db as never, auth, { token: issued.token, category: 'endlessBeginner', value: 0, ...SNAPSHOT }, nowMs)
+      results.push(result.ok)
+    }
+    expect(results.slice(0, 20).every(Boolean)).toBe(true)
+    expect(results[20]).toBe(false)
+  })
+})
+
+describe('getSoloTop / getSoloMyRank', () => {
+  it('上位順に並び、同率は同じ順位を共有する(標準的な競技順位)', async () => {
+    const db = createAuthFakeD1Database()
+    const values: [string, number][] = [['pid-a', 100], ['pid-b', 100], ['pid-c', 80], ['pid-d', 50]]
+    for (const [playerId, value] of values) {
+      const auth = deviceAuth(playerId)
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+      if (!issued.ok) throw new Error('unreachable')
+      await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value, ...SNAPSHOT }, 1000 + 10_000)
+    }
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top.map((e) => [e.rank, e.value])).toEqual([
+      [1, 100],
+      [1, 100],
+      [3, 80],
+      [4, 50],
+    ])
+  })
+
+  it('未プレイのidentityはvalue/rankともnull、プレイ済みは全体順位を返す', async () => {
+    const db = createAuthFakeD1Database()
+    const top = deviceAuth('pid-top')
+    const mid = deviceAuth('pid-mid')
+    for (const [auth, value] of [[top, 200] as const, [mid, 50] as const]) {
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+      if (!issued.ok) throw new Error('unreachable')
+      await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value, ...SNAPSHOT }, 1000 + 10_000)
+    }
+    expect(await getSoloMyRank(db as never, deviceAuth('pid-unplayed'), 'maxDopaPercent')).toEqual({ value: null, rank: null })
+    expect(await getSoloMyRank(db as never, top, 'maxDopaPercent')).toEqual({ value: 200, rank: 1 })
+    expect(await getSoloMyRank(db as never, mid, 'maxDopaPercent')).toEqual({ value: 50, rank: 2 })
+  })
+})
+
+describe('mergeDeviceRankingIntoAccount', () => {
+  it('deviceの自己ベストがaccount側より高い場合だけコピーし、device側の行は消さない', async () => {
+    const db = createAuthFakeD1Database()
+    const device = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, device, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, device, { token: issued.token, category: 'maxDopaPercent', value: 300, ...SNAPSHOT }, 1000 + 10_000)
+
+    await mergeDeviceRankingIntoAccount(db as never, 'pid-1', 'acct-1', 100_000)
+
+    const account = accountAuth('pid-1', 'acct-1')
+    expect(await getSoloMyRank(db as never, account, 'maxDopaPercent')).toEqual({ value: 300, rank: 1 })
+    // device側の記録は消えていない(別のidentity_keyなので、accountと両方rank 1になる=同率)。
+    expect(await getSoloMyRank(db as never, device, 'maxDopaPercent')).toEqual({ value: 300, rank: 1 })
+  })
+
+  it('account側が既に高い値を持っていれば上書きしない', async () => {
+    const db = createAuthFakeD1Database()
+    const device = deviceAuth('pid-2')
+    const account = accountAuth('pid-2', 'acct-2')
+
+    const deviceToken = await issueRunToken(db as never, device, 'maxDopaPercent', 1000)
+    if (!deviceToken.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, device, { token: deviceToken.token, category: 'maxDopaPercent', value: 50, ...SNAPSHOT }, 1000 + 10_000)
+
+    const accountToken = await issueRunToken(db as never, account, 'maxDopaPercent', 1000)
+    if (!accountToken.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, account, { token: accountToken.token, category: 'maxDopaPercent', value: 400, ...SNAPSHOT }, 1000 + 10_000)
+
+    await mergeDeviceRankingIntoAccount(db as never, 'pid-2', 'acct-2', 100_000)
+    expect(await getSoloMyRank(db as never, account, 'maxDopaPercent')).toEqual({ value: 400, rank: 1 })
+  })
+})
+
+describe('deleteRankingDataForIdentity', () => {
+  it('指定identityのランキング登録を削除する', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-del')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 1000 + 10_000)
+    expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: 100, rank: 1 })
+
+    await deleteRankingDataForIdentity(db as never, rankingIdentityKey(auth))
+    expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: null, rank: null })
+  })
+})

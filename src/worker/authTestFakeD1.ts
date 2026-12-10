@@ -43,6 +43,10 @@ export function createAuthFakeD1Database() {
   const friendCodes = new Set<string>() // player_id
   const friendships = new Set<string>() // canonical "a::b"
   const friendRequestPlayerIds = new Set<string>() // from/toのどちらかとしてこのplayer_idが関わる行がある、という簡易フラグ管理
+  // [オンラインランキング正式実装]
+  const rankingBest = new Map<string, { value: number; achieved_at: number; nickname: string; avatar_json: string; equipped_title_id: string | null }>() // key: `${identity_key}::${category_id}`
+  const rankingRunTokens = new Map<string, { identity_key: string; category_id: string; issued_at: number; expires_at: number; consumed_at: number | null }>()
+  const rankingSubmissionLog: { identity_key: string; submitted_at: number }[] = []
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -321,6 +325,52 @@ export function createAuthFakeD1Database() {
           for (const row of shareRewardGrants.values()) if (row.account_id === accountId) row.account_id = null
           return { success: true, meta: {} }
         }
+        // [オンラインランキング正式実装]
+        if (query.startsWith('INSERT INTO ranking_run_tokens')) {
+          const [token, identityKey, categoryId, issuedAt, expiresAt] = boundValues as [string, string, string, number, number]
+          rankingRunTokens.set(token, { identity_key: identityKey, category_id: categoryId, issued_at: issuedAt, expires_at: expiresAt, consumed_at: null })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE ranking_run_tokens SET consumed_at = ? WHERE token = ? AND consumed_at IS NULL')) {
+          const [consumedAt, token] = boundValues as [number, string]
+          const row = rankingRunTokens.get(token)
+          if (!row || row.consumed_at !== null) return { success: true, meta: { changes: 0 } }
+          row.consumed_at = consumedAt
+          return { success: true, meta: { changes: 1 } }
+        }
+        if (query.startsWith('INSERT INTO ranking_submission_log')) {
+          const [identityKey, submittedAt] = boundValues as [string, number]
+          rankingSubmissionLog.push({ identity_key: identityKey, submitted_at: submittedAt })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('INSERT INTO ranking_best')) {
+          const [identityKey, categoryId, value, achievedAt, nickname, avatarJson, equippedTitleId] = boundValues as [
+            string,
+            string,
+            number,
+            number,
+            string,
+            string,
+            string | null,
+          ]
+          rankingBest.set(`${identityKey}::${categoryId}`, { value, achieved_at: achievedAt, nickname, avatar_json: avatarJson, equipped_title_id: equippedTitleId })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM ranking_best WHERE identity_key = ?')) {
+          const [identityKey] = boundValues as [string]
+          for (const key of [...rankingBest.keys()]) if (key.startsWith(`${identityKey}::`)) rankingBest.delete(key)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM ranking_run_tokens WHERE identity_key = ?')) {
+          const [identityKey] = boundValues as [string]
+          for (const [token, row] of rankingRunTokens) if (row.identity_key === identityKey) rankingRunTokens.delete(token)
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM ranking_submission_log WHERE identity_key = ?')) {
+          const [identityKey] = boundValues as [string]
+          for (let i = rankingSubmissionLog.length - 1; i >= 0; i--) if (rankingSubmissionLog[i].identity_key === identityKey) rankingSubmissionLog.splice(i, 1)
+          return { success: true, meta: {} }
+        }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)
       },
       async first<T>() {
@@ -457,6 +507,26 @@ export function createAuthFakeD1Database() {
           const [playerId] = boundValues as [string]
           return (authNonces.get(playerId) as T | undefined) ?? null
         }
+        // [オンラインランキング正式実装]
+        if (query.startsWith('SELECT identity_key, category_id, issued_at, expires_at, consumed_at FROM ranking_run_tokens WHERE token = ?')) {
+          const [token] = boundValues as [string]
+          return (rankingRunTokens.get(token) as T | undefined) ?? null
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM ranking_submission_log WHERE identity_key = ? AND submitted_at >= ?')) {
+          const [identityKey, since] = boundValues as [string, number]
+          const cnt = rankingSubmissionLog.filter((r) => r.identity_key === identityKey && r.submitted_at >= since).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT value FROM ranking_best WHERE identity_key = ? AND category_id = ?')) {
+          const [identityKey, categoryId] = boundValues as [string, string]
+          const row = rankingBest.get(`${identityKey}::${categoryId}`)
+          return (row ? ({ value: row.value } as unknown as T) : null)
+        }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM ranking_best WHERE category_id = ? AND value > ?')) {
+          const [categoryId, value] = boundValues as [string, number]
+          const cnt = [...rankingBest.entries()].filter(([key, row]) => key.endsWith(`::${categoryId}`) && row.value > value).length
+          return { cnt } as unknown as T
+        }
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
       },
       async all<T>() {
@@ -470,6 +540,23 @@ export function createAuthFakeD1Database() {
           const results = [...iapTransactions.entries()]
             .filter(([, row]) => row.original_transaction_id === originalTransactionId && row.revoked_at === null)
             .map(([transactionId, row]) => ({ transaction_id: transactionId, player_id: row.player_id, account_id: row.account_id }))
+          return { results: results as T[], success: true, meta: {} }
+        }
+        // [オンラインランキング正式実装]
+        if (query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id\n       FROM ranking_best WHERE category_id = ?')) {
+          const [categoryId] = boundValues as [string, number]
+          const results = [...rankingBest.entries()]
+            .filter(([key]) => key.endsWith(`::${categoryId}`))
+            .map(([key, row]) => ({ identity_key: key.slice(0, -(`::${categoryId}`.length)), ...row }))
+            .sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
+          return { results: results as T[], success: true, meta: {} }
+        }
+        if (query.startsWith('SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id FROM ranking_best WHERE identity_key = ?')) {
+          const [identityKey] = boundValues as [string]
+          const prefix = `${identityKey}::`
+          const results = [...rankingBest.entries()]
+            .filter(([key]) => key.startsWith(prefix))
+            .map(([key, row]) => ({ category_id: key.slice(prefix.length), ...row }))
           return { results: results as T[], success: true, meta: {} }
         }
         throw new Error(`auth fake D1: unsupported all() query: ${query}`)
