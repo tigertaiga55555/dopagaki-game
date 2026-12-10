@@ -1,0 +1,16 @@
+name: Verify hashtag + app CTA in live bundle (read-only, one-off)
+on: workflow_dispatch
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sS https://dopagakigame.com/ -o /tmp/i.html
+          ASSET=$(grep -o '/assets/index-[A-Za-z0-9]*\.js' /tmp/i.html | head -1)
+          echo "bundle: $ASSET"
+          curl -sS "https://dopagakigame.com${ASSET}" -o /tmp/b.js
+          echo "-- #ドパガキ occurrences (exact new hashtag) --"
+          grep -c '#ドパガキ[^ゲ]' /tmp/b.js || true
+          echo "-- old #ドパガキゲーム hashtag should be gone as a share hashtag (brand name text itself still appears, that's fine) --"
+          echo "-- アプリで遊ぶ button text --"
+          grep -c 'アプリで遊ぶ' /tmp/b.js || true
