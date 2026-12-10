@@ -356,6 +356,17 @@ export function createAuthFakeD1Database() {
           const [rewardId] = boundValues as [string]
           return (shareRewardGrants.has(rewardId) ? ({ reward_id: rewardId } as unknown as T) : null)
         }
+        if (query.startsWith('SELECT transaction_id, player_id, account_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?')) {
+          const [transactionId, originalTransactionId] = boundValues as [string, string]
+          const direct = iapTransactions.get(transactionId)
+          if (direct) return { transaction_id: transactionId, player_id: direct.player_id, account_id: direct.account_id } as unknown as T
+          for (const [id, row] of iapTransactions) {
+            if (row.original_transaction_id === originalTransactionId) {
+              return { transaction_id: id, player_id: row.player_id, account_id: row.account_id } as unknown as T
+            }
+          }
+          return null
+        }
         if (query.startsWith('SELECT transaction_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?')) {
           const [transactionId, originalTransactionId] = boundValues as [string, string]
           if (iapTransactions.has(transactionId)) return { transaction_id: transactionId } as unknown as T

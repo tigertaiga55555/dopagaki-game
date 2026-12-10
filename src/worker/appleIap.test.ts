@@ -273,6 +273,109 @@ describe('verifyAndGrantPurchase', () => {
     expect(pass.owned).toBe(false)
   })
 
+  describe('[無料オファーコード解放不備 根本修正] appAccountTokenがnullの取引(Apple公式の引き換えURL・設定アプリでのコード入力など、アプリのpurchaseProduct()を経由しない全ての購入)', () => {
+    it('ゲスト(未サインイン)でも、誰も一度も検証していない新規のnull-token取引はサインイン不要で直接付与される', async () => {
+      const db = createAuthFakeD1Database()
+      const guestAuth = deviceAuth(db, 'pid-offercode-guest')
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          new Response(
+            JSON.stringify({
+              signedTransactionInfo: buildFakeJws({
+                transactionId: 'txn-offercode-1',
+                originalTransactionId: 'txn-offercode-1',
+                bundleId: 'com.yugonakai.dopagakigame',
+                productId: DOPA_PASS_PRODUCT_ID,
+                appAccountToken: null,
+                purchaseDate: 1000,
+                environment: 'Production',
+              }),
+            }),
+            { status: 200 },
+          ),
+        ),
+      )
+
+      const result = await verifyAndGrantPurchase(db as never, testEnv, guestAuth, 'txn-offercode-1', Date.now())
+      expect(result).toEqual({ ok: true, alreadyProcessed: false })
+      const pass = await getPassState(db as never, guestAuth)
+      expect(pass.owned).toBe(true)
+    })
+
+    it('同一identityが同じnull-token取引を再度verifyしても(起動時の自動復元の再実行等)サインイン不要・冪等にalreadyProcessed:trueを返す', async () => {
+      const db = createAuthFakeD1Database()
+      const guestAuth = deviceAuth(db, 'pid-offercode-idempotent')
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          new Response(
+            JSON.stringify({
+              signedTransactionInfo: buildFakeJws({
+                transactionId: 'txn-offercode-2',
+                originalTransactionId: 'txn-offercode-2',
+                bundleId: 'com.yugonakai.dopagakigame',
+                productId: DOPA_PASS_PRODUCT_ID,
+                appAccountToken: null,
+                purchaseDate: 1000,
+                environment: 'Production',
+              }),
+            }),
+            { status: 200 },
+          ),
+        ),
+      )
+
+      const first = await verifyAndGrantPurchase(db as never, testEnv, guestAuth, 'txn-offercode-2', Date.now())
+      expect(first).toEqual({ ok: true, alreadyProcessed: false })
+
+      const second = await verifyAndGrantPurchase(db as never, testEnv, guestAuth, 'txn-offercode-2', Date.now())
+      expect(second).toEqual({ ok: true, alreadyProcessed: true })
+    })
+
+    it('別のidentityが既に付与済みのnull-token取引を claim しようとした場合は、通常の機種変更救済パス(サインイン必須・救済数上限あり)にそのまま委ねられる', async () => {
+      const db = createAuthFakeD1Database()
+      const firstGuest = deviceAuth(db, 'pid-offercode-original')
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          new Response(
+            JSON.stringify({
+              signedTransactionInfo: buildFakeJws({
+                transactionId: 'txn-offercode-3',
+                originalTransactionId: 'txn-offercode-3',
+                bundleId: 'com.yugonakai.dopagakigame',
+                productId: DOPA_PASS_PRODUCT_ID,
+                appAccountToken: null,
+                purchaseDate: 1000,
+                environment: 'Production',
+              }),
+            }),
+            { status: 200 },
+          ),
+        ),
+      )
+
+      const first = await verifyAndGrantPurchase(db as never, testEnv, firstGuest, 'txn-offercode-3', Date.now())
+      expect(first).toEqual({ ok: true, alreadyProcessed: false })
+
+      // 別デバイスの未サインインゲストが同じtransactionIdを知って呼んだ場合: サインインが必要
+      const secondGuest = deviceAuth(db, 'pid-offercode-second-guest')
+      const rejectedAsGuest = await verifyAndGrantPurchase(db as never, testEnv, secondGuest, 'txn-offercode-3', Date.now())
+      expect(rejectedAsGuest).toEqual({ ok: false, reason: 'sign_in_required' })
+
+      // サインイン済みなら、既存のhandleRestoreOnTokenMismatch(機種変更救済)が成立する
+      const secondAccount = accountAuth(db, 'pid-offercode-second-account', 'account-offercode-second')
+      const rescued = await verifyAndGrantPurchase(db as never, testEnv, secondAccount, 'txn-offercode-3', Date.now())
+      expect(rescued).toEqual({ ok: true, alreadyProcessed: false })
+      const rescuedPass = await getPassState(db as never, secondAccount)
+      expect(rescuedPass.owned).toBe(true)
+    })
+  })
+
   it('Phase 9 item 6: rejects a Sandbox transaction when APPLE_IAP_ALLOW_SANDBOX is not set (production default)', async () => {
     const db = createAuthFakeD1Database()
     const auth = deviceAuth(db, 'pid-1')
