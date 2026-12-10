@@ -1,0 +1,125 @@
+name: Diagnose app-ads.txt crawler accessibility (read-only)
+
+# [app-ads.txt再調査ラウンド] AdMob側で再確認してもなお認証エラーが続くとの報告を受け、
+# ファイル内容以外の要因(robots.txt、Cloudflareのbot対策/WAF、HTTP/HTTPS、DNS/キャッシュ、
+# 文字コード/不可視文字、Googleクローラー固有のUser-Agentでの取得可否)を広く調査する。
+# 一切の設定変更は行わない(読み取り専用)。
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: robots.txt
+        run: |
+          echo "== GET https://dopagakigame.com/robots.txt =="
+          curl -sS -D - https://dopagakigame.com/robots.txt -o /tmp/robots.txt
+          echo "---- body ----"
+          cat /tmp/robots.txt || echo "(empty/not found)"
+
+      - name: app-ads.txt via HTTPS (default curl UA)
+        run: |
+          echo "== GET https://dopagakigame.com/app-ads.txt (HTTPS) =="
+          curl -sS -D - https://dopagakigame.com/app-ads.txt -o /tmp/https.txt
+          echo "---- byte length ----"
+          wc -c /tmp/https.txt
+          echo "---- first 16 bytes (hex, to catch BOM/invisible chars) ----"
+          head -c 16 /tmp/https.txt | xxd
+
+      - name: app-ads.txt via plain HTTP (redirect behavior)
+        run: |
+          echo "== GET http://dopagakigame.com/app-ads.txt (HTTP, no -L, show raw redirect) =="
+          curl -sS -D - http://dopagakigame.com/app-ads.txt -o /tmp/http.txt --max-time 15 || echo "(connection failed)"
+          echo "---- body (if any) ----"
+          cat /tmp/http.txt 2>/dev/null || true
+          echo ""
+          echo "== Same, but following redirects (-L) =="
+          curl -sS -L -D - http://dopagakigame.com/app-ads.txt -o /tmp/http-follow.txt --max-time 15 || echo "(connection failed)"
+
+      - name: app-ads.txt via www subdomain
+        run: |
+          echo "== GET https://www.dopagakigame.com/app-ads.txt =="
+          curl -sS -D - https://www.dopagakigame.com/app-ads.txt -o /tmp/www.txt --max-time 15 || echo "(connection failed / no such host)"
+          cat /tmp/www.txt 2>/dev/null || true
+
+      - name: app-ads.txt with Google crawler User-Agents
+        run: |
+          UAS=(
+            "Mozilla/5.0 (compatible; Mediapartners-Google)"
+            "AdsBot-Google (+http://www.google.com/adsbot.html)"
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+            "curl/7.68.0"
+            ""
+          )
+          for UA in "${UAS[@]}"; do
+            echo "== User-Agent: '${UA}' =="
+            if [ -z "$UA" ]; then
+              curl -sS -D - -A "" https://dopagakigame.com/app-ads.txt -o /tmp/ua-empty.txt
+              echo "status + first 200 bytes:"
+              head -c 200 /tmp/ua-empty.txt
+            else
+              curl -sS -D - -A "$UA" https://dopagakigame.com/app-ads.txt -o /tmp/ua-out.txt
+              echo "first 200 bytes:"
+              head -c 200 /tmp/ua-out.txt
+            fi
+            echo ""
+            echo "----"
+          done
+
+      - name: Cloudflare-specific headers / challenge signs
+        run: |
+          echo "== Full response headers (looking for cf-mitigated, cf-chl-*, server-timing, etc.) =="
+          curl -sS -D - -o /dev/null https://dopagakigame.com/app-ads.txt -A "Mozilla/5.0 (compatible; Mediapartners-Google)"
+          echo ""
+          echo "== Repeat with a second, different bot-like UA to compare cf-cache-status / cf-ray consistency =="
+          curl -sS -D - -o /dev/null https://dopagakigame.com/app-ads.txt -A "AdsBot-Google (+http://www.google.com/adsbot.html)"
+
+      - name: Cache-busting check (rule out stale cached wrong content)
+        run: |
+          TS=$(date +%s)
+          echo "== GET with cache-busting query param =="
+          curl -sS -D - "https://dopagakigame.com/app-ads.txt?cb=${TS}" -o /tmp/cb.txt
+          echo "---- body ----"
+          cat /tmp/cb.txt
+
+      - name: DNS resolution (apex + www, A/AAAA/CNAME)
+        run: |
+          echo "== dig dopagakigame.com (A) =="
+          dig +short dopagakigame.com A
+          echo "== dig dopagakigame.com (AAAA) =="
+          dig +short dopagakigame.com AAAA
+          echo "== dig dopagakigame.com (CNAME) =="
+          dig +short dopagakigame.com CNAME
+          echo "== dig www.dopagakigame.com (CNAME/A) =="
+          dig +short www.dopagakigame.com
+          echo "== dig dopagakigame.com NS =="
+          dig +short dopagakigame.com NS
+          echo "== dig dopagakigame.com CAA =="
+          dig +short dopagakigame.com CAA
+
+      - name: TLS certificate check
+        run: |
+          echo "== Certificate presented for dopagakigame.com:443 =="
+          echo | openssl s_client -connect dopagakigame.com:443 -servername dopagakigame.com 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+
+      - name: Full byte dump of app-ads.txt (catch any invisible/control characters anywhere in the file)
+        run: |
+          curl -sS https://dopagakigame.com/app-ads.txt -o /tmp/full.txt
+          echo "== total bytes =="
+          wc -c /tmp/full.txt
+          echo "== od -c full dump (look for anything besides normal ASCII/UTF-8 Japanese) =="
+          od -c /tmp/full.txt
+          echo "== grep for common invisible chars (zero-width space U+200B, BOM, NBSP U+00A0) =="
+          python3 -c "
+          data = open('/tmp/full.txt', 'rb').read()
+          text = data.decode('utf-8')
+          suspects = {'BOM': '﻿', 'ZWSP': '​', 'NBSP': ' ', 'CR': '\r'}
+          for name, ch in suspects.items():
+              count = text.count(ch)
+              print(f'{name}: {count} occurrence(s)' + (f' at indices {[i for i,c in enumerate(text) if c==ch]}' if count else ''))
+          print('Line endings - repr of first 120 chars:', repr(text[:120]))
+          "
