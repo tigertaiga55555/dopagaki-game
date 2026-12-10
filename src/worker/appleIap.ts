@@ -393,6 +393,60 @@ export async function verifyAndGrantPurchase(
   // ため再現しなかった）。UUID自体の値の比較であることに変わりはなく、照合の厳格さは
   // 一切緩めていない——大文字小文字を無視しただけの正規化。
   if (info.appAccountToken?.toLowerCase() !== expectedToken.toLowerCase()) {
+    // [無料オファーコード解放不備 調査・修正] ここに来るのは2つの、性質が全く異なるケースを
+    // これまで区別せず同じ"token_mismatch"扱いにしていた:
+    //   (a) info.appAccountTokenが非nullで、本当に別identity宛の値（なりすまし・漏洩transactionId）
+    //   (b) info.appAccountTokenがnull——Appleがそもそもこのtransactionに一切トークンを
+    //       割り当てていない。これはApple公式の引き換えURL・設定アプリでのコード入力・
+    //       ファミリー共有など、「このアプリのpurchaseProduct()を経由しなかった」すべての
+    //       購入で必ず起きる、Apple側の正常な仕様（StoreKit2のappAccountTokenはpurchase()の
+    //       呼び出し元が明示的に渡した場合のみ付与される）。詐欺の証拠ではなく、単に
+    //       「比較対象のトークンがそもそも存在しない」だけ。
+    // (b)を(a)と同じ"誰かの別トークンと一致しない"ルートへ流すと、無料オファーコードや
+    // プロモコードでの正規の新規購入が、サインイン必須・救済レコード必須という
+    // 「機種変更後のrestore」専用の厳しい条件に無条件でぶつかり、常に拒否されてしまう
+    // （今回CEOが報告した不具合の根本原因）。
+    const existingForTransaction = await db
+      .prepare(`SELECT transaction_id, player_id, account_id FROM iap_transactions WHERE transaction_id = ? OR original_transaction_id = ?`)
+      .bind(info.transactionId, info.originalTransactionId)
+      .first<{ transaction_id: string; player_id: string | null; account_id: string | null }>()
+
+    // 既にこの呼び出し元と同一のidentityへ付与済みのtransactionなら、トークン有無に関わらず
+    // 冪等に成功を返す（既存のmainパスの`existing`チェックと同じ考え方。再起動毎のrestore等で
+    // サインイン必須の救済パスへ毎回落ちてしまうのを防ぐ——セキュリティ上の判定は何も緩めていない、
+    // 「本人が既に受け取った権利をもう一度確認しただけ」のケース）。
+    const belongsToCurrentIdentity =
+      !!existingForTransaction &&
+      ((auth.accountId != null && existingForTransaction.account_id === auth.accountId) ||
+        (auth.accountId == null && existingForTransaction.player_id === auth.playerId))
+    if (belongsToCurrentIdentity) return { ok: true, alreadyProcessed: true }
+
+    if (info.appAccountToken === null && !existingForTransaction) {
+      // (b)かつ誰も一度も検証したことのない、本当に新規のtransaction——これが無料オファー
+      // コード等のアプリ外購入の初回検証そのもの。Apple直接問い合わせで商品ID・バンドルID・
+      // リファンド状態・Sandbox/Production環境は既にすべて確認済み（この関数の上部）。
+      // ここで唯一スキップしているのは「appAccountTokenの一致」という、そもそも
+      // Appleがこのtransactionに割り当てていない比較対象であり、検証の厳格さを緩める
+      // ものではない。信頼の起点は変わらずAppleへの直接問い合わせ結果そのもの。
+      if (!(await identityStillExists(db, auth))) return { ok: false, reason: 'identity_deleted' }
+
+      await db
+        .prepare(
+          `INSERT INTO iap_transactions (transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(info.transactionId, info.originalTransactionId, info.productId, auth.accountId ? null : auth.playerId, auth.accountId, null, info.environment, info.purchaseDate)
+        .run()
+
+      await grantPass(db, auth, nowMs, 'iap_apple', false)
+      return { ok: true, alreadyProcessed: false }
+    }
+
+    // 残るのは真の(a)（別identity宛の値と一致しない、なりすまし・漏洩transactionIdの疑い）、
+    // または(b)だが既に別のidentityへ記録済み（機種変更・別デバイスでの正規restore）——
+    // いずれも既存のhandleRestoreOnTokenMismatch（サインイン必須、救済先数の上限あり）へ、
+    // 従来通りそのまま委ねる。セキュリティはここでは一切変更していない。
+    //
     // [token_mismatch調査] 大文字小文字の正規化後もなお実機でtoken_mismatchが再現したため、
     // 仮説の積み重ねをやめ、実際のApple取引情報に基づく診断記録を残す（詳細はmigrations/0017・
     // recordVerifyDiagnosticのコメント参照。生のトークン値・transactionIdは一切保存しない）。

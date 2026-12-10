@@ -64,6 +64,7 @@ import { syncPublicProfile } from './utils/publicProfileSync'
 import { sfx } from './utils/sound'
 import { checkAndConsumeInterstitial, recordEligiblePlayCompleted } from './utils/adPolicyStorage'
 import { qaLocalEntitlementRepository } from './payment/entitlementRepository'
+import { selectPaymentAdapter } from './payment/selectPaymentAdapter'
 import { localHeartRepository } from './utils/heartRepository'
 import type { BattleMode, BattleOpponentProfile } from './battle/types'
 import type { ChallengeRecord } from './challenge/types'
@@ -246,6 +247,16 @@ export default function App() {
     // SSVが届かなかったsession_idが端末内に残っていれば、ここで静かに尋ね直す
     // （adMobClient.ts reconcilePendingAdRewardSessions参照）。失敗しても画面には何も出さない。
     void reconcilePendingAdRewardSessions()
+    // [DOPA PASS解放不備 根本修正] これまでPassPaywallScreenを開いて「購入情報を復元」を
+    // 手動で押すまで、StoreKit側で既に成立している購入が一切サーバーへ同期されなかった——
+    // Apple公式の無料オファーコード引き換えURLや設定アプリでのコード入力など、このアプリの
+    // purchaseProduct()を経由しない全ての購入がこれに該当する(appleIap.tsの
+    // verifyAndGrantPurchase側の根本修正と対になる、起動時の自動検知側の修正)。
+    // ネイティブ(iOS)のみ、起動時に1回だけ静かに実行する——失敗してもUIには何も出さない
+    // （次回起動時に自然に再試行される。既存のsyncPassStateFromServerと同じ方針）。
+    if (Capacitor.getPlatform() === 'ios') {
+      void selectPaymentAdapter().restorePurchases()
+    }
   }, [])
 
   /**
