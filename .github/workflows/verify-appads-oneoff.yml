@@ -1,0 +1,19 @@
+name: Verify app-ads.txt (read-only, one-off)
+on: workflow_dispatch
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "---- default UA, HTTPS ----"
+          curl -sS -D - https://dopagakigame.com/app-ads.txt -o /tmp/r1.txt
+          echo "---- body (od) ----"
+          od -c /tmp/r1.txt | head -10
+          wc -c /tmp/r1.txt
+          echo "---- Google-adstxt UA ----"
+          curl -sS -D - -A "Google-adstxt" https://dopagakigame.com/app-ads.txt -o /tmp/r2.txt
+          echo "---- body ----"
+          cat /tmp/r2.txt
+          echo "---- HTTP (non-TLS) ----"
+          curl -sS -D - http://dopagakigame.com/app-ads.txt -o /tmp/r3.txt
+          cat /tmp/r3.txt
