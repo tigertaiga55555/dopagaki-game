@@ -3,7 +3,18 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>ja</string>
+	<!-- [公開後アップデートラウンド] App Store商品ページの対応言語が「EN 英語」と誤表示
+	     されていた根本原因。CFBundleDevelopmentRegionは「このアプリの一次（ベース）言語」
+	     を宣言する値で、実際のゲーム内テキストは全て日本語ハードコードのため、実態に
+	     合わせてenからjaへ修正した。CFBundleLocalizationsも明示的にjaのみを宣言し、
+	     App Store Connect側が対応言語をja単独として認識するようにする（本格的な
+	     多言語対応・言語選択機能の実装はCEO指示により今回は行わない——.lproj単位の
+	     文字列リソースは追加せず、あくまでApp Store上の表示言語メタデータの訂正のみ）。 -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ja</string>
+	</array>
 	<!-- [第2回post-QA統合ラウンド P1-7] 実機でiPhoneホーム画面上のアイコン名が
 	     「ドパガキゲーム」(6文字)だと省略(…)されて見づらいというCEO指示への対応。
 	     CFBundleDisplayNameはホーム画面アイコンのラベルにのみ影響する値——App Store

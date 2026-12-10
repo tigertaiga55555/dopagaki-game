@@ -27,8 +27,13 @@ export const MILESTONE_TEXT = {
 /**
  * Ver.5.0追加: SNSでの拡散・検索・投稿蓄積のため、全ての共有文に固定で1個だけ付与する
  * ハッシュタグ。「#ゲーム」「#暇つぶし」等を勝手に増やさない（ユーザー指定通り1個のみ）。
+ *
+ * [公開後アップデートラウンド] CEO指示により`#ドパガキゲーム`から`#ドパガキ`へ変更。
+ * この定数は既存の全共有経路（DOPA RUSH/ENDLESS/FINAL DOPA TRIAL/Challenge500の
+ * 結果共有、挑戦状の共有文）が唯一の生成元として参照しているため、この1行の変更だけで
+ * 既存の全シェア機能に新ハッシュタグが反映される（重複なし、各経路は元々1個だけ付与）。
  */
-export const SHARE_HASHTAG = '#ドパガキゲーム'
+export const SHARE_HASHTAG = '#ドパガキ'
 
 /**
  * Ver.5.0: FINAL DOPA TRIALへ突入した場合（finalTrialが存在する場合）は、

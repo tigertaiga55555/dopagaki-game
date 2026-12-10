@@ -302,3 +302,11 @@ export function trackPrivateRoomJoined(): void {
 export function trackAppCrash(message: string): void {
   trackEvent('app_crash', { message })
 }
+
+/**
+ * [公開後アップデートラウンド] Web版の常設「アプリで遊ぶ」ボタン押下。どの画面から
+ * 押されたかをscreenパラメータとして送る（App.tsxのScreenNameをそのまま渡すだけ）。
+ */
+export function trackAppDownloadClick(screen: string): void {
+  trackEvent('app_download_click', { screen })
+}
