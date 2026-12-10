@@ -1,0 +1,10 @@
+name: Verify robots.txt (read-only, one-off)
+on: workflow_dispatch
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sS -D - https://dopagakigame.com/robots.txt -o /tmp/r.txt
+          echo "---- body ----"
+          cat /tmp/r.txt
