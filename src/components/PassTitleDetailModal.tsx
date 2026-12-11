@@ -4,6 +4,12 @@ import { sfx } from '../utils/sound'
 interface Props {
   title: PassTitleDef
   onClose: () => void
+  /**
+   * [ランキング称号詳細ラウンド] RankingPlayerProfileModal.tsx(z-[95])の上に重ねて
+   * 表示する場合はより高い値を渡す。通常呼び出し（ProfileScreen/AchievementScreen、
+   * 他モーダルの内側ではない）では省略してデフォルトのz-[90]を使う。
+   */
+  zIndexClassName?: string
 }
 
 /**
@@ -12,9 +18,9 @@ interface Props {
  * ——PASS限定Titleに「解除条件」という概念は無く、常に「永久保持」であることだけを示す
  * （68/68 Achievement完了率には一切カウントしない、という設計を文言でも明示する）。
  */
-export function PassTitleDetailModal({ title, onClose }: Props) {
+export function PassTitleDetailModal({ title, onClose, zIndexClassName = 'z-[90]' }: Props) {
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
+    <div className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-black/70 px-6`} onClick={onClose}>
       <div
         className="anim-pop w-full max-w-xs rounded-3xl border border-amber-400/40 bg-[#1a0e2e] p-6 text-center shadow-2xl"
         onClick={(event) => event.stopPropagation()}

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { DopaPassBadge } from './DopaPassBadge'
-import { titleLabelFor } from '../config/titleLabel'
+import { PassTitleBadge } from './PassTitleBadge'
+import { PassTitleDetailModal } from './PassTitleDetailModal'
+import { RankingTitleDetailModal } from './RankingTitleDetailModal'
+import { TitleBadge } from './TitleBadge'
+import { resolveTitleDef } from '../config/titleLabel'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchRankingProfile, type RankingProfileDto } from '../ranking/rankingClient'
 import { RANKING_CATEGORIES } from '../utils/rankingRepository'
@@ -12,7 +16,7 @@ interface Props {
   nickname: string
   avatarEmoji: string
   hasDopaPass: boolean
-  titleLabel: string | null
+  equippedTitleId: string | null
   rank: number
   value: number
   unit: string
@@ -38,7 +42,7 @@ export function RankingPlayerProfileModal({
   nickname,
   avatarEmoji,
   hasDopaPass,
-  titleLabel,
+  equippedTitleId,
   rank,
   value,
   unit,
@@ -48,12 +52,15 @@ export function RankingPlayerProfileModal({
 }: Props) {
   const [profile, setProfile] = useState<RankingProfileDto | null>(null)
   const [tier, setTier] = useState<1 | 2>(1)
+  // [称号レアリティ可視化ラウンド] レアリティバッジをタップした際の詳細表示トグル。
+  const [showTitleDetail, setShowTitleDetail] = useState(false)
 
   useEffect(() => {
     void fetchRankingProfile(identityKey).then(setProfile)
   }, [identityKey])
 
-  const resolvedTitleLabel = profile ? titleLabelFor(profile.equippedTitleId) : titleLabel
+  const resolvedTitleId = profile ? profile.equippedTitleId : equippedTitleId
+  const resolvedTitle = resolveTitleDef(resolvedTitleId)
   const resolvedHasDopaPass = profile ? profile.hasDopaPass : hasDopaPass
 
   return (
@@ -75,7 +82,21 @@ export function RankingPlayerProfileModal({
           </div>
         )}
 
-        <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">{resolvedTitleLabel ?? '称号未設定'}</p>
+        {/* [称号レアリティ可視化ラウンド] CEO指示によりプレーンテキストから、Profile画面と
+            同じレアリティ/SECRETバッジ表示へ変更。タップすると詳細(実績内容)を見られる
+            ——SECRETの場合は実績内容だけ???に隠し、称号名はそのまま表示する
+            (RankingTitleDetailModal.tsx参照)。 */}
+        {resolvedTitle ? (
+          <div className="mt-1.5 flex justify-center">
+            {resolvedTitle.kind === 'pass' ? (
+              <PassTitleBadge title={resolvedTitle.def} onClick={() => setShowTitleDetail(true)} />
+            ) : (
+              <TitleBadge title={resolvedTitle.def} onClick={() => setShowTitleDetail(true)} />
+            )}
+          </div>
+        ) : (
+          <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">称号未設定</p>
+        )}
 
         {tier === 1 && (
           <>
@@ -160,6 +181,21 @@ export function RankingPlayerProfileModal({
           閉じる
         </button>
       </div>
+
+      {/* [称号レアリティ可視化ラウンド] このモーダル(z-[95])の上に重ねるため、PASS称号側は
+          z-indexを明示的に引き上げる。通常称号側(RankingTitleDetailModal)は専用コンポーネント
+          なので最初からz-[97]を内蔵している。stopPropagationでラップし、詳細モーダルの
+          背景タップが外側のこのモーダル自体のonClose(背景div)まで伝播して2段階同時に
+          閉じてしまうのを防ぐ(詳細を閉じても簡易プロフィール自体は開いたままにする)。 */}
+      {showTitleDetail && resolvedTitle && (
+        <div onClick={(event) => event.stopPropagation()}>
+          {resolvedTitle.kind === 'pass' ? (
+            <PassTitleDetailModal title={resolvedTitle.def} onClose={() => setShowTitleDetail(false)} zIndexClassName="z-[97]" />
+          ) : (
+            <RankingTitleDetailModal title={resolvedTitle.def} onClose={() => setShowTitleDetail(false)} />
+          )}
+        </div>
+      )}
     </div>
   )
 }
