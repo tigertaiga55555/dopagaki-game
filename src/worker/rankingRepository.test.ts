@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   deleteRankingDataForIdentity,
+  getBattleTop,
+  getRankingProfile,
   getSoloMyRank,
   getSoloTop,
   issueRunToken,
@@ -271,5 +273,116 @@ describe('deleteRankingDataForIdentity', () => {
 
     await deleteRankingDataForIdentity(db as never, rankingIdentityKey(auth))
     expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: null, rank: null })
+  })
+})
+
+describe('getBattleTop', () => {
+  it('player_battle_statsの値を降順で返し、上位ほど小さい順位になる', async () => {
+    const db = createAuthFakeD1Database()
+    db._seedBattleStats('pid-a', 10, 3, 100)
+    db._seedBattleStats('pid-b', 20, 7, 200)
+    db._seedBattleStats('pid-c', 0, 0, 300) // 勝利数0の行はWHERE句により対象外
+
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    expect(top.map((e) => [e.identityKey, e.rank, e.value])).toEqual([
+      ['device:pid-b', 1, 20],
+      ['device:pid-a', 2, 10],
+    ])
+  })
+
+  it('[不正対策] player_public_profilesの自己申告has_dopa_passは無視し、サーバー側のentitlementsだけでゴールド枠を判定する(スプーフィング対策)', async () => {
+    const db = createAuthFakeD1Database()
+    // pid-freeはDOPA PASSを持たないのに、player_public_profiles相当のスナップショットで
+    // 自己申告すること自体はこのフェイクでは表現しないが、実際のSQLがその列を一切参照しない
+    // ことを確認する目的で、entitlementsだけを基準に判定されることを検証する。
+    db._seedBattleStats('pid-pass', 5, 1, 100)
+    db._seedBattleStats('pid-free', 5, 1, 200)
+    await grantPass(db as never, deviceAuth('pid-pass'), 1000, 'qa_dev', false)
+
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    const byId = new Map(top.map((e) => [e.identityKey, e]))
+    expect(byId.get('device:pid-pass')?.hasDopaPass).toBe(true)
+    expect(byId.get('device:pid-free')?.hasDopaPass).toBe(false)
+  })
+
+  it('アカウント連携済みのplayer_idはaccount側のDOPA_PASSで判定する', async () => {
+    const db = createAuthFakeD1Database()
+    db._seedBattleStats('pid-linked', 5, 1, 100)
+    db._linkDeviceToAccount('pid-linked', 'acct-linked')
+    await grantPass(db as never, accountAuth('pid-linked', 'acct-linked'), 1000, 'qa_dev', false)
+
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    expect(top[0].hasDopaPass).toBe(true)
+  })
+})
+
+describe('getRankingProfile', () => {
+  it('ソロカテゴリはidentityKeyそのまま、世界対戦カテゴリはdeviceそのままの単独端末として集計する', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-profile')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 250, ...SNAPSHOT }, 1000 + 10_000)
+    db._seedBattleStats('pid-profile', 7, 3, 500)
+    db._seedPublicProfileSnapshot('pid-profile', 'テストプレイヤー', '{"kind":"preset","iconId":"neon1"}', 'title-x', 500)
+
+    const profile = await getRankingProfile(db as never, 'device:pid-profile')
+    expect(profile.nickname).toBe('テストプレイヤー')
+    expect(profile.equippedTitleId).toBe('title-x')
+    expect(profile.categories.maxDopaPercent).toEqual({ value: 250, rank: 1 })
+    expect(profile.categories.worldBattleWins).toEqual({ value: 7, rank: 1 })
+    expect(profile.categories.worldBattleMaxStreak).toEqual({ value: 3, rank: 1 })
+  })
+
+  it('[device/account不整合対応] account連携済みの場合、世界対戦カテゴリは連携済み全端末を合算/最大値集計する', async () => {
+    const db = createAuthFakeD1Database()
+    db._linkDeviceToAccount('pid-dev1', 'acct-multi')
+    db._linkDeviceToAccount('pid-dev2', 'acct-multi')
+    db._seedBattleStats('pid-dev1', 3, 5, 100)
+    db._seedBattleStats('pid-dev2', 4, 9, 200)
+    // 他端末のノイズ行(集計対象外)
+    db._seedBattleStats('pid-other', 100, 100, 300)
+
+    const profile = await getRankingProfile(db as never, 'account:acct-multi')
+    // worldBattleWinsは合算(3+4=7)、worldBattleMaxStreakは最大値(max(5,9)=9)。
+    expect(profile.categories.worldBattleWins.value).toBe(7)
+    expect(profile.categories.worldBattleMaxStreak.value).toBe(9)
+  })
+
+  it('[device/account不整合対応] 称号・ニックネームは連携済み端末のうち最後に同期されたプロフィールを使う', async () => {
+    const db = createAuthFakeD1Database()
+    db._linkDeviceToAccount('pid-old', 'acct-title')
+    db._linkDeviceToAccount('pid-new', 'acct-title')
+    db._seedPublicProfileSnapshot('pid-old', '古い名前', '{}', 'old-title', 1000)
+    db._seedPublicProfileSnapshot('pid-new', '新しい名前', '{}', 'new-title', 5000)
+
+    const profile = await getRankingProfile(db as never, 'account:acct-title')
+    expect(profile.nickname).toBe('新しい名前')
+    expect(profile.equippedTitleId).toBe('new-title')
+  })
+
+  it('称号未設定(equipped_title_idがnull)の場合はnullをそのまま返す', async () => {
+    const db = createAuthFakeD1Database()
+    db._seedPublicProfileSnapshot('pid-no-title', 'ノータイトル', '{}', null, 100)
+    const profile = await getRankingProfile(db as never, 'device:pid-no-title')
+    expect(profile.equippedTitleId).toBeNull()
+  })
+
+  it('DOPA PASS所有状態はgetPassState()相当のサーバー権威判定を使う(自己申告ではない)', async () => {
+    const db = createAuthFakeD1Database()
+    await grantPass(db as never, deviceAuth('pid-has-pass'), 1000, 'qa_dev', false)
+    expect((await getRankingProfile(db as never, 'device:pid-has-pass')).hasDopaPass).toBe(true)
+    expect((await getRankingProfile(db as never, 'device:pid-no-pass')).hasDopaPass).toBe(false)
+  })
+
+  it('プレイ記録が一切無いidentityは全カテゴリでvalue/rankともnull、プロフィールもnullで返す', async () => {
+    const db = createAuthFakeD1Database()
+    const profile = await getRankingProfile(db as never, 'device:pid-nothing')
+    expect(profile.nickname).toBeNull()
+    expect(profile.avatarJson).toBeNull()
+    expect(profile.equippedTitleId).toBeNull()
+    for (const category of ['maxDopaPercent', 'endlessBeginner', 'endlessIntermediate', 'endlessAdvanced', 'worldBattleWins', 'worldBattleMaxStreak']) {
+      expect(profile.categories[category]).toEqual({ value: null, rank: null })
+    }
   })
 })

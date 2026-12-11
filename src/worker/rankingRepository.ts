@@ -258,9 +258,8 @@ export interface MyRankResult {
   rank: number | null
 }
 
-export async function getSoloMyRank(db: D1Database, auth: AuthContext, category: string): Promise<MyRankResult> {
-  if (!isSoloRankingCategory(category)) return { value: null, rank: null }
-  const identityKey = rankingIdentityKey(auth)
+/** [ランキング×プロフィール連携ラウンド2] getSoloMyRankの共通本体。identityKeyを直接渡せるようにし、getRankingProfile()からも（authを経由せず）再利用できるようにした。 */
+async function soloValueAndRank(db: D1Database, identityKey: string, category: string): Promise<MyRankResult> {
   const mine = await db.prepare(`SELECT value FROM ranking_best WHERE identity_key = ? AND category_id = ?`).bind(identityKey, category).first<{ value: number }>()
   if (!mine) return { value: null, rank: null }
   const higher = await db
@@ -270,7 +269,23 @@ export async function getSoloMyRank(db: D1Database, auth: AuthContext, category:
   return { value: mine.value, rank: (higher?.cnt ?? 0) + 1 }
 }
 
-/** worldBattleWins/worldBattleMaxStreakは既存のplayer_battle_statsを読むだけ（新規の書き込みは一切行わない）。 */
+export async function getSoloMyRank(db: D1Database, auth: AuthContext, category: string): Promise<MyRankResult> {
+  if (!isSoloRankingCategory(category)) return { value: null, rank: null }
+  return soloValueAndRank(db, rankingIdentityKey(auth), category)
+}
+
+/**
+ * worldBattleWins/worldBattleMaxStreakは既存のplayer_battle_statsを読むだけ（新規の書き込みは一切行わない）。
+ *
+ * [ランキング×プロフィール連携ラウンド2] has_dopa_passは意図的にplayer_public_profiles側の
+ * 列を使わない——あのテーブルのhas_dopa_passはクライアントが自己申告したスナップショット
+ * （worker/index.ts handleUpsertPublicProfile、サーバー側の検証を一切経由しない）であり、
+ * 無料ユーザーが自己申告だけで金枠を偽装できてしまう実際の抜け穴だった（ソロ系カテゴリの
+ * ranking_best.has_dopa_passはgetPassState()で検証済みのため安全だが、世界対戦系だけこの
+ * 抜け穴が残っていた）。account_devices→account_entitlements、またはdevice_entitlements
+ * への直接JOINに置き換え、getPassState()と同じ判定ロジック（account連携済みなら
+ * accountEntitlements、未連携ならdeviceEntitlements）をSQL側でそのまま再現する。
+ */
 export async function getBattleTop(db: D1Database, category: string, limit: number): Promise<RankingEntry[]> {
   if (!isBattleRankingCategory(category)) return []
   const column = category === 'worldBattleWins' ? 'wins' : 'max_streak'
@@ -278,9 +293,12 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
     .prepare(
       `SELECT s.player_id as player_id, s.${column} as value, s.updated_at as achieved_at,
               p.nickname as nickname, p.avatar_json as avatar_json, p.equipped_title_id as equipped_title_id,
-              p.has_dopa_pass as has_dopa_pass
+              CASE WHEN ad.account_id IS NOT NULL THEN (ae.account_id IS NOT NULL) ELSE (de.player_id IS NOT NULL) END as has_dopa_pass
        FROM player_battle_stats s
        LEFT JOIN player_public_profiles p ON p.player_id = s.player_id
+       LEFT JOIN account_devices ad ON ad.player_id = s.player_id
+       LEFT JOIN account_entitlements ae ON ae.account_id = ad.account_id AND ae.entitlement_key = 'DOPA_PASS'
+       LEFT JOIN device_entitlements de ON de.player_id = s.player_id AND de.entitlement_key = 'DOPA_PASS'
        WHERE s.${column} > 0
        ORDER BY s.${column} DESC, s.updated_at ASC
        LIMIT ?`,
@@ -318,6 +336,111 @@ export async function getBattleMyRank(db: D1Database, playerId: string, category
     .bind(mine.value)
     .first<{ cnt: number }>()
   return { value: mine.value, rank: (higher?.cnt ?? 0) + 1 }
+}
+
+/** [ランキング×プロフィール連携ラウンド2] 指定accountIdに連携済みの全playerId。0件なら空配列。 */
+async function getAccountDeviceIds(db: D1Database, accountId: string): Promise<string[]> {
+  const { results } = await db.prepare(`SELECT player_id FROM account_devices WHERE account_id = ?`).bind(accountId).all<{ player_id: string }>()
+  return results.map((r) => r.player_id)
+}
+
+/**
+ * [ランキング×プロフィール連携ラウンド2] 指定したplayerId群（1件なら未連携の端末、複数件なら
+ * アカウント連携済みの全端末）を横断して世界対戦カテゴリの値を集計する。worldBattleWinsは
+ * 複数端末の合計（「累計」の定義どおり）、worldBattleMaxStreakは複数端末中の最大値。
+ * rankは既存のgetBattleTop/getBattleMyRankと同じ「生のplayer_battle_stats行との比較」で
+ * 算出する——他のアカウント連携済みユーザー側がランキング一覧上は常に未集計の単一端末行の
+ * ままである点を踏まえると厳密な全体整合ではないが、「このプロフィール閲覧者自身の記録を
+ * 正しく見せる」という目的に対しては、既存の制約の中で現実的な近似である（最終報告書に記載）。
+ */
+async function battleValueAndRank(db: D1Database, playerIds: string[], category: string): Promise<MyRankResult> {
+  if (playerIds.length === 0) return { value: null, rank: null }
+  const column = category === 'worldBattleWins' ? 'wins' : 'max_streak'
+  const aggFn = category === 'worldBattleWins' ? 'SUM' : 'MAX'
+  const placeholders = playerIds.map(() => '?').join(',')
+  const row = await db
+    .prepare(`SELECT ${aggFn}(${column}) as value FROM player_battle_stats WHERE player_id IN (${placeholders})`)
+    .bind(...playerIds)
+    .first<{ value: number | null }>()
+  const value = row?.value ?? null
+  if (value === null || value <= 0) return { value: null, rank: null }
+  const higher = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM player_battle_stats WHERE ${column} > ?`)
+    .bind(value)
+    .first<{ cnt: number }>()
+  return { value, rank: (higher?.cnt ?? 0) + 1 }
+}
+
+/**
+ * [ランキング×プロフィール連携ラウンド2] 複数端末が紐づく場合は最後に同期された
+ * （最新のupdated_at）プロフィールを使う——CEO指示「称号は取得可能な最新の装着中の称号を
+ * 表示してください」どおり。has_dopa_passはここでは選ばない（player_public_profiles側の
+ * この列はクライアント自己申告のスナップショットで検証を経ていないため——getBattleTopの
+ * コメント参照。DOPA PASS所有状態は必ずgetPassState()で別途検証する）。
+ */
+async function mostRecentPublicProfile(
+  db: D1Database,
+  playerIds: string[],
+): Promise<{ nickname: string; avatar_json: string; equipped_title_id: string | null } | null> {
+  if (playerIds.length === 0) return null
+  const placeholders = playerIds.map(() => '?').join(',')
+  return db
+    .prepare(
+      `SELECT nickname, avatar_json, equipped_title_id FROM player_public_profiles
+       WHERE player_id IN (${placeholders}) ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .bind(...playerIds)
+    .first<{ nickname: string; avatar_json: string; equipped_title_id: string | null }>()
+}
+
+/** [ランキング×プロフィール連携ラウンド2] identityKeyから、getPassState()を再利用するためだけのAuthContext相当値を組み立てる（本人の認証とは無関係、他人の識別子からの変換専用）。 */
+function authContextFromIdentityKey(identityKey: string): AuthContext {
+  if (identityKey.startsWith('account:')) return { playerId: '', accountId: identityKey.slice('account:'.length) }
+  return { playerId: identityKey.slice('device:'.length), accountId: null }
+}
+
+export interface RankingProfile {
+  nickname: string | null
+  avatarJson: string | null
+  equippedTitleId: string | null
+  hasDopaPass: boolean
+  categories: Record<string, MyRankResult>
+}
+
+/**
+ * [ランキング×プロフィール連携ラウンド2] ランキングの行をタップした際の「簡易プロフィール」
+ * 詳細表示（その他の記録を見る）用。全6カテゴリの自己ベスト＋順位と、最新の装着中称号・
+ * ニックネーム・アイコン・DOPA PASS所有状態をまとめて返す。
+ *
+ * 誠実な既知のギャップ: ソロ系カテゴリ（ranking_best）はアカウント連携時に正しくマージ
+ * 済みのため、identityKeyをそのまま使えば正確。世界対戦系（player_battle_stats）はこれまで
+ * 一度もマージされていないため（ファイル先頭のコメント参照）、アカウント連携済みの場合は
+ * ここで初めて「連携済みの全端末を横断して集計」する。この集計はこの関数専用で、世界対戦
+ * ランキング本体（getBattleTop/getBattleMyRank）の表示・順位算出には一切影響しない
+ * （既存のWorld Battle機能・公開ランキング一覧は無変更）。
+ */
+export async function getRankingProfile(db: D1Database, identityKey: string): Promise<RankingProfile> {
+  const isAccount = identityKey.startsWith('account:')
+  const linkedPlayerIds = isAccount ? await getAccountDeviceIds(db, identityKey.slice('account:'.length)) : [identityKey.slice('device:'.length)]
+
+  const categories: Record<string, MyRankResult> = {}
+  for (const category of SOLO_RANKING_CATEGORIES) {
+    categories[category] = await soloValueAndRank(db, identityKey, category)
+  }
+  for (const category of BATTLE_RANKING_CATEGORIES) {
+    categories[category] = await battleValueAndRank(db, linkedPlayerIds, category)
+  }
+
+  const profile = await mostRecentPublicProfile(db, linkedPlayerIds)
+  const passState = await getPassState(db, authContextFromIdentityKey(identityKey))
+
+  return {
+    nickname: profile?.nickname ?? null,
+    avatarJson: profile?.avatar_json ?? null,
+    equippedTitleId: profile?.equipped_title_id ?? null,
+    hasDopaPass: passState.owned,
+    categories,
+  }
 }
 
 /**

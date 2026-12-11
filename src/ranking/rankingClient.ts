@@ -37,6 +37,35 @@ export interface MyRankingDto {
   rank: number | null
 }
 
+/**
+ * [ランキング×プロフィール連携ラウンド2] GET /api/ranking/profileのレスポンス。
+ * categoriesは6カテゴリ全てのキーを持つ（未プレイのカテゴリはvalue/rankともnull）。
+ */
+export interface RankingProfileDto {
+  nickname: string | null
+  avatarJson: string | null
+  equippedTitleId: string | null
+  hasDopaPass: boolean
+  categories: Record<RankingCategoryId, MyRankingDto>
+}
+
+/**
+ * ランキング行をタップした際の「その他の記録を見る」向け。認証不要（ゲストも閲覧可能）。
+ * identityKeyはランキング一覧で既に受け取っているentry.identityKeyをそのまま渡す。
+ * 通信失敗時はnullを返す——架空の記録・称号を表示しないため、呼び出し元はnullの間、
+ * 既にタップ時点で手元にあるentry自身のスナップショット値をフォールバックとして使う。
+ */
+export async function fetchRankingProfile(identityKey: string): Promise<RankingProfileDto | null> {
+  try {
+    const res = await fetch(`${getApiOrigin()}/api/ranking/profile?identityKey=${encodeURIComponent(identityKey)}`)
+    if (!res.ok) return null
+    const body = (await res.json()) as { ok: boolean; value?: RankingProfileDto }
+    return body.ok && body.value ? body.value : null
+  } catch {
+    return null
+  }
+}
+
 export async function fetchMyRanking(category: RankingCategoryId): Promise<{ ok: true; data: MyRankingDto } | { ok: false }> {
   try {
     const res = await authFetch(`${getApiOrigin()}/api/ranking/me?category=${encodeURIComponent(category)}`)
