@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildResultShareUrl, extractResultShareIdFromLocation } from './resultShareUrl'
+import { buildResultShareUrl, extractResultShareIdFromLocation, extractResultShareIdFromPath } from './resultShareUrl'
 
 /**
  * challenge/url.test.tsと同じ方針（node環境・DOM無し、window.locationだけ最小限用意する）。
@@ -44,5 +44,17 @@ describe('resultShareUrl（item 61-66: X結果シェアURL /s/:id）', () => {
     expect(extractResultShareIdFromLocation()).toBeNull()
     setLocation('/')
     expect(extractResultShareIdFromLocation()).toBeNull()
+  })
+
+  describe('[シェアリンクのアプリ誘導導線 完成ラウンド] extractResultShareIdFromPath(window.locationに依存しない純粋版)', () => {
+    it('appUrlOpen(Universal Links)から渡される任意のURLのpathnameからも同じように取り出せる', () => {
+      const pathname = new URL('https://dopagakigame.com/s/abc-123').pathname
+      expect(extractResultShareIdFromPath(pathname)).toBe('abc-123')
+    })
+
+    it('結果シェアURLでなければnull', () => {
+      expect(extractResultShareIdFromPath('/')).toBeNull()
+      expect(extractResultShareIdFromPath('/challenge/abc-123')).toBeNull()
+    })
   })
 })

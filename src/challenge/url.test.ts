@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildChallengeUrl, extractChallengeIdFromLocation } from './url'
+import { buildChallengeUrl, extractChallengeIdFromLocation, extractChallengeIdFromPath } from './url'
 
 /**
  * 次フェーズ（iOS化ラウンド）: buildChallengeUrl()は内部でconfig/apiOrigin.ts経由に
@@ -51,5 +51,17 @@ describe('Challenge URL (Ver.6 Phase 5.2: Challenge share URL生成)', () => {
   it('extractChallengeIdFromLocation: URLエンコードされたidもデコードして返す', () => {
     setLocation('/challenge/' + encodeURIComponent('id with space'))
     expect(extractChallengeIdFromLocation()).toBe('id with space')
+  })
+
+  describe('[シェアリンクのアプリ誘導導線 完成ラウンド] extractChallengeIdFromPath(window.locationに依存しない純粋版)', () => {
+    it('appUrlOpen(Universal Links)から渡される任意のURLのpathnameからも同じように取り出せる', () => {
+      const pathname = new URL('https://dopagakigame.com/challenge/abc-123').pathname
+      expect(extractChallengeIdFromPath(pathname)).toBe('abc-123')
+    })
+
+    it('Challenge URLでなければnull', () => {
+      expect(extractChallengeIdFromPath('/')).toBeNull()
+      expect(extractChallengeIdFromPath('/s/abc-123')).toBeNull()
+    })
   })
 })
