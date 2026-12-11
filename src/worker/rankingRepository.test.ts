@@ -7,6 +7,7 @@ import {
   getSoloTop,
   issueRunToken,
   mergeDeviceRankingIntoAccount,
+  migrateLegacyBest,
   rankingIdentityKey,
   submitSoloRun,
 } from './rankingRepository'
@@ -150,6 +151,81 @@ describe('submitSoloRun', () => {
     }
     expect(results.slice(0, 20).every(Boolean)).toBe(true)
     expect(results[20]).toBe(false)
+  })
+})
+
+describe('migrateLegacyBest', () => {
+  it('未登録のカテゴリなら旧記録をそのまま自己ベストとして反映する', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const result = await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 116, ...SNAPSHOT }, 1000)
+    expect(result).toEqual({ ok: true, applied: true, value: 116 })
+    expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: 116, rank: 1 })
+  })
+
+  it('同一identity×categoryへの2回目の移行申告は、より高い値でも拒否される(生涯1回ロック)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const first = await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, 1000)
+    expect(first).toEqual({ ok: true, applied: true, value: 100 })
+
+    const second = await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 450, ...SNAPSHOT }, 2000)
+    expect(second).toEqual({ ok: false, reason: 'already_migrated' })
+    // ロックされているため、2回目のより高い申告値は一切反映されない。
+    expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: 100, rank: 1 })
+  })
+
+  it('既存のサーバー側自己ベストより低い旧記録を申告すると、ロックは成立するが自己ベストは下げない', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 300, ...SNAPSHOT }, 1000 + 10_000)
+
+    const result = await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 50, ...SNAPSHOT }, 50_000)
+    expect(result).toEqual({ ok: true, applied: false, value: 300 })
+    expect(await getSoloMyRank(db as never, auth, 'maxDopaPercent')).toEqual({ value: 300, rank: 1 })
+  })
+
+  it('同一identityでも別カテゴリは独立してロックされる(カテゴリ単位のロック)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 116, ...SNAPSHOT }, 1000)
+    const result = await migrateLegacyBest(db as never, auth, { category: 'endlessBeginner', value: 78, ...SNAPSHOT }, 2000)
+    expect(result).toEqual({ ok: true, applied: true, value: 78 })
+  })
+
+  it('境界値(VALUE_BOUNDS)を超える申告値は拒否され、ロックも消費されない', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    expect(await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 501, ...SNAPSHOT }, 1000)).toEqual({
+      ok: false,
+      reason: 'invalid_value',
+    })
+    // ロックが誤って消費されていないことを確認(妥当な値での再申告が成立する)。
+    expect(await migrateLegacyBest(db as never, auth, { category: 'maxDopaPercent', value: 200, ...SNAPSHOT }, 2000)).toEqual({
+      ok: true,
+      applied: true,
+      value: 200,
+    })
+  })
+
+  it('世界対戦カテゴリはこの移行経路では受け付けない(既にplayer_battle_statsで既存の記録が反映済みのため)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-1')
+    expect(await migrateLegacyBest(db as never, auth, { category: 'worldBattleWins', value: 10, ...SNAPSHOT }, 1000)).toEqual({
+      ok: false,
+      reason: 'unknown_category',
+    })
+  })
+
+  it('アカウント連携済みのidentityでは、account:キー単位でロック・自己ベスト更新が行われる', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = accountAuth('pid-1', 'account-1')
+    const result = await migrateLegacyBest(db as never, auth, { category: 'endlessAdvanced', value: 42, ...SNAPSHOT }, 1000)
+    expect(result).toEqual({ ok: true, applied: true, value: 42 })
+    expect(rankingIdentityKey(auth)).toBe('account:account-1')
+    expect(await getSoloMyRank(db as never, auth, 'endlessAdvanced')).toEqual({ value: 42, rank: 1 })
   })
 })
 

@@ -52,6 +52,10 @@ async function deleteDeviceFootprint(db: D1Database, playerId: string): Promise<
     db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(`device:${playerId}`),
     db.prepare(`DELETE FROM ranking_run_tokens WHERE identity_key = ?`).bind(`device:${playerId}`),
     db.prepare(`DELETE FROM ranking_submission_log WHERE identity_key = ?`).bind(`device:${playerId}`),
+    // [過去記録移行ラウンド] 削除されたidentity_keyは二度と再利用されない（device_credentials
+    // のplayer_idは乱数生成のため、削除後に同じplayerIdが再登場することは実質無い）ため、
+    // この削除自体が移行ロックの再利用を許す抜け穴にはならない。
+    db.prepare(`DELETE FROM ranking_legacy_migrations WHERE identity_key = ?`).bind(`device:${playerId}`),
   ])
 }
 
@@ -80,6 +84,8 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
     db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(`account:${accountId}`),
     db.prepare(`DELETE FROM ranking_run_tokens WHERE identity_key = ?`).bind(`account:${accountId}`),
     db.prepare(`DELETE FROM ranking_submission_log WHERE identity_key = ?`).bind(`account:${accountId}`),
+    // [過去記録移行ラウンド] account:<accountId>側の移行ロック記録も削除する(device側と同じ理由)。
+    db.prepare(`DELETE FROM ranking_legacy_migrations WHERE identity_key = ?`).bind(`account:${accountId}`),
     db.prepare(`DELETE FROM accounts WHERE account_id = ?`).bind(accountId),
   ])
 }

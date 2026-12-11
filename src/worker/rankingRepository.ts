@@ -169,11 +169,30 @@ export async function submitSoloRun(db: D1Database, auth: AuthContext, input: Su
 
   await db.prepare(`INSERT INTO ranking_submission_log (identity_key, submitted_at) VALUES (?, ?)`).bind(identityKey, nowMs).run()
 
+  const result = await upsertRankingBestIfHigher(db, auth, identityKey, input.category, input.value, input.nickname, input.avatarJson, input.equippedTitleId, nowMs)
+  return { ok: true, isNewBest: result.isNewBest, value: result.value }
+}
+
+/**
+ * [過去記録移行ラウンド] submitSoloRun()とmigrateLegacyBest()共通の「既存のranking_best.value
+ * より高い場合だけ上書きする」更新本体。既存の自己ベストを絶対に下げない（CEO指示）。
+ */
+async function upsertRankingBestIfHigher(
+  db: D1Database,
+  auth: AuthContext,
+  identityKey: string,
+  category: string,
+  value: number,
+  nickname: string,
+  avatarJson: string,
+  equippedTitleId: string | null,
+  nowMs: number,
+): Promise<{ isNewBest: boolean; value: number }> {
   const existing = await db
     .prepare(`SELECT value FROM ranking_best WHERE identity_key = ? AND category_id = ?`)
-    .bind(identityKey, input.category)
+    .bind(identityKey, category)
     .first<{ value: number }>()
-  const isNewBest = !existing || input.value > existing.value
+  const isNewBest = !existing || value > existing.value
   if (isNewBest) {
     // [ランキング×プロフィール連携ラウンド] ランキング上でDOPA PASS所有者のアイコンを
     // 金枠で囲む(CEO指示)ための所有状態スナップショット。nickname/avatar/称号と同じ
@@ -191,11 +210,88 @@ export async function submitSoloRun(db: D1Database, auth: AuthContext, input: Su
            avatar_json = excluded.avatar_json, equipped_title_id = excluded.equipped_title_id,
            has_dopa_pass = excluded.has_dopa_pass, updated_at = excluded.updated_at`,
       )
-      .bind(identityKey, input.category, input.value, nowMs, input.nickname, input.avatarJson, input.equippedTitleId, passState.owned ? 1 : 0, nowMs)
+      .bind(identityKey, category, value, nowMs, nickname, avatarJson, equippedTitleId, passState.owned ? 1 : 0, nowMs)
+      .run()
+  }
+  return { isNewBest, value: isNewBest ? value : existing!.value }
+}
+
+export interface MigrateLegacyBestInput {
+  category: string
+  value: number
+  nickname: string
+  avatarJson: string
+  equippedTitleId: string | null
+}
+
+export type MigrateLegacyBestResult =
+  | { ok: true; applied: boolean; value: number }
+  | { ok: false; reason: 'unknown_category' | 'invalid_value' | 'already_migrated' }
+
+/**
+ * [過去記録移行ラウンド] CEO指示「ランキング実装以前からプレイしていた既存ユーザーの
+ * 過去の自己ベストもオンラインランキングに反映してほしい」への対応。ソロ系4カテゴリ
+ * （maxDopaPercent/endlessBeginner/endlessIntermediate/endlessAdvanced）限定——世界対戦系
+ * 2カテゴリ（worldBattleWins/worldBattleMaxStreak）は既にplayer_battle_stats（サーバー
+ * 確定済み）を直接参照しているため、この移行を経由せずとも既にランキングへ反映されている
+ * （isSoloRankingCategoryで弾かれるため、呼んでも'unknown_category'になる）。
+ *
+ * submitSoloRun()の不正対策（issueRunToken発行→経過時間チェック→レート制限、「今まさに
+ * プレイした」ことの検証が前提）は、過去の記録を一括で持ち込むこの用途には原理的に
+ * 当てはまらない（トークンを発行して即座に提出しても「速すぎる」判定にはならないが、
+ * 意味のある検証にもならない）。代わりに、この移行専用の現実的な対策を課す:
+ *
+ *  1. identity_key×category_idの組み合わせごとに生涯1回だけ（migrations/0022の
+ *     ranking_legacy_migrations、PRIMARY KEY制約そのものをロックとして使う——事前の
+ *     SELECTだけに頼ると同時リクエストの競合で二重適用されうるため、INSERT自体の成否を
+ *     正とする。auth.tsのdevice_credentials登録と同じ方針）。
+ *  2. 値は既存のVALUE_BOUNDS（ライブプレイにも適用される理論上限、maxDopaPercentなら
+ *     0〜500）を超えない——異常値の機械的な検出。
+ *  3. 認証済みのidentity（authenticateRequestを通過したAuthContext）からのみ受け付ける
+ *     ——任意の他人のidentityKeyを騙って移行することはできない。
+ *  4. 既存の自己ベストより高い場合のみ上書き（upsertRankingBestIfHigher、submitSoloRunと
+ *     全く同じisNewBest方式）——既存の記録を絶対に下げない。
+ *  5. 移行の試行自体（申告値・実際に適用されたか）をranking_legacy_migrationsに記録し、
+ *     新規ライブプレイ由来の記録（ranking_best単体では区別がつかない）と区別できる監査証跡
+ *     として残す。
+ *
+ * 誠実な既知の残存リスク（最終報告書にも記載）: localStorageの値はクライアントの自己申告で
+ * あり、暗号学的な正当性証明は不可能（CEO了承済み——「過去のlocalStorage記録は完全な
+ * 正当性検証ができないことを理解しています」）。アプリの再インストールは正規の新規端末登録
+ * と区別がつかないため、理論上は「端末を再インストールし、改変したlocalStorage値を一度だけ
+ * 移行申告する」行為を完全には防げない——これはsubmitSoloRun側の既存コメントが述べる
+ * 「クライアントを直接操作できる行為者には残存リスクがある」という既存の前提の範囲内であり、
+ * 新規ライブプレイ側の不正対策（issueRunToken+経過時間+レート制限）は一切変更・弱体化して
+ * いない。
+ */
+export async function migrateLegacyBest(db: D1Database, auth: AuthContext, input: MigrateLegacyBestInput, nowMs: number): Promise<MigrateLegacyBestResult> {
+  if (!isSoloRankingCategory(input.category)) return { ok: false, reason: 'unknown_category' }
+  const bounds = VALUE_BOUNDS[input.category]
+  if (!Number.isFinite(input.value) || !Number.isInteger(input.value) || input.value < bounds.min || input.value > bounds.max) {
+    return { ok: false, reason: 'invalid_value' }
+  }
+
+  const identityKey = rankingIdentityKey(auth)
+
+  try {
+    await db
+      .prepare(`INSERT INTO ranking_legacy_migrations (identity_key, category_id, migrated_at, claimed_value, applied) VALUES (?, ?, ?, ?, 0)`)
+      .bind(identityKey, input.category, nowMs, input.value)
+      .run()
+  } catch {
+    return { ok: false, reason: 'already_migrated' }
+  }
+
+  const result = await upsertRankingBestIfHigher(db, auth, identityKey, input.category, input.value, input.nickname, input.avatarJson, input.equippedTitleId, nowMs)
+
+  if (result.isNewBest) {
+    await db
+      .prepare(`UPDATE ranking_legacy_migrations SET applied = 1 WHERE identity_key = ? AND category_id = ?`)
+      .bind(identityKey, input.category)
       .run()
   }
 
-  return { ok: true, isNewBest, value: isNewBest ? input.value : existing!.value }
+  return { ok: true, applied: result.isNewBest, value: result.value }
 }
 
 export interface RankingEntry {
@@ -552,11 +648,15 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
   await db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(deviceKey).run()
 }
 
-/** アカウント/デバイス削除時に呼ぶ。指定identityのランキング登録・保留トークン・提出ログを消す。 */
+/** アカウント/デバイス削除時に呼ぶ。指定identityのランキング登録・保留トークン・提出ログ・移行記録を消す。 */
 export async function deleteRankingDataForIdentity(db: D1Database, identityKey: string): Promise<void> {
   await db.batch([
     db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(identityKey),
     db.prepare(`DELETE FROM ranking_run_tokens WHERE identity_key = ?`).bind(identityKey),
     db.prepare(`DELETE FROM ranking_submission_log WHERE identity_key = ?`).bind(identityKey),
+    // [過去記録移行ラウンド] アカウント/デバイス削除後に同じ端末で再登録した場合、
+    // 新しいidentity_keyになるため、この削除自体がロックの再利用を許す抜け穴にはならない
+    // （削除されたidentity_key自体は二度と再利用されない設計、auth.ts参照）。
+    db.prepare(`DELETE FROM ranking_legacy_migrations WHERE identity_key = ?`).bind(identityKey),
   ])
 }

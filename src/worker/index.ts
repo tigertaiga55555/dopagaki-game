@@ -49,6 +49,7 @@ import {
   isSoloRankingCategory,
   issueRunToken,
   mergeDeviceRankingIntoAccount,
+  migrateLegacyBest,
   submitSoloRun,
 } from './rankingRepository'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
@@ -1141,6 +1142,51 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
 }
 
 /**
+ * [過去記録のランキング移行ラウンド] ランキング実装以前からの自己ベストを一度だけサーバーに
+ * 反映する。submitSoloRun()とは別経路(旧記録は「今まさにプレイした」という前提の
+ * トークン・経過時間検証とは相性が悪いため)。不正対策はrankingRepository.ts
+ * migrateLegacyBest()のコメントを参照。
+ */
+async function handleRankingMigrateLegacy(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
+  }
+  const body = raw as { category?: unknown; value?: unknown; nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown } | null
+  if (typeof body?.category !== 'string' || typeof body.value !== 'number') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'category, value are required' })
+  }
+
+  const fields = validateRankingSubmitFields(body)
+  if (!fields.ok || !fields.value) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: fields.message ?? 'nickname/avatar/equippedTitleId are invalid' })
+  }
+
+  const result = await migrateLegacyBest(
+    env.CHALLENGE_DB,
+    auth,
+    {
+      category: body.category,
+      value: body.value,
+      nickname: fields.value.nickname,
+      avatarJson: fields.value.avatarJson,
+      equippedTitleId: fields.value.equippedTitleId,
+    },
+    Date.now(),
+  )
+  if (!result.ok) return json({ ok: false, error: result.reason }, 400)
+  return json({ ok: true, applied: result.applied, value: result.value }, 200)
+}
+
+/**
  * [オンラインランキング正式実装] 指定カテゴリの上位TOP_LIMIT件(同率含む)。ログイン・DOPA PASS・
  * HEARTのいずれも不要(読み取り専用)。
  * [順位表示統一ラウンド] 件数はRANKING_TOP_LIMIT(クライアント側の「ランク外」判定閾値と同じ値)を使う。
@@ -1623,6 +1669,10 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/ranking/submit' && request.method === 'POST') {
       return handleRankingSubmit(request, env)
+    }
+    // [過去記録のランキング移行ラウンド]
+    if (url.pathname === '/api/ranking/migrate-legacy' && request.method === 'POST') {
+      return handleRankingMigrateLegacy(request, env)
     }
 
     // iOS化・認証基盤ラウンド（設計書§11）: Apple IAP。
