@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { RankingPlayerProfileModal } from '../components/RankingPlayerProfileModal'
+import { getAchievementDefById } from '../config/achievements'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
-import { titleLabelFor } from '../config/titleLabel'
+import { resolveTitleDef } from '../config/titleLabel'
+import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
@@ -15,6 +17,21 @@ import type { AvatarRef, RankingCategoryId } from '../types'
 interface Props {
   onBack: () => void
   onHome: () => void
+}
+
+/**
+ * [称号レアリティ可視化ラウンド] CEO指示「ランキングから見れる称号もちゃんと凝ったレア度が
+ * わかるようにしたい」への対応。一覧の各行は既にタップでRankingPlayerProfileModal（詳細な
+ * バッジ＋タップで実績内容を見られる）を開けるため、ここでは行自体に新たなタップ対象を
+ * 追加せず、テキスト色をレアリティ/SECRETテーマに合わせるだけに留める(過剰な演出を避ける)。
+ */
+function titleRowDisplay(equippedTitleId: string | null): { label: string; colorClass: string } | null {
+  const resolved = resolveTitleDef(equippedTitleId)
+  if (!resolved) return null
+  if (resolved.kind === 'pass') return { label: resolved.def.name, colorClass: 'text-amber-200' }
+  const isSecret = getAchievementDefById(resolved.def.id)?.secret === true
+  const colorClass = isSecret ? getSecretTheme().unlockedTextClass : getTitleRarityTheme(resolved.def.rarity).badgeTextClass
+  return { label: resolved.def.name, colorClass }
 }
 
 function parseAvatar(avatarJson: string): AvatarRef {
@@ -144,7 +161,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
           {topState.status === 'ready' && (
             <ul className="divide-y divide-white/5">
               {topState.entries.map((entry) => {
-                const titleLabel = titleLabelFor(entry.equippedTitleId)
+                const titleDisplay = titleRowDisplay(entry.equippedTitleId)
                 const isMe = myState.status === 'ready' && entry.rank === myState.rank && entry.value === myState.value
                 return (
                   <li key={`${entry.identityKey}-${entry.rank}`}>
@@ -165,7 +182,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold text-white">{entry.nickname}</span>
-                        {titleLabel && <span className="block truncate text-[10px] font-bold text-fuchsia-300/80">{titleLabel}</span>}
+                        {titleDisplay && <span className={`block truncate text-[10px] font-bold ${titleDisplay.colorClass}`}>{titleDisplay.label}</span>}
                       </span>
                       <span className="shrink-0 text-sm font-black tabular-nums text-white">
                         {entry.value}
@@ -186,7 +203,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
           nickname={profileEntry.nickname}
           avatarEmoji={resolveAvatarEmoji(parseAvatar(profileEntry.avatarJson))}
           hasDopaPass={profileEntry.hasDopaPass}
-          titleLabel={titleLabelFor(profileEntry.equippedTitleId)}
+          equippedTitleId={profileEntry.equippedTitleId}
           rank={profileEntry.rank}
           value={profileEntry.value}
           unit={category.unit}
