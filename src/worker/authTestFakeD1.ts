@@ -44,7 +44,10 @@ export function createAuthFakeD1Database() {
   const friendships = new Set<string>() // canonical "a::b"
   const friendRequestPlayerIds = new Set<string>() // from/toのどちらかとしてこのplayer_idが関わる行がある、という簡易フラグ管理
   // [オンラインランキング正式実装]
-  const rankingBest = new Map<string, { value: number; achieved_at: number; nickname: string; avatar_json: string; equipped_title_id: string | null }>() // key: `${identity_key}::${category_id}`
+  const rankingBest = new Map<
+    string,
+    { value: number; achieved_at: number; nickname: string; avatar_json: string; equipped_title_id: string | null; has_dopa_pass: number }
+  >() // key: `${identity_key}::${category_id}`
   const rankingRunTokens = new Map<string, { identity_key: string; category_id: string; issued_at: number; expires_at: number; consumed_at: number | null }>()
   const rankingSubmissionLog: { identity_key: string; submitted_at: number }[] = []
 
@@ -344,7 +347,7 @@ export function createAuthFakeD1Database() {
           return { success: true, meta: {} }
         }
         if (query.startsWith('INSERT INTO ranking_best')) {
-          const [identityKey, categoryId, value, achievedAt, nickname, avatarJson, equippedTitleId] = boundValues as [
+          const [identityKey, categoryId, value, achievedAt, nickname, avatarJson, equippedTitleId, hasDopaPass] = boundValues as [
             string,
             string,
             number,
@@ -352,8 +355,16 @@ export function createAuthFakeD1Database() {
             string,
             string,
             string | null,
+            number,
           ]
-          rankingBest.set(`${identityKey}::${categoryId}`, { value, achieved_at: achievedAt, nickname, avatar_json: avatarJson, equipped_title_id: equippedTitleId })
+          rankingBest.set(`${identityKey}::${categoryId}`, {
+            value,
+            achieved_at: achievedAt,
+            nickname,
+            avatar_json: avatarJson,
+            equipped_title_id: equippedTitleId,
+            has_dopa_pass: hasDopaPass,
+          })
           return { success: true, meta: {} }
         }
         if (query.startsWith('DELETE FROM ranking_best WHERE identity_key = ?')) {
@@ -548,7 +559,7 @@ export function createAuthFakeD1Database() {
           return { results: results as T[], success: true, meta: {} }
         }
         // [オンラインランキング正式実装]
-        if (query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id\n       FROM ranking_best WHERE category_id = ?')) {
+        if (query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass\n       FROM ranking_best WHERE category_id = ?')) {
           const [categoryId] = boundValues as [string, number]
           const results = [...rankingBest.entries()]
             .filter(([key]) => key.endsWith(`::${categoryId}`))
@@ -556,7 +567,7 @@ export function createAuthFakeD1Database() {
             .sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
           return { results: results as T[], success: true, meta: {} }
         }
-        if (query.startsWith('SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id FROM ranking_best WHERE identity_key = ?')) {
+        if (query.startsWith('SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass FROM ranking_best WHERE identity_key = ?')) {
           const [identityKey] = boundValues as [string]
           const prefix = `${identityKey}::`
           const results = [...rankingBest.entries()]

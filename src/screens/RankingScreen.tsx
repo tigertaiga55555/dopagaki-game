@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
+import { RankingPlayerProfileModal } from '../components/RankingPlayerProfileModal'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
@@ -46,6 +47,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
   const category = RANKING_CATEGORIES.find((c) => c.id === selected)!
   const [topState, setTopState] = useState<TopState>({ status: 'loading' })
   const [myState, setMyState] = useState<MyState>({ status: 'loading' })
+  const [profileEntry, setProfileEntry] = useState<RankingEntryDto | null>(null)
 
   const load = useCallback((cat: RankingCategoryId) => {
     setTopState({ status: 'loading' })
@@ -141,22 +143,31 @@ export function RankingScreen({ onBack, onHome }: Props) {
                 const titleLabel = titleLabelFor(entry.equippedTitleId)
                 const isMe = myState.status === 'ready' && entry.rank === myState.rank && entry.value === myState.value
                 return (
-                  <li
-                    key={`${entry.identityKey}-${entry.rank}`}
-                    className={`flex items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-fuchsia-500/10' : ''}`}
-                  >
-                    <span className="w-8 shrink-0 text-right text-sm font-black tabular-nums text-white/60">{entry.rank}</span>
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-lg">
-                      {resolveAvatarEmoji(parseAvatar(entry.avatarJson))}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-white">{entry.nickname}</span>
-                      {titleLabel && <span className="block truncate text-[10px] font-bold text-fuchsia-300/80">{titleLabel}</span>}
-                    </span>
-                    <span className="shrink-0 text-sm font-black tabular-nums text-white">
-                      {entry.value}
-                      <span className="ml-0.5 text-[10px] text-white/40">{category.unit}</span>
-                    </span>
+                  <li key={`${entry.identityKey}-${entry.rank}`}>
+                    <button
+                      onClick={() => {
+                        sfx.uiTap()
+                        setProfileEntry(entry)
+                      }}
+                      className={`flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-white/5 ${isMe ? 'bg-fuchsia-500/10' : ''}`}
+                    >
+                      <span className="w-8 shrink-0 text-right text-sm font-black tabular-nums text-white/60">{entry.rank}</span>
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-white/5 text-lg ${
+                          entry.hasDopaPass ? 'border-2 border-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.4)]' : 'border-white/10'
+                        }`}
+                      >
+                        {resolveAvatarEmoji(parseAvatar(entry.avatarJson))}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-white">{entry.nickname}</span>
+                        {titleLabel && <span className="block truncate text-[10px] font-bold text-fuchsia-300/80">{titleLabel}</span>}
+                      </span>
+                      <span className="shrink-0 text-sm font-black tabular-nums text-white">
+                        {entry.value}
+                        <span className="ml-0.5 text-[10px] text-white/40">{category.unit}</span>
+                      </span>
+                    </button>
                   </li>
                 )
               })}
@@ -164,6 +175,20 @@ export function RankingScreen({ onBack, onHome }: Props) {
           )}
         </div>
       </div>
+
+      {profileEntry && (
+        <RankingPlayerProfileModal
+          nickname={profileEntry.nickname}
+          avatarEmoji={resolveAvatarEmoji(parseAvatar(profileEntry.avatarJson))}
+          hasDopaPass={profileEntry.hasDopaPass}
+          titleLabel={titleLabelFor(profileEntry.equippedTitleId)}
+          rank={profileEntry.rank}
+          value={profileEntry.value}
+          unit={category.unit}
+          categoryLabel={category.label}
+          onClose={() => setProfileEntry(null)}
+        />
+      )}
     </div>
   )
 }
