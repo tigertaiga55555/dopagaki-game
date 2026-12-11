@@ -1,0 +1,27 @@
+name: One-off Verify Ranking API (Web + iOS production)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Web production /api/ranking/top
+        run: |
+          echo "=== Web (dopagakigame.com) ==="
+          curl -sS -i "https://dopagakigame.com/api/ranking/top?category=maxDopaPercent"
+          echo
+      - name: iOS production backend /api/ranking/top
+        run: |
+          echo "=== iOS backend (dopagaki-game-production.workers.dev) ==="
+          curl -sS -i "https://dopagaki-game-production.tiger-taiga-55555.workers.dev/api/ranking/top?category=maxDopaPercent"
+          echo
+      - name: Web production /api/ranking/top (worldBattleWins, shared player_battle_stats)
+        run: |
+          curl -sS -i "https://dopagakigame.com/api/ranking/top?category=worldBattleWins"
+          echo
+      - name: iOS backend /api/ranking/top (worldBattleWins)
+        run: |
+          curl -sS -i "https://dopagaki-game-production.tiger-taiga-55555.workers.dev/api/ranking/top?category=worldBattleWins"
+          echo
