@@ -50,6 +50,9 @@ export function createAuthFakeD1Database() {
   >() // key: `${identity_key}::${category_id}`
   const rankingRunTokens = new Map<string, { identity_key: string; category_id: string; issued_at: number; expires_at: number; consumed_at: number | null }>()
   const rankingSubmissionLog: { identity_key: string; submitted_at: number }[] = []
+  // [過去記録移行ラウンド] key: `${identity_key}::${category_id}`。PRIMARY KEY制約を
+  // 「2回目のINSERTは例外を投げる」形で再現する（device_credentialsと同じ方針、ファイル先頭コメント参照）。
+  const rankingLegacyMigrations = new Map<string, { migrated_at: number; claimed_value: number; applied: number }>()
   // [ランキング×プロフィール連携ラウンド2] getBattleTop/getBattleMyRank/getRankingProfile用。
   // player_id -> 試合確定時にBattleRoom.tsが書き込むはずの戦績（このフェイクではSQL INSERTでの
   // 書き込みは再現せず、_seedBattleStatsで直接投入する——battleRepository.ts自体のテストは
@@ -389,6 +392,27 @@ export function createAuthFakeD1Database() {
         if (query.startsWith('DELETE FROM ranking_submission_log WHERE identity_key = ?')) {
           const [identityKey] = boundValues as [string]
           for (let i = rankingSubmissionLog.length - 1; i >= 0; i--) if (rankingSubmissionLog[i].identity_key === identityKey) rankingSubmissionLog.splice(i, 1)
+          return { success: true, meta: {} }
+        }
+        // [過去記録移行ラウンド]
+        if (query.startsWith('INSERT INTO ranking_legacy_migrations')) {
+          const [identityKey, categoryId, migratedAt, claimedValue] = boundValues as [string, string, number, number]
+          const key = `${identityKey}::${categoryId}`
+          if (rankingLegacyMigrations.has(key)) {
+            throw new Error('UNIQUE constraint failed: ranking_legacy_migrations.(identity_key, category_id)')
+          }
+          rankingLegacyMigrations.set(key, { migrated_at: migratedAt, claimed_value: claimedValue, applied: 0 })
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('UPDATE ranking_legacy_migrations SET applied = 1 WHERE identity_key = ? AND category_id = ?')) {
+          const [identityKey, categoryId] = boundValues as [string, string]
+          const row = rankingLegacyMigrations.get(`${identityKey}::${categoryId}`)
+          if (row) row.applied = 1
+          return { success: true, meta: {} }
+        }
+        if (query.startsWith('DELETE FROM ranking_legacy_migrations WHERE identity_key = ?')) {
+          const [identityKey] = boundValues as [string]
+          for (const key of [...rankingLegacyMigrations.keys()]) if (key.startsWith(`${identityKey}::`)) rankingLegacyMigrations.delete(key)
           return { success: true, meta: {} }
         }
         throw new Error(`auth fake D1: unsupported run() query: ${query}`)

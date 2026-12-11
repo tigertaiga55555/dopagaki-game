@@ -59,6 +59,7 @@ import type { PublicProfileSnapshot } from './friends/types'
 import type { RoomClosedReason } from './battle/privateRoomTypes'
 import { trackChallengePlayed, trackGameStart, trackReplayStart, type PassPaywallSource } from './utils/analytics'
 import { unlockAudio } from './utils/audioContext'
+import { migrateLegacyRankingBestsOnce } from './ranking/legacyRankingMigration'
 import { runMigrationsOnce } from './utils/migrations'
 import { getOrCreatePlayerId, getProfile } from './utils/profileStorage'
 import { syncPublicProfile } from './utils/publicProfileSync'
@@ -283,6 +284,9 @@ export default function App() {
     getOrCreatePlayerId()
     setMigrationUnlocked(runMigrationsOnce())
     syncPublicProfile()
+    // [過去記録移行ラウンド] ランキング実装以前からの自己ベストを1回だけサーバーへ反映する。
+    // 失敗しても画面には何も出さない（次回起動時に自然に再試行される、詳細はlegacyRankingMigration.ts参照）。
+    void migrateLegacyRankingBestsOnce()
     // [最終ビルド準備ラウンド] 前回起動時のリワード広告視聴で、約6秒のポーリング中には
     // SSVが届かなかったsession_idが端末内に残っていれば、ここで静かに尋ね直す
     // （adMobClient.ts reconcilePendingAdRewardSessions参照）。失敗しても画面には何も出さない。

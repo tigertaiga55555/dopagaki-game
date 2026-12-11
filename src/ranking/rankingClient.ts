@@ -124,3 +124,36 @@ export async function submitRankingRun(category: RankingCategoryId, token: strin
     // 黙って諦める。ローカル自己ベストはこれより前に確定済みで、この呼び出しの成否とは独立している。
   }
 }
+
+/**
+ * [過去記録移行ラウンド] POST /api/ranking/migrate-legacyの薄いクライアント。
+ * handled:falseは「通信自体が失敗した」場合のみ（HTTP層の失敗・例外）——呼び出し元
+ * (legacyRankingMigration.ts)はhandled:falseの場合だけ次回起動時に再試行する。
+ * サーバーがJSONで応答した結果（already_migrated/invalid_valueのような業務上の
+ * 拒否も含む）は全てhandled:trueとして扱う——それらは再試行しても結果が変わらない
+ * ため、再試行対象にしない。
+ */
+export async function migrateLegacyRankingBest(
+  category: RankingCategoryId,
+  value: number,
+): Promise<{ handled: true; applied: boolean } | { handled: false }> {
+  try {
+    const profile = getProfile()
+    const res = await authFetch(`${getApiOrigin()}/api/ranking/migrate-legacy`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        category,
+        value,
+        nickname: profile.nickname,
+        avatar: profile.avatar,
+        equippedTitleId: profile.equippedTitleId,
+      }),
+    })
+    if (!res.ok && res.status !== 400) return { handled: false }
+    const body = (await res.json()) as { ok: boolean; applied?: boolean }
+    return { handled: true, applied: body.ok ? Boolean(body.applied) : false }
+  } catch {
+    return { handled: false }
+  }
+}
