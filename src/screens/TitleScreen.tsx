@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AdSlot } from '../components/AdSlot'
 import { HeartDisplay } from '../components/HeartDisplay'
+import { useWorldBattleCount } from '../battle/useWorldBattleCount'
 import { AD_START_SCREEN, ADS_ENABLED_V6 } from '../config/ads'
 import { DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN, daysRemainingInLaunchCampaign, getEffectiveReleaseAtMs, isLaunchCampaignActive } from '../config/dopaPassConfig'
 import { HOME_MODES, type HomeModeId } from '../config/homeConfig'
@@ -60,6 +61,12 @@ export function TitleScreen({
   onOpenPassPaywall,
 }: Props) {
   const best = getBestPercent()
+  // [世界対戦リアルタイム参加人数ラウンド] CEO指示：ホーム画面の世界対戦ボタンに
+  // 「現在○人が参加中」と表示する。8秒間隔（WorldMatchingScreen.tsxの5秒より長い——
+  // 最も表示頻度が高い画面のため、リクエスト数を抑える）。この画面自体のレイアウト
+  // （flex比率・390px幅の収まり）には既存どおり一切触れず、ONLINE BATTLEボタン内の
+  // 既存subJa行の直下に、取得できた時だけ1行追加するだけに留める。
+  const worldBattleCount = useWorldBattleCount(8000)
   // [第2回post-QA統合ラウンド P1-8] CEO指示: ホーム画面にも発売記念キャンペーンの
   // 自然な気づきを置く。ただしこの画面は実機QAで「完璧」と確定済み・変更禁止対象のため、
   // 既存の慎重に調整されたレイアウト(flex比率によるスペーサー・390px幅の行の収まり)には
@@ -164,6 +171,12 @@ export function TitleScreen({
                 <span className="text-xl font-black leading-none tracking-widest">{mode.titleEn}</span>
               </span>
               <span className="text-[11px] font-bold text-white/90">{mode.subJa}</span>
+              {/* [世界対戦リアルタイム参加人数ラウンド] 通信失敗時・未取得の間はworldBattleCountが
+                  nullのまま——架空の人数を表示しないため、この間は行自体を出さない。0人の場合は
+                  totalが0として正しく表示される（0も偽の値ではない）。 */}
+              {mode.id === 'battle' && worldBattleCount && (
+                <span className="text-[10px] font-bold text-white/70">現在{worldBattleCount.total}人が参加中</span>
+              )}
             </span>
           </button>
         ))}

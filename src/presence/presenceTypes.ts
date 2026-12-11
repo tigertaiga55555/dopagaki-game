@@ -35,6 +35,14 @@ export type PresenceClientMessage =
   | (BaseMessage & { type: 'set_state'; state: PresenceState })
   /** フレンド一覧画面が、表示中のフレンドIDぶんだけ購読する。購読は毎回全件を置き換える（累積しない）。 */
   | (BaseMessage & { type: 'subscribe'; playerIds: string[] })
+  /**
+   * [世界対戦リアルタイム参加人数ラウンド] 世界対戦画面（WorldMatchingScreen.tsx）を
+   * 開いている間だけtrue。App.tsxのPLAYING_SCREENS判定（set_state）と同じ「画面が
+   * 変わった瞬間に送る」方式——画面離脱・バックグラウンド移行時にfalseを送ることで、
+   * ソケットが生きている間も正確な人数を保つ（切断時はソケット自体が無くなるため、
+   * 別途のfalse送信は不要）。
+   */
+  | (BaseMessage & { type: 'set_world_battle_viewing'; viewing: boolean })
 
 export type PresenceSnapshot = Record<string, 'online' | 'playing' | 'offline'>
 

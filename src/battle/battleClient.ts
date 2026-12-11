@@ -164,3 +164,27 @@ export async function fetchBattlePerformance(playerId: string): Promise<BattlePe
     return null
   }
 }
+
+export interface WorldBattleCountResponse {
+  total: number
+  matching: number
+  inBattle: number
+}
+
+/**
+ * [世界対戦リアルタイム参加人数ラウンド] 認証不要の公開エンドポイント（ゲストも含めた
+ * 全員共通の集計値を返すだけで、個人の識別情報は一切含まない）。通信失敗時はnullを返す
+ * ——呼び出し元（HomeScreen/WorldMatchingScreen）は、架空の人数を表示しないよう、
+ * nullの間は数字自体を表示しない方針を取る。
+ */
+export async function fetchWorldBattleCount(): Promise<WorldBattleCountResponse | null> {
+  try {
+    const res = await fetch(`${getApiOrigin()}/api/battles/world-count`)
+    if (!res.ok) return null
+    const body = (await res.json()) as { ok: boolean; total?: number; matching?: number; inBattle?: number }
+    if (!body.ok || typeof body.total !== 'number' || typeof body.matching !== 'number' || typeof body.inBattle !== 'number') return null
+    return { total: body.total, matching: body.matching, inBattle: body.inBattle }
+  } catch {
+    return null
+  }
+}

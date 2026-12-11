@@ -330,6 +330,29 @@ export default function App() {
     presenceSocketRef.current?.send({ v: 1, type: 'set_state', state: PLAYING_SCREENS.includes(screen) ? 'playing' : 'online' })
   }, [screen])
 
+  /**
+   * [世界対戦リアルタイム参加人数ラウンド] 世界対戦画面（'battleWorldMatching'）に
+   * 入った/出た瞬間だけ、PresenceHubへ「世界対戦画面を開いている」ことを伝える
+   * （上のPLAYING/ONLINE切り替えと全く同じ「画面遷移の瞬間だけ送る」方式）。加えて、
+   * この画面にいる間だけdocument.visibilitychangeも見る——バックグラウンド移行で
+   * タブ/アプリが非表示になった間は一時的にfalseを送り、復帰時（まだこの画面のまま
+   * なら）trueへ戻す。ソケット自体が切断された場合はPresenceHub側の既存のクリーンアップ
+   * （attachmentがws closeで単に消える）に任せ、ここでは何もしない。
+   */
+  useEffect(() => {
+    const isWorldBattleScreen = screen === 'battleWorldMatching'
+    presenceSocketRef.current?.send({ v: 1, type: 'set_world_battle_viewing', viewing: isWorldBattleScreen && !document.hidden })
+    if (!isWorldBattleScreen) return
+    const handleVisibilityChange = () => {
+      presenceSocketRef.current?.send({ v: 1, type: 'set_world_battle_viewing', viewing: !document.hidden })
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      presenceSocketRef.current?.send({ v: 1, type: 'set_world_battle_viewing', viewing: false })
+    }
+  }, [screen])
+
   const subscribeFriendPresence = useCallback((playerIds: string[]) => {
     presenceSocketRef.current?.send({ v: 1, type: 'subscribe', playerIds })
   }, [])

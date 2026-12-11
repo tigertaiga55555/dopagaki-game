@@ -462,6 +462,38 @@ async function handleGetBattlePerformance(request: Request, env: Env): Promise<R
   return json({ ok: true, value }, 200)
 }
 
+/**
+ * [世界対戦リアルタイム参加人数ラウンド] GET /api/battles/world-count。
+ * 認証不要（ゲストも集計対象のため、そもそも「誰のリクエストか」を見る必要がない——
+ * 返す値は全員共通の集計人数のみで、個人情報を一切含まない）。
+ *
+ * Matchmaker（マッチング待機中・対戦中のplayerId）とPresenceHub（世界対戦画面を
+ * 開いているplayerId）、両方から実際のplayerId集合を取得し、ここで初めて
+ * Setによる重複除去をかけて合計人数を出す——どちらか一方だけでは「画面を開いているが
+ * まだ待機列に入っていない人」や「マッチング中かつ画面を開いている人」を正しく
+ * 重複なく数えられないため。
+ */
+async function handleGetWorldBattleCount(env: Env): Promise<Response> {
+  if (!env.MATCHMAKER || !env.PRESENCE_HUB) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Battle backend is not configured on this environment yet' })
+  }
+  try {
+    const matchmakerStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'))
+    const presenceStub = env.PRESENCE_HUB.get(env.PRESENCE_HUB.idFromName('global'))
+    const [countsRes, viewersRes] = await Promise.all([
+      matchmakerStub.fetch('https://matchmaker.internal/internal/counts'),
+      presenceStub.fetch('https://presence-hub.internal/internal/world-battle-viewers'),
+    ])
+    if (!countsRes.ok || !viewersRes.ok) return errorResponse({ ok: false, error: 'internal_error', message: 'failed to read live counts' })
+    const counts = (await countsRes.json()) as { matchingPlayerIds: string[]; inBattlePlayerIds: string[] }
+    const viewers = (await viewersRes.json()) as { playerIds: string[] }
+    const total = new Set([...viewers.playerIds, ...counts.matchingPlayerIds, ...counts.inBattlePlayerIds]).size
+    return json({ ok: true, total, matching: counts.matchingPlayerIds.length, inBattle: counts.inBattlePlayerIds.length }, 200)
+  } catch {
+    return errorResponse({ ok: false, error: 'internal_error', message: 'failed to read live counts' })
+  }
+}
+
 interface CreatePrivateRoomBody {
   hostProfile: BattleOpponentProfile
 }
@@ -1622,6 +1654,11 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
 
     if (/^\/api\/battles\/performance\/([^/]+)$/.test(url.pathname) && request.method === 'GET') {
       return handleGetBattlePerformance(request, env)
+    }
+
+    // [世界対戦リアルタイム参加人数ラウンド]
+    if (url.pathname === '/api/battles/world-count' && request.method === 'GET') {
+      return handleGetWorldBattleCount(env)
     }
 
     // 次フェーズ（DOPA PASS基盤ラウンド、item 15 PRIVATE ROOM）: PRIVATE ROOM関連ルート。

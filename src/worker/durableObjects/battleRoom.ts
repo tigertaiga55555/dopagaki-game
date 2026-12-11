@@ -421,8 +421,32 @@ export class BattleRoom implements DurableObject {
     }
   }
 
+  /**
+   * [世界対戦リアルタイム参加人数ラウンド] Matchmakerが「マッチ成立の瞬間」に記録した
+   * 対戦中playerId集合（matchmakerEngine.ts startBattle参照）を、試合終了時に取り除く
+   * よう通知する。mode==='world'の試合のみが対象——Matchmakerが作る試合は常にworldのため、
+   * friend（PRIVATE ROOM含む）はそもそもMatchmaker側に記録が無く、この呼び出し自体が
+   * 無意味になるだけで害はない（が、呼び出し自体を省略して余計なリクエストを増やさない）。
+   */
+  private async notifyMatchmakerBattleEndedIfWorld(state: BattleRoomState): Promise<void> {
+    if (state.mode !== 'world' || !this.env.MATCHMAKER) return
+    const stub = this.env.MATCHMAKER.get(this.env.MATCHMAKER.idFromName('global'))
+    try {
+      await stub.fetch('https://matchmaker.internal/internal/battle-ended', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ playerIds: state.players.map((p) => p.playerId) }),
+      })
+    } catch {
+      // Matchmaker DOへの通知失敗は表示用人数の一時的なズレにしかならない
+      // （countFreshInBattle/pruneStaleInBattleの時刻ベースの安全網で後から自然に解消する）。
+      // 試合結果そのものの確定処理（D1保存・クライアントへの結果送信）は継続する。
+    }
+  }
+
   private async finish(state: BattleRoomState): Promise<void> {
     if (state.phase === 'finished' || state.phase === 'aborted') return
+    await this.notifyMatchmakerBattleEndedIfWorld(state)
 
     // 次フェーズ（item 15）: ENDLESS形式（PRIVATE ROOM専用）。常にmode:'friend'で生成される
     // ため、以下のmode==='world'分岐には絶対に到達せず、WorldBattleのD1統計を一切汚染しない。

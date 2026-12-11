@@ -1564,6 +1564,65 @@ describe('worker fetch handler: /api/presence/ws (FRIENDS/ナビ刷新ラウン�
 })
 
 /**
+ * [世界対戦リアルタイム参加人数ラウンド] GET /api/battles/world-count。
+ * MatchmakerとPresenceHubそれぞれのplayerId集合を、ここ(worker/index.ts)で初めて
+ * Setによる重複除去をかけて合計を出す——その重複除去ロジック自体をルート層でテストする
+ * （Matchmaker/PresenceHub DO自体はauth.test.ts等と同じ理由でここでは実体化しない。
+ * pure engine部分はmatchmakerEngine.test.tsで別途検証済み）。
+ */
+describe('worker fetch handler: /api/battles/world-count (世界対戦リアルタイム参加人数ラウンド)', () => {
+  it('MATCHMAKERまたはPRESENCE_HUB未設定ならnot_configured', async () => {
+    const res = await worker.fetch(new Request('https://example.com/api/battles/world-count'), {} as never)
+    const body = (await res.json()) as ChallengeApiResult<never>
+    expect(body.ok).toBe(false)
+    if (!body.ok) expect(body.error).toBe('not_configured')
+  })
+
+  function fakeNamespace(responseBody: unknown) {
+    return {
+      idFromName: (name: string) => name,
+      get: () => ({ fetch: async () => new Response(JSON.stringify(responseBody), { status: 200, headers: { 'content-type': 'application/json' } }) }),
+    }
+  }
+
+  it('マッチング待機中・対戦中・画面を開いているユーザーを重複なく合算する', async () => {
+    const env = {
+      MATCHMAKER: fakeNamespace({ matchingPlayerIds: ['a', 'b'], inBattlePlayerIds: ['c', 'd'] }) as never,
+      PRESENCE_HUB: fakeNamespace({ playerIds: ['b', 'c', 'e'] }) as never,
+    }
+    const res = await worker.fetch(new Request('https://example.com/api/battles/world-count'), env as never)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { ok: true; total: number; matching: number; inBattle: number }
+    expect(body.ok).toBe(true)
+    // a,b,c,d,e の5人（bとcは2箇所に出現するが1人として数える）。
+    expect(body.total).toBe(5)
+    expect(body.matching).toBe(2)
+    expect(body.inBattle).toBe(2)
+  })
+
+  it('誰も参加していなければ0人として正確に返す（架空の人数を出さない）', async () => {
+    const env = {
+      MATCHMAKER: fakeNamespace({ matchingPlayerIds: [], inBattlePlayerIds: [] }) as never,
+      PRESENCE_HUB: fakeNamespace({ playerIds: [] }) as never,
+    }
+    const res = await worker.fetch(new Request('https://example.com/api/battles/world-count'), env as never)
+    const body = (await res.json()) as { ok: true; total: number; matching: number; inBattle: number }
+    expect(body).toEqual({ ok: true, total: 0, matching: 0, inBattle: 0 })
+  })
+
+  it('DO呼び出しが失敗した場合はinternal_errorを返す(架空の人数を返さない)', async () => {
+    const env = {
+      MATCHMAKER: { idFromName: (n: string) => n, get: () => ({ fetch: async () => new Response(null, { status: 500 }) }) } as never,
+      PRESENCE_HUB: fakeNamespace({ playerIds: [] }) as never,
+    }
+    const res = await worker.fetch(new Request('https://example.com/api/battles/world-count'), env as never)
+    const body = (await res.json()) as ChallengeApiResult<never>
+    expect(body.ok).toBe(false)
+    if (!body.ok) expect(body.error).toBe('internal_error')
+  })
+})
+
+/**
  * 次フェーズ（ゲーム機能クローズラウンド、item 75-77）: POST /api/rooms/private/:roomCode/invite
  * 等のルート層テスト。実際に報告されたバグ（招待ボタンが相手のオンライン状態だけで
  * 無効化され、オフラインの相手には一生招待できなかった）の修正——ここではプレゼンスを
