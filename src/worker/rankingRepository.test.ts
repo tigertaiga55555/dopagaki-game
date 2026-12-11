@@ -9,6 +9,7 @@ import {
   submitSoloRun,
 } from './rankingRepository'
 import { createAuthFakeD1Database } from './authTestFakeD1'
+import { grantPass } from './entitlementsRepository'
 import type { AuthContext } from './auth'
 
 function deviceAuth(playerId: string): AuthContext {
@@ -169,6 +170,22 @@ describe('getSoloTop / getSoloMyRank', () => {
     ])
   })
 
+  it('[ランキング×プロフィール連携ラウンド] DOPA PASS所有状態はサーバー側(getPassState)で検証した値がスナップショットされる(クライアント入力は存在しない)', async () => {
+    const db = createAuthFakeD1Database()
+    const passOwner = deviceAuth('pid-pass')
+    const free = deviceAuth('pid-free')
+    await grantPass(db as never, passOwner, 1000, 'qa_dev', false)
+
+    for (const [auth, value] of [[passOwner, 300] as const, [free, 100] as const]) {
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+      if (!issued.ok) throw new Error('unreachable')
+      await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value, ...SNAPSHOT }, 1000 + 10_000)
+    }
+
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top.map((e) => e.hasDopaPass)).toEqual([true, false])
+  })
+
   it('未プレイのidentityはvalue/rankともnull、プレイ済みは全体順位を返す', async () => {
     const db = createAuthFakeD1Database()
     const top = deviceAuth('pid-top')
@@ -220,6 +237,21 @@ describe('mergeDeviceRankingIntoAccount', () => {
     await mergeDeviceRankingIntoAccount(db as never, 'pid-2', 'acct-2', 100_000)
     expect(await getSoloMyRank(db as never, account, 'maxDopaPercent')).toEqual({ value: 400, rank: 1 })
     expect(await getSoloMyRank(db as never, device, 'maxDopaPercent')).toEqual({ value: null, rank: null })
+  })
+
+  it('[ランキング×プロフィール連携ラウンド] device側のDOPA PASSスナップショットはaccount側へそのまま引き継がれる', async () => {
+    const db = createAuthFakeD1Database()
+    const device = deviceAuth('pid-pass-merge')
+    await grantPass(db as never, device, 1000, 'qa_dev', false)
+    const issued = await issueRunToken(db as never, device, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, device, { token: issued.token, category: 'maxDopaPercent', value: 300, ...SNAPSHOT }, 1000 + 10_000)
+
+    await mergeDeviceRankingIntoAccount(db as never, 'pid-pass-merge', 'acct-pass-merge', 100_000)
+
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top).toHaveLength(1)
+    expect(top[0].hasDopaPass).toBe(true)
   })
 
   it('device側に記録が無い場合は何もしない(余計なクエリを発行しない)', async () => {

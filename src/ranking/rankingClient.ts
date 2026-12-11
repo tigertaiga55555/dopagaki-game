@@ -15,6 +15,8 @@ export interface RankingEntryDto {
   nickname: string
   avatarJson: string
   equippedTitleId: string | null
+  /** [ランキング×プロフィール連携ラウンド] DOPA PASS所有者のアイコンを金枠で囲むためのフラグ。 */
+  hasDopaPass: boolean
   achievedAt: number
 }
 

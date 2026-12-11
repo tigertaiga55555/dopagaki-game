@@ -1,0 +1,11 @@
+-- [ランキング×プロフィール連携ラウンド] ランキング上でDOPA PASS所有者を視覚的に
+-- 区別できるようにする（アイコンを金枠で囲む、CEO指示）。既存のnickname/avatar_json/
+-- equipped_title_idと同じ「提出時点のスナップショット」方式で、サーバー側が
+-- entitlementsRepository.getPassState()で検証した結果だけを保存する
+-- （クライアントの自己申告は一切信用しない——worker/rankingRepository.ts submitSoloRun参照）。
+--
+-- CHECK制約を増やさない単純なADD COLUMNのため、0010と同じ理由でテーブル再作成は不要。
+-- 既存行（このmigration以前に提出された記録）のPASS所有状態を推測で埋めることはせず、
+-- 0（false、金枠なし）のデフォルトのまま残す——次回の自己ベスト更新時に正しい値で
+-- 上書きされる。
+ALTER TABLE ranking_best ADD COLUMN has_dopa_pass INTEGER NOT NULL DEFAULT 0;
