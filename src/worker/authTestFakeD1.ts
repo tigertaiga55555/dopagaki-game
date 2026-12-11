@@ -512,6 +512,11 @@ export function createAuthFakeD1Database() {
           const [token] = boundValues as [string]
           return (rankingRunTokens.get(token) as T | undefined) ?? null
         }
+        if (query.startsWith('SELECT COUNT(*) as cnt FROM ranking_run_tokens WHERE identity_key = ? AND issued_at >= ?')) {
+          const [identityKey, since] = boundValues as [string, number]
+          const cnt = [...rankingRunTokens.values()].filter((r) => r.identity_key === identityKey && r.issued_at >= since).length
+          return { cnt } as unknown as T
+        }
         if (query.startsWith('SELECT COUNT(*) as cnt FROM ranking_submission_log WHERE identity_key = ? AND submitted_at >= ?')) {
           const [identityKey, since] = boundValues as [string, number]
           const cnt = rankingSubmissionLog.filter((r) => r.identity_key === identityKey && r.submitted_at >= since).length

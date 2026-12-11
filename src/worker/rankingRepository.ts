@@ -66,6 +66,11 @@ const VALUE_BOUNDS: Record<string, { min: number; max: number }> = {
 
 const TOKEN_TTL_MS = 3 * 60 * 60 * 1000 // 3時間（中断・再開を許容しつつ、無制限の先行発行は防ぐ）
 const MAX_SUBMISSIONS_PER_HOUR = 20
+// [最終監査での修正] 従来submitSoloRun側にしかレート制限が無く、start-run自体は無制限に
+// 何度でも呼べた。通常プレイはカテゴリ開始ごとに1回しか呼ばないため、この上限に正規ユーザーが
+// 到達することは実質無い——悪意ある呼び出し側がトークンを大量に先行発行してranking_run_tokens
+// を肥大化させる行為（D1の書き込み負荷・ストレージ消費）だけを機械的に弾く。
+const MAX_TOKEN_ISSUANCE_PER_HOUR = 30
 
 /**
  * 発行から提出までの最短経過時間。「実際にプレイした」ことの証明にはならない
@@ -78,15 +83,26 @@ function minDurationMsFor(category: RankingCategoryId, value: number): number {
   return Math.max(3_000, value * 300)
 }
 
-export type IssueRunTokenResult = { ok: true; token: string; expiresAtMs: number } | { ok: false; reason: 'unknown_category' }
+export type IssueRunTokenResult =
+  | { ok: true; token: string; expiresAtMs: number }
+  | { ok: false; reason: 'unknown_category' | 'rate_limited' }
 
 export async function issueRunToken(db: D1Database, auth: AuthContext, category: string, nowMs: number): Promise<IssueRunTokenResult> {
   if (!isSoloRankingCategory(category)) return { ok: false, reason: 'unknown_category' }
+
+  const identityKey = rankingIdentityKey(auth)
+  const since = nowMs - 60 * 60 * 1000
+  const recentIssued = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM ranking_run_tokens WHERE identity_key = ? AND issued_at >= ?`)
+    .bind(identityKey, since)
+    .first<{ cnt: number }>()
+  if ((recentIssued?.cnt ?? 0) >= MAX_TOKEN_ISSUANCE_PER_HOUR) return { ok: false, reason: 'rate_limited' }
+
   const token = crypto.randomUUID()
   const expiresAtMs = nowMs + TOKEN_TTL_MS
   await db
     .prepare(`INSERT INTO ranking_run_tokens (token, identity_key, category_id, issued_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, NULL)`)
-    .bind(token, rankingIdentityKey(auth), category, nowMs, expiresAtMs)
+    .bind(token, identityKey, category, nowMs, expiresAtMs)
     .run()
   return { ok: true, token, expiresAtMs }
 }
@@ -268,7 +284,17 @@ export async function getBattleMyRank(db: D1Database, playerId: string, category
 /**
  * アカウント連携直後に1回呼ぶ（entitlementsRepository.promoteDeviceToAccountと同じ
  * タイミング）。deviceが持つ各カテゴリの自己ベストのうち、account側より高い値だけを
- * 「コピー」する（device側の行は消さない——既存のpromoteDeviceToAccountと同じ方針）。
+ * account側へ「コピー」する。
+ *
+ * [最終監査での修正] entitlementsRepository.promoteDeviceToAccount（PASS/HEART）は
+ * device側の行を消さない方針だが、それは非公開データ（ユーザー本人以外には見えない）
+ * だから問題にならない。ranking_bestは上位100件として「公開」されるため、同じ方針を
+ * そのまま流用すると、連携後もdevice:<playerId>の行がaccount:<accountId>の行と並んで
+ * 「別人の記録」としてランキングに残り続けてしまう（同一人物の二重掲載）。
+ * auth.tsのaccount_devicesテーブルにより、連携後このデバイスからの以降のリクエストは
+ * 常にauth.accountIdを持つ（=以降は必ずaccount:<accountId>キーでしか提出されない）ため、
+ * device:<playerId>の行はコピー後は二度と更新されない「幽霊行」になる。そのため
+ * コピー完了後、device側のranking_best行は（コピーされたかどうかに関わらず）削除する。
  */
 export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: string, accountId: string, nowMs: number): Promise<void> {
   const deviceKey = `device:${playerId}`
@@ -277,6 +303,8 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
     .prepare(`SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id FROM ranking_best WHERE identity_key = ?`)
     .bind(deviceKey)
     .all<{ category_id: string; value: number; achieved_at: number; nickname: string; avatar_json: string; equipped_title_id: string | null }>()
+
+  if (results.length === 0) return
 
   for (const row of results) {
     const accountRow = await db
@@ -295,6 +323,9 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
       .bind(accountKey, row.category_id, row.value, row.achieved_at, row.nickname, row.avatar_json, row.equipped_title_id, nowMs)
       .run()
   }
+
+  // コピーの成否に関わらず、device側の行はここで消す（公開ランキング上の二重掲載防止）。
+  await db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(deviceKey).run()
 }
 
 /** アカウント/デバイス削除時に呼ぶ。指定identityのランキング登録・保留トークン・提出ログを消す。 */

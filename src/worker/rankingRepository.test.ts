@@ -32,6 +32,17 @@ describe('issueRunToken', () => {
     expect((await issueRunToken(db as never, deviceAuth('pid-1'), 'worldBattleWins', 1000)).ok).toBe(false)
     expect((await issueRunToken(db as never, deviceAuth('pid-1'), 'nonsense', 1000)).ok).toBe(false)
   })
+
+  it('[最終監査での修正] 1時間あたりの発行回数上限を超えると拒否される(未消費トークンの大量先行発行対策)', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-flood')
+    const results: boolean[] = []
+    for (let i = 0; i < 31; i++) {
+      results.push((await issueRunToken(db as never, auth, 'maxDopaPercent', 1000 + i)).ok)
+    }
+    expect(results.slice(0, 30).every(Boolean)).toBe(true)
+    expect(results[30]).toBe(false)
+  })
 })
 
 describe('submitSoloRun', () => {
@@ -174,7 +185,7 @@ describe('getSoloTop / getSoloMyRank', () => {
 })
 
 describe('mergeDeviceRankingIntoAccount', () => {
-  it('deviceの自己ベストがaccount側より高い場合だけコピーし、device側の行は消さない', async () => {
+  it('deviceの自己ベストがaccount側より高い場合はコピーし、device側の行は削除する(公開ランキング上の二重掲載防止)', async () => {
     const db = createAuthFakeD1Database()
     const device = deviceAuth('pid-1')
     const issued = await issueRunToken(db as never, device, 'maxDopaPercent', 1000)
@@ -185,11 +196,15 @@ describe('mergeDeviceRankingIntoAccount', () => {
 
     const account = accountAuth('pid-1', 'acct-1')
     expect(await getSoloMyRank(db as never, account, 'maxDopaPercent')).toEqual({ value: 300, rank: 1 })
-    // device側の記録は消えていない(別のidentity_keyなので、accountと両方rank 1になる=同率)。
-    expect(await getSoloMyRank(db as never, device, 'maxDopaPercent')).toEqual({ value: 300, rank: 1 })
+    // [最終監査での修正] device側の記録はコピー後に削除される——連携後も残り続けると
+    // 同一人物が「別人」として上位100件に二重掲載されてしまうため。
+    expect(await getSoloMyRank(db as never, device, 'maxDopaPercent')).toEqual({ value: null, rank: null })
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top).toHaveLength(1)
+    expect(top[0].identityKey).toBe('account:acct-1')
   })
 
-  it('account側が既に高い値を持っていれば上書きしない', async () => {
+  it('account側が既に高い値を持っていれば上書きしないが、device側の行はやはり削除する', async () => {
     const db = createAuthFakeD1Database()
     const device = deviceAuth('pid-2')
     const account = accountAuth('pid-2', 'acct-2')
@@ -204,6 +219,12 @@ describe('mergeDeviceRankingIntoAccount', () => {
 
     await mergeDeviceRankingIntoAccount(db as never, 'pid-2', 'acct-2', 100_000)
     expect(await getSoloMyRank(db as never, account, 'maxDopaPercent')).toEqual({ value: 400, rank: 1 })
+    expect(await getSoloMyRank(db as never, device, 'maxDopaPercent')).toEqual({ value: null, rank: null })
+  })
+
+  it('device側に記録が無い場合は何もしない(余計なクエリを発行しない)', async () => {
+    const db = createAuthFakeD1Database()
+    await expect(mergeDeviceRankingIntoAccount(db as never, 'pid-none', 'acct-none', 100_000)).resolves.toBeUndefined()
   })
 })
 

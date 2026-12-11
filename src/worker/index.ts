@@ -1,6 +1,6 @@
 import { createD1ChallengeAttemptRepository, createD1ChallengeRepository } from './challengeRepository'
 import { compareChallengePerformance, compareEndlessStreak } from '../challenge/performance'
-import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput } from './validation'
+import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput, validateRankingSubmitFields } from './validation'
 import { createD1BattleRepository } from './battleRepository'
 import { generateBattleProblemSet } from '../battle/battleProblemSet'
 import { PRIVATE_ROOM_MAX_MEMBERS } from '../battle/privateRoomEngine'
@@ -1074,6 +1074,11 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
     return errorResponse({ ok: false, error: 'invalid_input', message: 'token, category, value are required' })
   }
 
+  const fields = validateRankingSubmitFields(body)
+  if (!fields.ok || !fields.value) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: fields.message ?? 'nickname/avatar/equippedTitleId are invalid' })
+  }
+
   const result = await submitSoloRun(
     env.CHALLENGE_DB,
     auth,
@@ -1081,9 +1086,9 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
       token: body.token,
       category: body.category,
       value: body.value,
-      nickname: typeof body.nickname === 'string' ? body.nickname.slice(0, 40) : '(名前未設定)',
-      avatarJson: typeof body.avatar === 'string' ? body.avatar : JSON.stringify(body.avatar ?? {}),
-      equippedTitleId: typeof body.equippedTitleId === 'string' ? body.equippedTitleId : null,
+      nickname: fields.value.nickname,
+      avatarJson: fields.value.avatarJson,
+      equippedTitleId: fields.value.equippedTitleId,
     },
     Date.now(),
   )
