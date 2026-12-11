@@ -1,3 +1,4 @@
+import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reconcilePendingAdRewardSessions, setBannerVisible, showInterstitialAd } from './ads/adMobClient'
@@ -45,7 +46,7 @@ import { PrivateRoomLobbyScreen } from './screens/battle/PrivateRoomLobbyScreen'
 import { WorldMatchingScreen } from './screens/battle/WorldMatchingScreen'
 import { TitleScreen } from './screens/TitleScreen'
 import { addCreatedChallengeId } from './challenge/createdChallengesStorage'
-import { extractChallengeIdFromLocation } from './challenge/url'
+import { extractChallengeIdFromLocation, extractChallengeIdFromPath } from './challenge/url'
 import { createPrivateRoom, listIncomingRoomInvites, sendRoomInvite } from './battle/privateRoomClient'
 import { extractPrivateRoomCodeFromLocation } from './battle/privateRoomUrl'
 import { buildEndlessSharePayload, buildRushSharePayload, createShareNonce, encodeResultSharePayload } from './share/resultSharePayload'
@@ -175,7 +176,45 @@ export default function App() {
   /** 次フェーズ（item 61-66）: /s/:id（X結果シェアURL）を直接開いた場合の着地用。 */
   const [initialResultShareId] = useState(() => extractResultShareIdFromLocation())
   // Ver.6 Phase 5.2: Challenge専用の状態。通常ゲーム・Endlessとは完全に独立させる。
-  const [challengeId] = useState(() => extractChallengeIdFromLocation())
+  // [シェアリンクのアプリ誘導導線 完成ラウンド] setterも保持する——起動後にUniversal Links
+  // （appUrlOpen、下のuseEffect参照）経由で新しいchallengeIdを受け取るケースに対応するため。
+  const [challengeId, setChallengeId] = useState(() => extractChallengeIdFromLocation())
+
+  /**
+   * [シェアリンクのアプリ誘導導線 完成ラウンド] iOSネイティブ実行中、既に起動済みの状態で
+   * Universal Links（/challenge/:id・/s/:id、dopagakigame.com）をタップされた場合の処理。
+   * extractChallengeIdFromLocation()等は起動時のwindow.location.pathnameを1回読むだけの
+   * useState初期化子なので、起動後に別のURLが外部から届いても何も起こらない——このリスナーが
+   * その唯一の受け口になる（コールドスタート時は、Capacitorネイティブ側が初回WebView読込URLを
+   * 着信Universal Linkに合わせるため、上のuseState初期化子側で正しく拾える。ウォームスタート
+   * ＝既に起動中にタップされた場合だけ、ここでしか拾えない）。
+   *
+   * 確定仕様: 挑戦状(/challenge/:id)は該当の挑戦状画面へ、それ以外（通常のシェアリンク
+   * /s/:id・その他）は常にゲームホームへ——resolveShareLandingDestination()はアプリ内では
+   * 常にkind:'web'（already native）になるため、ここではあの2択を経由せず直接遷移する。
+   */
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const listenerPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      let pathname = ''
+      try {
+        pathname = new URL(url).pathname
+      } catch {
+        pathname = ''
+      }
+      const incomingChallengeId = extractChallengeIdFromPath(pathname)
+      if (incomingChallengeId) {
+        setChallengeId(incomingChallengeId)
+        setNavStack(['title', 'challengeReceive'])
+        return
+      }
+      goHome()
+    })
+    return () => {
+      void listenerPromise.then((handle) => handle.remove())
+    }
+  }, [goHome, setNavStack])
+
   const [activeChallenge, setActiveChallenge] = useState<ChallengeRecord | null>(null)
   const [challengeResult, setChallengeResult] = useState<FinalResultV4 | null>(null)
   /** Ver.6 Phase 8（ENDLESS Challenge）: mode==='endless'の挑戦プレイ結果（STREAK数のみ、FinalResultV4は使わない）。 */
@@ -898,7 +937,7 @@ export default function App() {
             // 開く／このままWebで見る」の2択を一度見せ、「Webで見る」を選んだ後は従来どおり
             // この特定のChallengeへ直接進む(resultShareと違い、ホームではなくこのChallenge
             // そのものへ着地する、という既存の挙動自体は一切変更していない)。
-            <ShareLandingGate>
+            <ShareLandingGate kind="challenge">
               <ChallengeReceiveScreen
                 challengeId={challengeId}
                 onAccept={handleChallengeAccept}

@@ -32,7 +32,7 @@ function AutoRedirectToHome({ onHome }: { onHome: () => void }) {
 
 export function ResultShareLandingScreen({ onHome }: Props) {
   return (
-    <ShareLandingGate>
+    <ShareLandingGate kind="result">
       <AutoRedirectToHome onHome={onHome} />
     </ShareLandingGate>
   )

@@ -3,6 +3,8 @@ import { sfx } from '../utils/sound'
 interface Props {
   appStoreUrl: string
   onContinueOnWeb: () => void
+  /** [シェアリンクのアプリ誘導導線 完成ラウンド] GA4計測用。既存のsfx.uiTap()呼び出しとは独立。 */
+  onAppClick?: () => void
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * このコンポーネント自体は完全に同じ（呼び出し元が「Webで見る」の先で何を表示するかを
  * 決めるだけ）。
  */
-export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb }: Props) {
+export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb, onAppClick }: Props) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
       <p className="text-xs font-black tracking-[0.3em] text-fuchsia-300/90">ドパガキゲーム</p>
@@ -32,7 +34,10 @@ export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb }: Props) {
       <div className="flex w-full max-w-xs flex-col gap-3">
         <a
           href={appStoreUrl}
-          onClick={() => sfx.uiTap()}
+          onClick={() => {
+            sfx.uiTap()
+            onAppClick?.()
+          }}
           className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
         >
           アプリで開く

@@ -310,3 +310,27 @@ export function trackAppCrash(message: string): void {
 export function trackAppDownloadClick(screen: string): void {
   trackEvent('app_download_click', { screen })
 }
+
+/**
+ * [シェアリンクのアプリ誘導導線 完成ラウンド] 共有リンク（/s/:id・/challenge/:id）を
+ * iOS Safari等（アプリ未導入、またはUniversal Linksが発火しなかった文脈）で開いた際の
+ * 「アプリで開く／このままWebで見る」2択（components/AppOrWebChoice.tsx）の利用状況。
+ * kindは'result'（結果シェア）か'challenge'（挑戦状）のどちらか——identityや記録の内容は
+ * 一切含まない既存方針を踏襲する。
+ */
+export type ShareLandingKind = 'result' | 'challenge'
+
+/** 2択画面自体が表示された回数。 */
+export function trackShareLandingChoiceShown(kind: ShareLandingKind): void {
+  trackEvent('share_landing_choice_shown', { kind })
+}
+
+/** 「アプリで開く」（App Store）ボタン押下。 */
+export function trackShareLandingAppClick(kind: ShareLandingKind): void {
+  trackEvent('share_landing_app_click', { kind })
+}
+
+/** 「このままWebで見る」ボタン押下。 */
+export function trackShareLandingWebClick(kind: ShareLandingKind): void {
+  trackEvent('share_landing_web_click', { kind })
+}

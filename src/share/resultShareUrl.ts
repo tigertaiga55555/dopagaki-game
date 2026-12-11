@@ -17,10 +17,19 @@ export function buildResultShareUrl(resultId: string): string {
   return `${getApiOrigin()}${RESULT_SHARE_PATH_PREFIX}${resultId}`
 }
 
-/** 現在のURL（pathname）が結果シェアの着地ページなら、そのresultId（=payloadそのもの）を返す。 */
-export function extractResultShareIdFromLocation(): string | null {
-  const { pathname } = window.location
+/**
+ * [シェアリンクのアプリ誘導導線 完成ラウンド] pathnameを直接受け取る純粋版。
+ * window.location（Web上での初回読み込み時のみ意味を持つ）だけでなく、iOSネイティブで
+ * Universal Links経由のappUrlOpenイベント（@capacitor/app、App.tsx参照）から渡される
+ * 任意のURL文字列をパースした結果にも同じ判定ロジックを使い回すために分離した。
+ */
+export function extractResultShareIdFromPath(pathname: string): string | null {
   if (!pathname.startsWith(RESULT_SHARE_PATH_PREFIX)) return null
   const id = pathname.slice(RESULT_SHARE_PATH_PREFIX.length).replace(/\/+$/, '')
   return id.length > 0 ? decodeURIComponent(id) : null
+}
+
+/** 現在のURL（pathname）が結果シェアの着地ページなら、そのresultId（=payloadそのもの）を返す。 */
+export function extractResultShareIdFromLocation(): string | null {
+  return extractResultShareIdFromPath(window.location.pathname)
 }
