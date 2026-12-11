@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // テストのためこの問題に当たらないが、rankingClientはWeb/iOS両方から使われるため明示的に固定する。
 vi.mock('../config/apiOrigin', () => ({ getApiOrigin: () => 'https://example.test' }))
 
-import { fetchMyRanking, fetchRankingTop, startRankingRun, submitRankingRun } from './rankingClient'
+import { fetchMyRanking, fetchRankingProfile, fetchRankingTop, startRankingRun, submitRankingRun } from './rankingClient'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -34,6 +34,41 @@ describe('fetchMyRanking', () => {
   it('未プレイ(value/rankがnull)もそのまま返す', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { ok: true, value: null, rank: null })))
     expect(await fetchMyRanking('maxDopaPercent')).toEqual({ ok: true, data: { value: null, rank: null } })
+  })
+})
+
+describe('fetchRankingProfile', () => {
+  it('成功時はプロフィール(称号/PASS所有/全カテゴリ)を返す', async () => {
+    const value = {
+      nickname: 'テストプレイヤー',
+      avatarJson: '{"kind":"preset","iconId":"neon1"}',
+      equippedTitleId: 'title-x',
+      hasDopaPass: true,
+      categories: {
+        maxDopaPercent: { value: 250, rank: 1 },
+        endlessBeginner: { value: null, rank: null },
+        endlessIntermediate: { value: null, rank: null },
+        endlessAdvanced: { value: null, rank: null },
+        worldBattleWins: { value: 7, rank: 2 },
+        worldBattleMaxStreak: { value: 3, rank: 5 },
+      },
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { ok: true, value })))
+    expect(await fetchRankingProfile('device:p1')).toEqual(value)
+  })
+
+  it('[捏造防止] 通信失敗・HTTPエラー・ok:false・valueが欠けている場合はnullを返す(呼び出し元は既知のスナップショットへフォールバックする)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(500, {})))
+    expect(await fetchRankingProfile('device:p1')).toBeNull()
+
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { ok: false })))
+    expect(await fetchRankingProfile('device:p1')).toBeNull()
+
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { ok: true })))
+    expect(await fetchRankingProfile('device:p1')).toBeNull()
+
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    expect(await fetchRankingProfile('device:p1')).toBeNull()
   })
 })
 

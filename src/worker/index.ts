@@ -38,7 +38,18 @@ import {
 } from './appleIap'
 import { createRewardSession, getRewardSessionStatus, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
-import { getBattleMyRank, getBattleTop, getSoloMyRank, getSoloTop, isBattleRankingCategory, isSoloRankingCategory, issueRunToken, mergeDeviceRankingIntoAccount, submitSoloRun } from './rankingRepository'
+import {
+  getBattleMyRank,
+  getBattleTop,
+  getRankingProfile,
+  getSoloMyRank,
+  getSoloTop,
+  isBattleRankingCategory,
+  isSoloRankingCategory,
+  issueRunToken,
+  mergeDeviceRankingIntoAccount,
+  submitSoloRun,
+} from './rankingRepository'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -1162,6 +1173,29 @@ async function handleRankingMe(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * [ランキング×プロフィール連携ラウンド2] GET /api/ranking/profile?identityKey=...。
+ * ランキング行をタップした際の「その他の記録を見る」向け、全6カテゴリの自己ベスト＋順位と
+ * 最新の装着中称号・ニックネーム・アイコン・DOPA PASS所有状態をまとめて返す。
+ *
+ * 認証不要（ゲストも閲覧可能、というCEO指示）。identityKeyは既にクライアントが受け取って
+ * いるランキング一覧のentry.identityKeyをそのまま渡すだけで、個人情報を含む値ではない
+ * （device:<ランダムなplayerId>またはaccount:<ランダムなaccountId>の文字列）。返す内容も
+ * 既存のランキング上位100件・自分の順位で既に公開済みの情報の範囲内（PASS限定の詳細分析・
+ * 非公開の全履歴は一切含まない）。
+ */
+async function handleRankingProfile(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const identityKey = new URL(request.url).searchParams.get('identityKey') ?? ''
+  if (!identityKey.startsWith('device:') && !identityKey.startsWith('account:')) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'identityKey must start with device: or account:' })
+  }
+  const profile = await getRankingProfile(env.CHALLENGE_DB, identityKey)
+  return json({ ok: true, value: profile }, 200)
+}
+
+/**
  * countdown開始時のHeart消費。DOPA PASS所有者は残高を変更せず常に成功する
  * （entitlementsRepository.consumeHeart参照）。原子的な条件付きUPDATEのため、
  * 同じ識別子への同時リクエストが二重に消費を成功させることはない。
@@ -1574,6 +1608,10 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/ranking/me' && request.method === 'GET') {
       return handleRankingMe(request, env)
+    }
+    // [ランキング×プロフィール連携ラウンド2]
+    if (url.pathname === '/api/ranking/profile' && request.method === 'GET') {
+      return handleRankingProfile(request, env)
     }
     if (url.pathname === '/api/ranking/start-run' && request.method === 'POST') {
       return handleRankingStartRun(request, env)

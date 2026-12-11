@@ -1,7 +1,13 @@
+import { useEffect, useState } from 'react'
 import { DopaPassBadge } from './DopaPassBadge'
+import { titleLabelFor } from '../config/titleLabel'
+import { fetchRankingProfile, type RankingProfileDto } from '../ranking/rankingClient'
+import { RANKING_CATEGORIES } from '../utils/rankingRepository'
 import { sfx } from '../utils/sound'
+import type { RankingCategoryId } from '../types'
 
 interface Props {
+  identityKey: string
   nickname: string
   avatarEmoji: string
   hasDopaPass: boolean
@@ -9,32 +15,52 @@ interface Props {
   rank: number
   value: number
   unit: string
+  categoryId: RankingCategoryId
   categoryLabel: string
   onClose: () => void
 }
 
 /**
- * [ランキング×プロフィール連携ラウンド] CEO指示「ランキングにいるどのユーザーも押したら
- * 簡易プロフィール(称号や記録)を見れるようにする」への対応。
+ * [ランキング×プロフィール連携ラウンド2] CEO指示により2段階表示へ拡張。
  *
- * FriendProfileScreen.tsxのような全画面プロフィール（自己ベスト全カテゴリ・対戦戦績・
- * 実績解除数などplayer_public_profiles由来の情報）は再利用しない——ranking_best.identity_key
- * はソロ系カテゴリではaccount-linking後に"account:<id>"へ変わり、player_public_profiles
- * （player_id単位）と直接対応しなくなるため、全カテゴリで一貫した本格プロフィール連携は
- * 別途の設計検討が必要（詳細はCEOへの報告で開示）。
+ * 1段目（既存デザインを維持）: ニックネーム/アイコン/金枠/PASSバッジ/称号/選択カテゴリの
+ * 記録・順位をそのまま表示。マウント時にGET /api/ranking/profileを一度だけ叩き、
+ * 成功したらそのレスポンス（device/account不整合を解決済みの最新値）で称号・PASS所有を
+ * 上書きする。失敗時はタップ時点で既に持っているentryスナップショットのままにする
+ * （捏造データを出さない）。
  *
- * ここでは既に取得済みのランキング行自体のスナップショット値（nickname/avatar/称号/
- * DOPA PASS所有/この種目の記録・順位）だけを使う軽量モーダルとし、追加のAPI通信や
- * identity解決を一切行わない——未同期データの捏造を避けつつ、指示された「称号や記録」は
- * 確実に満たす。
+ * 2段目（「その他の記録を見る」）: 全6カテゴリの自己ベスト・順位を一覧表示。
+ * プロフィール取得が成功していない場合はボタン自体を出さない（データが無いため）。
  */
-export function RankingPlayerProfileModal({ nickname, avatarEmoji, hasDopaPass, titleLabel, rank, value, unit, categoryLabel, onClose }: Props) {
+export function RankingPlayerProfileModal({
+  identityKey,
+  nickname,
+  avatarEmoji,
+  hasDopaPass,
+  titleLabel,
+  rank,
+  value,
+  unit,
+  categoryId,
+  categoryLabel,
+  onClose,
+}: Props) {
+  const [profile, setProfile] = useState<RankingProfileDto | null>(null)
+  const [tier, setTier] = useState<1 | 2>(1)
+
+  useEffect(() => {
+    void fetchRankingProfile(identityKey).then(setProfile)
+  }, [identityKey])
+
+  const resolvedTitleLabel = profile ? titleLabelFor(profile.equippedTitleId) : titleLabel
+  const resolvedHasDopaPass = profile ? profile.hasDopaPass : hasDopaPass
+
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
       <div className="anim-pop w-full max-w-xs rounded-3xl border border-white/10 bg-[#1a0e2e] p-6 text-center" onClick={(e) => e.stopPropagation()}>
         <span
           className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full border bg-white/5 text-3xl ${
-            hasDopaPass ? 'border-[3px] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.4)]' : 'border-white/10'
+            resolvedHasDopaPass ? 'border-[3px] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.4)]' : 'border-white/10'
           }`}
         >
           {avatarEmoji}
@@ -42,31 +68,89 @@ export function RankingPlayerProfileModal({ nickname, avatarEmoji, hasDopaPass, 
 
         <p className="mt-3 truncate text-base font-black text-white">{nickname}</p>
 
-        {hasDopaPass && (
+        {resolvedHasDopaPass && (
           <div className="mt-1.5 flex justify-center">
             <DopaPassBadge compact />
           </div>
         )}
 
-        {titleLabel && <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">{titleLabel}</p>}
+        <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">{resolvedTitleLabel ?? '称号未設定'}</p>
 
-        <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-          <p className="text-[11px] font-bold tracking-widest text-white/40">{categoryLabel}</p>
-          <p className="mt-1 flex items-baseline justify-center gap-2">
-            <span className="text-xl font-black tabular-nums text-amber-300">{rank}位</span>
-            <span className="text-lg font-black tabular-nums text-white">
-              {value}
-              <span className="ml-1 text-sm text-white/50">{unit}</span>
-            </span>
-          </p>
-        </div>
+        {tier === 1 && (
+          <>
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+              <p className="text-[11px] font-bold tracking-widest text-white/40">{categoryLabel}</p>
+              <p className="mt-1 flex items-baseline justify-center gap-2">
+                <span className="text-xl font-black tabular-nums text-amber-300">{rank}位</span>
+                <span className="text-lg font-black tabular-nums text-white">
+                  {value}
+                  <span className="ml-1 text-sm text-white/50">{unit}</span>
+                </span>
+              </p>
+            </div>
+
+            {profile && (
+              <button
+                onClick={() => {
+                  sfx.uiTap()
+                  setTier(2)
+                }}
+                className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-white/70 active:scale-95"
+              >
+                その他の記録を見る
+              </button>
+            )}
+          </>
+        )}
+
+        {tier === 2 && profile && (
+          <>
+            <div className="mt-4 space-y-1.5 text-left">
+              {RANKING_CATEGORIES.map((c) => {
+                const entry = profile.categories[c.id]
+                const isSelected = c.id === categoryId
+                return (
+                  <div
+                    key={c.id}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
+                      isSelected ? 'border-fuchsia-400/40 bg-fuchsia-500/10' : 'border-white/10 bg-white/5'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold text-white/60">{c.label}</span>
+                    {entry && entry.value !== null && entry.rank !== null ? (
+                      <span className="flex items-baseline gap-1.5">
+                        <span className="text-xs font-black tabular-nums text-amber-300">{entry.rank}位</span>
+                        <span className="text-xs font-black tabular-nums text-white">
+                          {entry.value}
+                          <span className="ml-0.5 text-[10px] text-white/40">{c.unit}</span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold text-white/30">未プレイ</span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            <button
+              onClick={() => {
+                sfx.uiTap()
+                setTier(1)
+              }}
+              className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-white/70 active:scale-95"
+            >
+              ← 戻る
+            </button>
+          </>
+        )}
 
         <button
           onClick={() => {
             sfx.uiTap()
             onClose()
           }}
-          className="mt-4 w-full rounded-xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
+          className="mt-3 w-full rounded-xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
           閉じる
         </button>

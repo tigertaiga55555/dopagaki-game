@@ -3,8 +3,7 @@ import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { RankingPlayerProfileModal } from '../components/RankingPlayerProfileModal'
 import { resolveAvatarEmoji } from '../config/profileConfig'
-import { TITLE_DEFS_BY_ID } from '../config/titles'
-import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
+import { titleLabelFor } from '../config/titleLabel'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
 import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
 import { trackRankingView } from '../utils/analytics'
@@ -14,11 +13,6 @@ import type { AvatarRef, RankingCategoryId } from '../types'
 interface Props {
   onBack: () => void
   onHome: () => void
-}
-
-function titleLabelFor(equippedTitleId: string | null): string | null {
-  if (!equippedTitleId) return null
-  return PASS_TITLE_DEFS_BY_ID[equippedTitleId]?.name ?? TITLE_DEFS_BY_ID[equippedTitleId]?.name ?? null
 }
 
 function parseAvatar(avatarJson: string): AvatarRef {
@@ -178,6 +172,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
 
       {profileEntry && (
         <RankingPlayerProfileModal
+          identityKey={profileEntry.identityKey}
           nickname={profileEntry.nickname}
           avatarEmoji={resolveAvatarEmoji(parseAvatar(profileEntry.avatarJson))}
           hasDopaPass={profileEntry.hasDopaPass}
@@ -185,6 +180,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
           rank={profileEntry.rank}
           value={profileEntry.value}
           unit={category.unit}
+          categoryId={selected}
           categoryLabel={category.label}
           onClose={() => setProfileEntry(null)}
         />

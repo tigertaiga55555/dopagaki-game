@@ -1,4 +1,5 @@
 import { getBannerAdBottomSpace } from '../../ads/bannerAdSpace'
+import { useWorldBattleCount } from '../../battle/useWorldBattleCount'
 import { NavBar } from '../../components/NavBar'
 import { WORLD_BATTLE_RULESET, WORLD_BATTLE_RULESET_LABEL } from '../../config/worldBattleConfig'
 import { sfx } from '../../utils/sound'
@@ -33,6 +34,10 @@ interface Props {
  * ファイル名としては引き続き使うが、画面上には一切出さない）。
  */
 export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom }: Props) {
+  // [ランキング×プロフィール連携ラウンド2] CEO指示によりHome画面のONLINE BATTLEボタンから
+  // 人数表示を削除し、代わりにこの画面の🌐世界対戦ボタン側（フレンド対戦ボタンには出さない）
+  // へ移設。既存のuseWorldBattleCount/集計APIをそのまま再利用するだけで、新しいAPIは追加しない。
+  const worldBattleCount = useWorldBattleCount(8000)
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-gradient-to-b from-black via-[#1a0510] to-black">
       <NavBar onBack={onBack} onHome={onHome} />
@@ -57,6 +62,7 @@ export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom 
           <p className="text-[11px] text-white/40">
             知らないプレイヤーとランダムマッチング ・{' '}
             <span className="text-white/30">{WORLD_BATTLE_RULESET_LABEL[WORLD_BATTLE_RULESET]}</span>
+            {worldBattleCount && <span className="mt-1 block text-[10px] font-bold text-white/60">現在{worldBattleCount.total}人が参加中</span>}
           </p>
 
           <button

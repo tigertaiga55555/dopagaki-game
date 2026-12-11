@@ -50,6 +50,15 @@ export function createAuthFakeD1Database() {
   >() // key: `${identity_key}::${category_id}`
   const rankingRunTokens = new Map<string, { identity_key: string; category_id: string; issued_at: number; expires_at: number; consumed_at: number | null }>()
   const rankingSubmissionLog: { identity_key: string; submitted_at: number }[] = []
+  // [ランキング×プロフィール連携ラウンド2] getBattleTop/getBattleMyRank/getRankingProfile用。
+  // player_id -> 試合確定時にBattleRoom.tsが書き込むはずの戦績（このフェイクではSQL INSERTでの
+  // 書き込みは再現せず、_seedBattleStatsで直接投入する——battleRepository.ts自体のテストは
+  // 別のフェイクD1(battleTestFakeD1.ts)が担うため、ここでは読み取りクエリの再現だけで十分）。
+  const playerBattleStats = new Map<string, { wins: number; max_streak: number; updated_at: number }>()
+  // player_id -> player_public_profilesのニックネーム/アイコン/称号スナップショット
+  // （既存のpublicProfiles Setは削除確認用の「存在するか」だけのフラグ管理のため、
+  // 中身の値が要るこちらは別のMapとして持つ）。
+  const publicProfileSnapshots = new Map<string, { nickname: string; avatar_json: string; equipped_title_id: string | null; updated_at: number }>()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -543,6 +552,41 @@ export function createAuthFakeD1Database() {
           const cnt = [...rankingBest.entries()].filter(([key, row]) => key.endsWith(`::${categoryId}`) && row.value > value).length
           return { cnt } as unknown as T
         }
+        // [ランキング×プロフィール連携ラウンド2] getBattleMyRank/battleValueAndRank用。
+        {
+          const singleColMatch = query.match(/^SELECT (wins|max_streak) as value FROM player_battle_stats WHERE player_id = \?$/)
+          if (singleColMatch) {
+            const [playerId] = boundValues as [string]
+            const row = playerBattleStats.get(playerId)
+            const col = singleColMatch[1] as 'wins' | 'max_streak'
+            return (row ? ({ value: row[col] } as unknown as T) : null)
+          }
+          const countMatch = query.match(/^SELECT COUNT\(\*\) as cnt FROM player_battle_stats WHERE (wins|max_streak) > \?$/)
+          if (countMatch) {
+            const [value] = boundValues as [number]
+            const col = countMatch[1] as 'wins' | 'max_streak'
+            const cnt = [...playerBattleStats.values()].filter((r) => r[col] > value).length
+            return { cnt } as unknown as T
+          }
+          const aggMatch = query.match(/^SELECT (SUM|MAX)\((wins|max_streak)\) as value FROM player_battle_stats WHERE player_id IN \([?,]+\)$/)
+          if (aggMatch) {
+            const [, aggFn, col] = aggMatch
+            const playerIds = boundValues as string[]
+            const rows = playerIds.map((pid) => playerBattleStats.get(pid)).filter((r): r is NonNullable<typeof r> => !!r)
+            if (rows.length === 0) return { value: null } as unknown as T
+            const values = rows.map((r) => r[col as 'wins' | 'max_streak'])
+            const value = aggFn === 'SUM' ? values.reduce((a, b) => a + b, 0) : Math.max(...values)
+            return { value } as unknown as T
+          }
+          if (query.startsWith('SELECT nickname, avatar_json, equipped_title_id FROM player_public_profiles')) {
+            const playerIds = boundValues as string[]
+            const rows = playerIds.map((pid) => publicProfileSnapshots.get(pid)).filter((r): r is NonNullable<typeof r> => !!r)
+            if (rows.length === 0) return null
+            rows.sort((a, b) => b.updated_at - a.updated_at)
+            const top = rows[0]
+            return { nickname: top.nickname, avatar_json: top.avatar_json, equipped_title_id: top.equipped_title_id } as unknown as T
+          }
+        }
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
       },
       async all<T>() {
@@ -573,6 +617,33 @@ export function createAuthFakeD1Database() {
           const results = [...rankingBest.entries()]
             .filter(([key]) => key.startsWith(prefix))
             .map(([key, row]) => ({ category_id: key.slice(prefix.length), ...row }))
+          return { results: results as T[], success: true, meta: {} }
+        }
+        // [ランキング×プロフィール連携ラウンド2] getBattleTop用（player_battle_stats×public_profiles
+        // ×account_devices/entitlementsの複合JOIN。実際のSQL文字列は動的な列名(wins/max_streak)を
+        // 含むため、固定文字列prefixではなく特徴的な部分文字列で判定する）。
+        if (query.includes('FROM player_battle_stats s') && query.includes('LEFT JOIN player_public_profiles p')) {
+          const colMatch = query.match(/s\.(wins|max_streak) as value/)
+          const col = (colMatch?.[1] ?? 'wins') as 'wins' | 'max_streak'
+          const [limit] = boundValues as [number]
+          const results = [...playerBattleStats.entries()]
+            .filter(([, r]) => r[col] > 0)
+            .map(([playerId, r]) => {
+              const profile = publicProfileSnapshots.get(playerId)
+              const accountId = accountDevices.get(playerId)
+              const hasDopaPass = accountId ? accountEntitlements.has(accountId) : deviceEntitlements.has(playerId)
+              return {
+                player_id: playerId,
+                value: r[col],
+                achieved_at: r.updated_at,
+                nickname: profile?.nickname ?? null,
+                avatar_json: profile?.avatar_json ?? null,
+                equipped_title_id: profile?.equipped_title_id ?? null,
+                has_dopa_pass: hasDopaPass ? 1 : 0,
+              }
+            })
+            .sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
+            .slice(0, limit)
           return { results: results as T[], success: true, meta: {} }
         }
         throw new Error(`auth fake D1: unsupported all() query: ${query}`)
@@ -713,6 +784,14 @@ export function createAuthFakeD1Database() {
     },
     _getAdRewardGrant(rewardId: string) {
       return adRewardGrants.get(rewardId)
+    },
+    /** [ランキング×プロフィール連携ラウンド2] 世界対戦ランキング/プロフィール向けテストの戦績シード。 */
+    _seedBattleStats(playerId: string, wins: number, maxStreak: number, updatedAt = 0) {
+      playerBattleStats.set(playerId, { wins, max_streak: maxStreak, updated_at: updatedAt })
+    },
+    /** [ランキング×プロフィール連携ラウンド2] player_public_profilesのニックネーム/アイコン/称号スナップショットのシード。 */
+    _seedPublicProfileSnapshot(playerId: string, nickname: string, avatarJson: string, equippedTitleId: string | null, updatedAt: number) {
+      publicProfileSnapshots.set(playerId, { nickname, avatar_json: avatarJson, equipped_title_id: equippedTitleId, updated_at: updatedAt })
     },
   }
 }
