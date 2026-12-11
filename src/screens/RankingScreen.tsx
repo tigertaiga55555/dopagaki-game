@@ -3,8 +3,10 @@ import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { RankingPlayerProfileModal } from '../components/RankingPlayerProfileModal'
 import { resolveAvatarEmoji } from '../config/profileConfig'
+import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
 import { titleLabelFor } from '../config/titleLabel'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
+import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
 import { trackRankingView } from '../utils/analytics'
 import { sfx } from '../utils/sound'
@@ -71,7 +73,13 @@ export function RankingScreen({ onBack, onHome }: Props) {
       <NavBar onBack={onBack} onHome={onHome} />
 
       <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
-        <h1 className="text-lg font-black tracking-widest text-white">RANKING</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-black tracking-widest text-white">RANKING</h1>
+          {/* [順位表示統一ラウンド] CEO指示「ランキング画面に「TOP 100」と明記」。 */}
+          <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-black tracking-wider text-amber-300">
+            TOP {RANKING_TOP_LIMIT}
+          </span>
+        </div>
 
         <div className="grid w-full max-w-xs grid-cols-2 gap-2">
           {RANKING_CATEGORIES.map((c) => (
@@ -105,10 +113,12 @@ export function RankingScreen({ onBack, onHome }: Props) {
               )}
             </>
           )}
-          {myState.status === 'unplayed' && <p className="mt-2 text-sm font-bold text-white/40">まだプレイ記録がありません</p>}
+          {/* [順位表示統一ラウンド] 「未プレイの場合は「未プレイ」と表示」に合わせて文言を統一。 */}
+          {myState.status === 'unplayed' && <p className="mt-2 text-sm font-bold text-white/40">未プレイ</p>}
           {myState.status === 'ready' && (
             <p className="mt-1 flex items-baseline justify-center gap-2">
-              <span className="text-2xl font-black tabular-nums text-amber-300">{myState.rank}位</span>
+              {/* [順位表示統一ラウンド] 101位以下は「ランク外」。それでも自己ベストの記録は表示する。 */}
+              <span className="text-2xl font-black tabular-nums text-amber-300">{formatRankLabel(myState.rank)}</span>
               <span className="text-lg font-black tabular-nums text-white">
                 {myState.value}
                 <span className="ml-1 text-sm text-white/50">{category.unit}</span>
