@@ -75,6 +75,18 @@ jobs:
             exit 1
           fi
 
+      - name: Ranking profile endpoint (ランキング×プロフィール連携ラウンド2)
+        run: |
+          echo "== GET https://dopagakigame.com/api/ranking/profile?identityKey=device:smoke-test-nonexistent-player =="
+          RESP=$(curl -sS -w '\n%{http_code}' "https://dopagakigame.com/api/ranking/profile?identityKey=device:smoke-test-nonexistent-player")
+          STATUS=$(echo "$RESP" | tail -1)
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP $STATUS: $BODY"
+          if [ "$STATUS" != "200" ] || ! echo "$BODY" | jq -e '.ok == true and (.value.categories|type) == "object" and (.value.hasDopaPass|type) == "boolean"' >/dev/null; then
+            echo "::error::GET /api/ranking/profileの疎通確認に失敗しました: $BODY"
+            exit 1
+          fi
+
       - name: Static asset OGP / share route sanity (Challenge/result share pages)
         run: |
           echo "== GET https://dopagakigame.com/s/this-id-does-not-exist (should not 500) =="

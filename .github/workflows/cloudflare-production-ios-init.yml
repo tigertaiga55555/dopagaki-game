@@ -298,6 +298,18 @@ jobs:
             exit 1
           fi
 
+          # [ランキング×プロフィール連携ラウンド2] GET /api/ranking/profileが実際にこの
+          # Workerへデプロイされたコード(getBattleTopの金枠判定修正・getRankingProfile含む)で
+          # 正常応答することを確認する。
+          RANKING_PROFILE_RESP=$(curl -sS -w '\n%{http_code}' "${PRODUCTION_URL}/api/ranking/profile?identityKey=device:ci-prod-verify-nonexistent")
+          RANKING_PROFILE_STATUS=$(echo "$RANKING_PROFILE_RESP" | tail -1)
+          RANKING_PROFILE_BODY=$(echo "$RANKING_PROFILE_RESP" | sed '$d')
+          echo "GET /api/ranking/profile -> HTTP $RANKING_PROFILE_STATUS: $RANKING_PROFILE_BODY"
+          if [ "$RANKING_PROFILE_STATUS" != "200" ] || ! echo "$RANKING_PROFILE_BODY" | jq -e '.ok == true and (.value.categories|type) == "object" and (.value.hasDopaPass|type) == "boolean"' >/dev/null; then
+            echo "::error::ランキングプロフィールエンドポイントの疎通確認に失敗しました: $RANKING_PROFILE_BODY"
+            exit 1
+          fi
+
           {
             echo ""
             echo "## 本番Worker スモークテスト結果"
@@ -309,4 +321,5 @@ jobs:
             echo "- Challenge API (D1): create -> HTTP $CREATE_STATUS, get -> HTTP $GET_STATUS"
             echo "- Matchmaker (Durable Object): WebSocket upgrade -> HTTP $WS_STATUS"
             echo "- GET /api/battles/world-count -> HTTP $WORLD_COUNT_STATUS: $WORLD_COUNT_BODY"
+            echo "- GET /api/ranking/profile -> HTTP $RANKING_PROFILE_STATUS: $RANKING_PROFILE_BODY"
           } >> "$GITHUB_STEP_SUMMARY"
