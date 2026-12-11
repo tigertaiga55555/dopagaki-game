@@ -223,14 +223,58 @@ function assignRanks<T extends { value: number }>(rows: T[]): (T & { rank: numbe
   })
 }
 
+/**
+ * [順位表示統一ラウンド] 「上位limit位(同率含む)」の境界となる値(=limit位の記録値)を求める。
+ * 該当件数がlimit以下ならnull(閾値不要、全件がランクイン対象)を返す。countSql/floorSqlは
+ * 呼び出し元が用意する、同じWHERE句を持つクエリ文字列——新しいテーブル・列は一切追加しない。
+ */
+async function topLimitFloorValue(
+  db: D1Database,
+  countSql: string,
+  countBinds: unknown[],
+  floorSql: string,
+  floorBinds: unknown[],
+  limit: number,
+): Promise<number | null> {
+  const countRow = await db
+    .prepare(countSql)
+    .bind(...countBinds)
+    .first<{ cnt: number }>()
+  if ((countRow?.cnt ?? 0) <= limit) return null
+  const floorRow = await db
+    .prepare(floorSql)
+    .bind(...floorBinds)
+    .first<{ value: number }>()
+  return floorRow?.value ?? null
+}
+
+/**
+ * [順位表示統一ラウンド] CEO指示「同率100位は全員ランクインとする」への対応。従来は
+ * 単純な`LIMIT 100`で、同率100位の中から更に`achieved_at ASC`で絞り込んでいた（例えば
+ * 100位が3人同率でも、先に記録した1人だけが上位100件に残り、残り2人は一覧から漏れていた）。
+ * 「100位の記録値(floorValue)」をあらかじめ求め、その値以上の行を全て取得することで、
+ * 同率100位を取りこぼさない。1-indexedでlimit位目の値を求めるためOFFSETはlimit-1。
+ */
 export async function getSoloTop(db: D1Database, category: string, limit: number): Promise<RankingEntry[]> {
   if (!isSoloRankingCategory(category)) return []
+  const floorValue = await topLimitFloorValue(
+    db,
+    `SELECT COUNT(*) as cnt FROM ranking_best WHERE category_id = ?`,
+    [category],
+    `SELECT value FROM ranking_best WHERE category_id = ? ORDER BY value DESC, achieved_at ASC LIMIT 1 OFFSET ?`,
+    [category, limit - 1],
+    limit,
+  )
+  const query =
+    floorValue === null
+      ? `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass
+       FROM ranking_best WHERE category_id = ? ORDER BY value DESC, achieved_at ASC`
+      : `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass
+       FROM ranking_best WHERE category_id = ? AND value >= ? ORDER BY value DESC, achieved_at ASC`
+  const binds = floorValue === null ? [category] : [category, floorValue]
   const { results } = await db
-    .prepare(
-      `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass
-       FROM ranking_best WHERE category_id = ? ORDER BY value DESC, achieved_at ASC LIMIT ?`,
-    )
-    .bind(category, limit)
+    .prepare(query)
+    .bind(...binds)
     .all<{
       identity_key: string
       value: number
@@ -289,6 +333,16 @@ export async function getSoloMyRank(db: D1Database, auth: AuthContext, category:
 export async function getBattleTop(db: D1Database, category: string, limit: number): Promise<RankingEntry[]> {
   if (!isBattleRankingCategory(category)) return []
   const column = category === 'worldBattleWins' ? 'wins' : 'max_streak'
+  // [順位表示統一ラウンド] getSoloTopと同じ「floorValue以上を全件取得」方式で同率100位の
+  // 取りこぼしを防ぐ（コメントはgetSoloTop参照）。
+  const floorValue = await topLimitFloorValue(
+    db,
+    `SELECT COUNT(*) as cnt FROM player_battle_stats WHERE ${column} > 0`,
+    [],
+    `SELECT ${column} as value FROM player_battle_stats WHERE ${column} > 0 ORDER BY ${column} DESC, updated_at ASC LIMIT 1 OFFSET ?`,
+    [limit - 1],
+    limit,
+  )
   const { results } = await db
     .prepare(
       `SELECT s.player_id as player_id, s.${column} as value, s.updated_at as achieved_at,
@@ -299,11 +353,10 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
        LEFT JOIN account_devices ad ON ad.player_id = s.player_id
        LEFT JOIN account_entitlements ae ON ae.account_id = ad.account_id AND ae.entitlement_key = 'DOPA_PASS'
        LEFT JOIN device_entitlements de ON de.player_id = s.player_id AND de.entitlement_key = 'DOPA_PASS'
-       WHERE s.${column} > 0
-       ORDER BY s.${column} DESC, s.updated_at ASC
-       LIMIT ?`,
+       WHERE s.${column} > 0${floorValue === null ? '' : ` AND s.${column} >= ?`}
+       ORDER BY s.${column} DESC, s.updated_at ASC`,
     )
-    .bind(limit)
+    .bind(...(floorValue === null ? [] : [floorValue]))
     .all<{
       player_id: string
       value: number

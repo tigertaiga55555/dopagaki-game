@@ -38,6 +38,7 @@ import {
 } from './appleIap'
 import { createRewardSession, getRewardSessionStatus, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
+import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
 import {
   getBattleMyRank,
   getBattleTop,
@@ -1139,17 +1140,21 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
   return json({ ok: true, isNewBest: result.isNewBest, value: result.value }, 200)
 }
 
-/** [オンラインランキング正式実装] 指定カテゴリの上位100件。ログイン・DOPA PASS・HEARTのいずれも不要(読み取り専用)。 */
+/**
+ * [オンラインランキング正式実装] 指定カテゴリの上位TOP_LIMIT件(同率含む)。ログイン・DOPA PASS・
+ * HEARTのいずれも不要(読み取り専用)。
+ * [順位表示統一ラウンド] 件数はRANKING_TOP_LIMIT(クライアント側の「ランク外」判定閾値と同じ値)を使う。
+ */
 async function handleRankingTop(request: Request, env: Env): Promise<Response> {
   if (!env.CHALLENGE_DB) {
     return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
   }
   const category = new URL(request.url).searchParams.get('category') ?? ''
   if (isSoloRankingCategory(category)) {
-    return json({ ok: true, entries: await getSoloTop(env.CHALLENGE_DB, category, 100) }, 200)
+    return json({ ok: true, entries: await getSoloTop(env.CHALLENGE_DB, category, RANKING_TOP_LIMIT) }, 200)
   }
   if (isBattleRankingCategory(category)) {
-    return json({ ok: true, entries: await getBattleTop(env.CHALLENGE_DB, category, 100) }, 200)
+    return json({ ok: true, entries: await getBattleTop(env.CHALLENGE_DB, category, RANKING_TOP_LIMIT) }, 200)
   }
   return errorResponse({ ok: false, error: 'invalid_input', message: 'unknown category' })
 }

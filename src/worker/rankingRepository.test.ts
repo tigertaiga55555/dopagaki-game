@@ -276,6 +276,54 @@ describe('deleteRankingDataForIdentity', () => {
   })
 })
 
+describe('[順位表示統一ラウンド] getSoloTop TOP100 tie-boundary', () => {
+  it('同率100位は全員ランクインし、101位以下は除外される', async () => {
+    const db = createAuthFakeD1Database()
+    let nowMs = 1000
+    // 99人が1位〜99位(全員異なる値)
+    for (let i = 0; i < 99; i++) {
+      const value = 199 - i
+      const auth = deviceAuth(`pid-top-${i}`)
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', nowMs)
+      if (!issued.ok) throw new Error('unreachable')
+      await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value, ...SNAPSHOT }, nowMs + 10_000)
+      nowMs += 20_000
+    }
+    // 3人が同率100位(value=100)——全員ランクインする対象
+    for (let i = 0; i < 3; i++) {
+      const auth = deviceAuth(`pid-tie-${i}`)
+      const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', nowMs)
+      if (!issued.ok) throw new Error('unreachable')
+      await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 100, ...SNAPSHOT }, nowMs + 10_000)
+      nowMs += 20_000
+    }
+    // 1人が101位相当(value=99)——ランク外として除外される対象
+    const belowAuth = deviceAuth('pid-below')
+    const belowIssued = await issueRunToken(db as never, belowAuth, 'maxDopaPercent', nowMs)
+    if (!belowIssued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, belowAuth, { token: belowIssued.token, category: 'maxDopaPercent', value: 99, ...SNAPSHOT }, nowMs + 10_000)
+
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top).toHaveLength(102) // 99 + 同率3人
+    expect(top.every((e) => e.rank <= 100)).toBe(true)
+    expect(top.some((e) => e.identityKey === rankingIdentityKey(belowAuth))).toBe(false)
+    const tiedEntries = top.filter((e) => e.value === 100)
+    expect(tiedEntries).toHaveLength(3)
+    expect(tiedEntries.every((e) => e.rank === 100)).toBe(true)
+  })
+
+  it('総件数がlimit以下の場合はfloorValue計算を経由せず全件そのまま返す', async () => {
+    const db = createAuthFakeD1Database()
+    const auth = deviceAuth('pid-few')
+    const issued = await issueRunToken(db as never, auth, 'maxDopaPercent', 1000)
+    if (!issued.ok) throw new Error('unreachable')
+    await submitSoloRun(db as never, auth, { token: issued.token, category: 'maxDopaPercent', value: 50, ...SNAPSHOT }, 11_000)
+    const top = await getSoloTop(db as never, 'maxDopaPercent', 100)
+    expect(top).toHaveLength(1)
+    expect(top[0].rank).toBe(1)
+  })
+})
+
 describe('getBattleTop', () => {
   it('player_battle_statsの値を降順で返し、上位ほど小さい順位になる', async () => {
     const db = createAuthFakeD1Database()
@@ -313,6 +361,33 @@ describe('getBattleTop', () => {
 
     const top = await getBattleTop(db as never, 'worldBattleWins', 100)
     expect(top[0].hasDopaPass).toBe(true)
+  })
+
+  it('[順位表示統一ラウンド] 同率100位は全員ランクインし、101位以下は除外される', async () => {
+    const db = createAuthFakeD1Database()
+    for (let i = 0; i < 99; i++) {
+      db._seedBattleStats(`pid-top-${i}`, 199 - i, 1, i)
+    }
+    for (let i = 0; i < 3; i++) {
+      db._seedBattleStats(`pid-tie-${i}`, 100, 1, 1000 + i)
+    }
+    db._seedBattleStats('pid-below', 99, 1, 2000)
+
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    expect(top).toHaveLength(102)
+    expect(top.every((e) => e.rank <= 100)).toBe(true)
+    expect(top.some((e) => e.identityKey === 'device:pid-below')).toBe(false)
+    const tiedEntries = top.filter((e) => e.value === 100)
+    expect(tiedEntries).toHaveLength(3)
+    expect(tiedEntries.every((e) => e.rank === 100)).toBe(true)
+  })
+
+  it('[順位表示統一ラウンド] 総件数がlimit以下の場合はfloorValue計算を経由せず全件そのまま返す', async () => {
+    const db = createAuthFakeD1Database()
+    db._seedBattleStats('pid-only', 5, 2, 100)
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    expect(top).toHaveLength(1)
+    expect(top[0].rank).toBe(1)
   })
 })
 

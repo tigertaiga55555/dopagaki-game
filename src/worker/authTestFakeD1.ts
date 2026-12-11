@@ -552,6 +552,23 @@ export function createAuthFakeD1Database() {
           const cnt = [...rankingBest.entries()].filter(([key, row]) => key.endsWith(`::${categoryId}`) && row.value > value).length
           return { cnt } as unknown as T
         }
+        // [順位表示統一ラウンド] getSoloTop/getBattleTopの「同率100位全員ランクイン」用
+        // floorValue算出クエリ。exact equalityで判定する(AND value > ?の長い方と前方一致で
+        // 誤マッチしないように)。
+        if (query === 'SELECT COUNT(*) as cnt FROM ranking_best WHERE category_id = ?') {
+          const [categoryId] = boundValues as [string]
+          const cnt = [...rankingBest.keys()].filter((key) => key.endsWith(`::${categoryId}`)).length
+          return { cnt } as unknown as T
+        }
+        if (query.startsWith('SELECT value FROM ranking_best WHERE category_id = ? ORDER BY value DESC, achieved_at ASC LIMIT 1 OFFSET ?')) {
+          const [categoryId, offset] = boundValues as [string, number]
+          const sorted = [...rankingBest.entries()]
+            .filter(([key]) => key.endsWith(`::${categoryId}`))
+            .map(([, row]) => row.value)
+            .sort((a, b) => b - a)
+          const value = sorted[offset]
+          return (value === undefined ? null : ({ value } as unknown as T))
+        }
         // [ランキング×プロフィール連携ラウンド2] getBattleMyRank/battleValueAndRank用。
         {
           const singleColMatch = query.match(/^SELECT (wins|max_streak) as value FROM player_battle_stats WHERE player_id = \?$/)
@@ -567,6 +584,26 @@ export function createAuthFakeD1Database() {
             const col = countMatch[1] as 'wins' | 'max_streak'
             const cnt = [...playerBattleStats.values()].filter((r) => r[col] > value).length
             return { cnt } as unknown as T
+          }
+          // [順位表示統一ラウンド] getBattleTopの「同率100位全員ランクイン」用floorValue算出。
+          const battleCountMatch = query.match(/^SELECT COUNT\(\*\) as cnt FROM player_battle_stats WHERE (wins|max_streak) > 0$/)
+          if (battleCountMatch) {
+            const col = battleCountMatch[1] as 'wins' | 'max_streak'
+            const cnt = [...playerBattleStats.values()].filter((r) => r[col] > 0).length
+            return { cnt } as unknown as T
+          }
+          const battleFloorMatch = query.match(
+            /^SELECT (wins|max_streak) as value FROM player_battle_stats WHERE (wins|max_streak) > 0 ORDER BY (wins|max_streak) DESC, updated_at ASC LIMIT 1 OFFSET \?$/,
+          )
+          if (battleFloorMatch) {
+            const col = battleFloorMatch[1] as 'wins' | 'max_streak'
+            const [offset] = boundValues as [number]
+            const sorted = [...playerBattleStats.values()]
+              .filter((r) => r[col] > 0)
+              .map((r) => r[col])
+              .sort((a, b) => b - a)
+            const value = sorted[offset]
+            return (value === undefined ? null : ({ value } as unknown as T))
           }
           const aggMatch = query.match(/^SELECT (SUM|MAX)\((wins|max_streak)\) as value FROM player_battle_stats WHERE player_id IN \([?,]+\)$/)
           if (aggMatch) {
@@ -604,11 +641,14 @@ export function createAuthFakeD1Database() {
         }
         // [オンラインランキング正式実装]
         if (query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass\n       FROM ranking_best WHERE category_id = ?')) {
-          const [categoryId] = boundValues as [string, number]
-          const results = [...rankingBest.entries()]
+          // [順位表示統一ラウンド] floorValue(2番目のbind値)が渡されている場合はvalue >= floorValueで絞る
+          // (同率100位を全員含むTOP100クエリの再現)。渡されていない場合は従来どおり全件(=limit不要時)。
+          const [categoryId, floorValue] = boundValues as [string, number | undefined]
+          let results = [...rankingBest.entries()]
             .filter(([key]) => key.endsWith(`::${categoryId}`))
             .map(([key, row]) => ({ identity_key: key.slice(0, -(`::${categoryId}`.length)), ...row }))
-            .sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
+          if (floorValue !== undefined) results = results.filter((r) => r.value >= floorValue)
+          results.sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
           return { results: results as T[], success: true, meta: {} }
         }
         if (query.startsWith('SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass FROM ranking_best WHERE identity_key = ?')) {
@@ -625,9 +665,12 @@ export function createAuthFakeD1Database() {
         if (query.includes('FROM player_battle_stats s') && query.includes('LEFT JOIN player_public_profiles p')) {
           const colMatch = query.match(/s\.(wins|max_streak) as value/)
           const col = (colMatch?.[1] ?? 'wins') as 'wins' | 'max_streak'
-          const [limit] = boundValues as [number]
+          // [順位表示統一ラウンド] floorValueが条件に含まれる場合のみbind値を読む(同率100位を
+          // 全員含むTOP100クエリの再現)。含まれない場合は全件(=limit不要時、従来のLIMITは撤廃済み)。
+          const hasFloor = query.includes(`AND s.${col} >= ?`)
+          const floorValue = hasFloor ? (boundValues as [number])[0] : undefined
           const results = [...playerBattleStats.entries()]
-            .filter(([, r]) => r[col] > 0)
+            .filter(([, r]) => r[col] > 0 && (floorValue === undefined || r[col] >= floorValue))
             .map(([playerId, r]) => {
               const profile = publicProfileSnapshots.get(playerId)
               const accountId = accountDevices.get(playerId)
@@ -643,7 +686,6 @@ export function createAuthFakeD1Database() {
               }
             })
             .sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
-            .slice(0, limit)
           return { results: results as T[], success: true, meta: {} }
         }
         throw new Error(`auth fake D1: unsupported all() query: ${query}`)

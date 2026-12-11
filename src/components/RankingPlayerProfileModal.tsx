@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DopaPassBadge } from './DopaPassBadge'
 import { titleLabelFor } from '../config/titleLabel'
+import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchRankingProfile, type RankingProfileDto } from '../ranking/rankingClient'
 import { RANKING_CATEGORIES } from '../utils/rankingRepository'
 import { sfx } from '../utils/sound'
@@ -80,8 +81,11 @@ export function RankingPlayerProfileModal({
           <>
             <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
               <p className="text-[11px] font-bold tracking-widest text-white/40">{categoryLabel}</p>
+              {/* [順位表示統一ラウンド] このrankはランキング一覧(同率100位まで全員ランクイン)から
+                  タップされた行の値のため、常に100位以内——ただし表示ルールは他箇所と同じ
+                  formatRankLabelを通して統一する。 */}
               <p className="mt-1 flex items-baseline justify-center gap-2">
-                <span className="text-xl font-black tabular-nums text-amber-300">{rank}位</span>
+                <span className="text-xl font-black tabular-nums text-amber-300">{formatRankLabel(rank)}</span>
                 <span className="text-lg font-black tabular-nums text-white">
                   {value}
                   <span className="ml-1 text-sm text-white/50">{unit}</span>
@@ -119,7 +123,8 @@ export function RankingPlayerProfileModal({
                     <span className="text-[11px] font-bold text-white/60">{c.label}</span>
                     {entry && entry.value !== null && entry.rank !== null ? (
                       <span className="flex items-baseline gap-1.5">
-                        <span className="text-xs font-black tabular-nums text-amber-300">{entry.rank}位</span>
+                        {/* [順位表示統一ラウンド] 101位以下は「ランク外」。自己ベストの記録自体は表示を続ける。 */}
+                        <span className="text-xs font-black tabular-nums text-amber-300">{formatRankLabel(entry.rank)}</span>
                         <span className="text-xs font-black tabular-nums text-white">
                           {entry.value}
                           <span className="ml-0.5 text-[10px] text-white/40">{c.unit}</span>
