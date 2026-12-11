@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput } from './validation'
+import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput, validateRankingSubmitFields } from './validation'
 
 function validPerformance() {
   return { finalDopaPercent: 420, baseDopaPercent: 400, accuracy: 0.72, maxCombo: 18, medianCorrectReactionMs: 540 }
@@ -272,6 +272,32 @@ describe('Ver.6 Phase 8: ENDLESS Challengeの入力検証', () => {
       'endless',
     )
     expect(result.ok).toBe(false)
+  })
+})
+
+describe('[最終監査での修正] validateRankingSubmitFields (POST /api/ranking/submitのnickname/avatar/equippedTitleId検証)', () => {
+  it('妥当なnickname/avatar/equippedTitleIdを受理し、avatarをJSON文字列化する', () => {
+    const result = validateRankingSubmitFields({ nickname: 'テスト太郎', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null })
+    expect(result.ok).toBe(true)
+    expect(result.value).toEqual({ nickname: 'テスト太郎', avatarJson: JSON.stringify({ kind: 'preset', iconId: 'bolt' }), equippedTitleId: null })
+  })
+
+  it('nicknameが空・41文字超・非文字列なら拒否する', () => {
+    expect(validateRankingSubmitFields({ nickname: '', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null }).ok).toBe(false)
+    expect(validateRankingSubmitFields({ nickname: 'a'.repeat(41), avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null }).ok).toBe(false)
+    expect(validateRankingSubmitFields({ nickname: 12345, avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null }).ok).toBe(false)
+  })
+
+  it('avatarが実在しないpresetId・不正な形式なら拒否する(直接API操作による任意オブジェクト注入対策)', () => {
+    expect(validateRankingSubmitFields({ nickname: 'A', avatar: { kind: 'preset', iconId: 'no-such-icon' }, equippedTitleId: null }).ok).toBe(false)
+    expect(validateRankingSubmitFields({ nickname: 'A', avatar: { huge: 'x'.repeat(100000) }, equippedTitleId: null }).ok).toBe(false)
+    expect(validateRankingSubmitFields({ nickname: 'A', avatar: null, equippedTitleId: null }).ok).toBe(false)
+  })
+
+  it('equippedTitleIdが既知のTitleDef.idでなければ拒否する(本人が所有しない称号の自称防止)', () => {
+    expect(validateRankingSubmitFields({ nickname: 'A', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: 'not-a-real-title' }).ok).toBe(
+      false,
+    )
   })
 })
 

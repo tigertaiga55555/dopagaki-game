@@ -48,6 +48,10 @@ async function deleteDeviceFootprint(db: D1Database, playerId: string): Promise<
     db.prepare(`UPDATE iap_transactions SET player_id = NULL WHERE player_id = ?`).bind(playerId),
     db.prepare(`UPDATE ad_reward_grants SET player_id = NULL WHERE player_id = ?`).bind(playerId),
     db.prepare(`UPDATE share_reward_grants SET player_id = NULL WHERE player_id = ?`).bind(playerId),
+    // [オンラインランキング正式実装] device:<playerId>のランキング登録・保留トークン・提出ログを削除する。
+    db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(`device:${playerId}`),
+    db.prepare(`DELETE FROM ranking_run_tokens WHERE identity_key = ?`).bind(`device:${playerId}`),
+    db.prepare(`DELETE FROM ranking_submission_log WHERE identity_key = ?`).bind(`device:${playerId}`),
   ])
 }
 
@@ -72,6 +76,10 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
     db.prepare(`UPDATE iap_transactions SET account_id = NULL WHERE account_id = ?`).bind(accountId),
     db.prepare(`UPDATE ad_reward_grants SET account_id = NULL WHERE account_id = ?`).bind(accountId),
     db.prepare(`UPDATE share_reward_grants SET account_id = NULL WHERE account_id = ?`).bind(accountId),
+    // [オンラインランキング正式実装] account:<accountId>側のランキング登録・保留トークン・提出ログも削除する。
+    db.prepare(`DELETE FROM ranking_best WHERE identity_key = ?`).bind(`account:${accountId}`),
+    db.prepare(`DELETE FROM ranking_run_tokens WHERE identity_key = ?`).bind(`account:${accountId}`),
+    db.prepare(`DELETE FROM ranking_submission_log WHERE identity_key = ?`).bind(`account:${accountId}`),
     db.prepare(`DELETE FROM accounts WHERE account_id = ?`).bind(accountId),
   ])
 }

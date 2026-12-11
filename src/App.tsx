@@ -65,10 +65,11 @@ import { sfx } from './utils/sound'
 import { checkAndConsumeInterstitial, recordEligiblePlayCompleted } from './utils/adPolicyStorage'
 import { qaLocalEntitlementRepository } from './payment/entitlementRepository'
 import { selectPaymentAdapter } from './payment/selectPaymentAdapter'
+import { startRankingRun, submitRankingRun } from './ranking/rankingClient'
 import { localHeartRepository } from './utils/heartRepository'
 import type { BattleMode, BattleOpponentProfile } from './battle/types'
 import type { ChallengeRecord } from './challenge/types'
-import type { AchievementId, EndlessDifficulty, FinalResultV4, ScreenName } from './types'
+import type { AchievementId, EndlessDifficulty, FinalResultV4, RankingCategoryId, ScreenName } from './types'
 import { AchievementUnlockBanner } from './components/AchievementUnlockBanner'
 import { HeartEmptyModal } from './components/HeartEmptyModal'
 import { AppDownloadCta } from './components/AppDownloadCta'
@@ -391,6 +392,14 @@ export default function App() {
     }
   }, [])
 
+  /**
+   * [オンラインランキング正式実装] DOPA RUSH公式プレイの使い捨てrunToken。startPlay()で
+   * 裏で(画面をブロックせず)取得し、handleFinish()で自己ベスト更新時にだけ1回消費する。
+   * 取得前にプレイが終わった・オフライン等で取得できなかった場合はnullのままで、
+   * その回はランキングに登録されない（ローカル自己ベスト・ゲーム進行には一切影響しない）。
+   */
+  const rushRunTokenRef = useRef<string | null>(null)
+
   const startPlay = useCallback(
     (source: 'title' | 'retry') => {
       // 次フェーズ（DOPA PASS基盤ラウンド、item 26）: DOPA PASS所有者はHeart 0チェック自体を
@@ -405,6 +414,10 @@ export default function App() {
       sfx.startPress()
       trackGameStart()
       if (source === 'retry') trackReplayStart()
+      rushRunTokenRef.current = null
+      void startRankingRun('maxDopaPercent').then((token) => {
+        rushRunTokenRef.current = token
+      })
       setPlayKey((k) => k + 1)
       if (source === 'retry') replaceScreen('playing')
       else pushScreen('playing')
@@ -421,6 +434,12 @@ export default function App() {
       setResult(result)
       // 次フェーズ（item 61-66）: このプレイ専用の共有ID（nonce込み）を1回だけ生成する。
       setResultShareId(encodeResultSharePayload(buildRushSharePayload(result.percent, createShareNonce())))
+      // [オンラインランキング正式実装] 自己ベスト更新時にだけ、取得済みのrunTokenを消費して提出する。
+      if (result.isNewBest && rushRunTokenRef.current) {
+        const token = rushRunTokenRef.current
+        rushRunTokenRef.current = null
+        void submitRankingRun('maxDopaPercent', token, result.percent)
+      }
       replaceScreen('result')
     },
     [replaceScreen],
@@ -453,6 +472,15 @@ export default function App() {
     pushScreen('endlessSelect')
   }, [pushScreen])
 
+  /** [オンラインランキング正式実装] rushRunTokenRefと同じ契約。ENDLESSは常に単一の進行中プレイのため1つのrefで足りる。 */
+  const endlessRunTokenRef = useRef<string | null>(null)
+
+  const endlessRankingCategory = useCallback(
+    (difficulty: EndlessDifficulty): RankingCategoryId =>
+      difficulty === 'beginner' ? 'endlessBeginner' : difficulty === 'intermediate' ? 'endlessIntermediate' : 'endlessAdvanced',
+    [],
+  )
+
   const startEndless = useCallback(
     (difficulty: EndlessDifficulty) => {
       if (!qaLocalEntitlementRepository.hasEntitlement('UNLIMITED_HEART') && localHeartRepository.getHeartCount() <= 0) {
@@ -461,9 +489,13 @@ export default function App() {
       }
       setEndlessDifficulty(difficulty)
       setEndlessPlayKey((k) => k + 1)
+      endlessRunTokenRef.current = null
+      void startRankingRun(endlessRankingCategory(difficulty)).then((token) => {
+        endlessRunTokenRef.current = token
+      })
       replaceScreen('endlessPlaying')
     },
-    [replaceScreen],
+    [replaceScreen, endlessRankingCategory],
   )
 
   const handleEndlessFinish = useCallback(
@@ -472,9 +504,15 @@ export default function App() {
       setEndlessResult(payload)
       // 次フェーズ（item 61-66）: handleFinishと同じ契約。
       setResultShareId(encodeResultSharePayload(buildEndlessSharePayload(endlessDifficulty, payload.score, createShareNonce())))
+      // [オンラインランキング正式実装] handleFinishと同じ契約。
+      if (payload.isNewBest && endlessRunTokenRef.current) {
+        const token = endlessRunTokenRef.current
+        endlessRunTokenRef.current = null
+        void submitRankingRun(endlessRankingCategory(endlessDifficulty), token, payload.score)
+      }
       replaceScreen('endlessResult')
     },
-    [replaceScreen, endlessDifficulty],
+    [replaceScreen, endlessDifficulty, endlessRankingCategory],
   )
 
   /**

@@ -1,43 +1,80 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
+import { resolveAvatarEmoji } from '../config/profileConfig'
+import { TITLE_DEFS_BY_ID } from '../config/titles'
+import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
+import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
 import { trackRankingView } from '../utils/analytics'
 import { sfx } from '../utils/sound'
-import type { RankingCategoryId } from '../types'
+import type { AvatarRef, RankingCategoryId } from '../types'
 
 interface Props {
   onBack: () => void
   onHome: () => void
 }
 
+function titleLabelFor(equippedTitleId: string | null): string | null {
+  if (!equippedTitleId) return null
+  return PASS_TITLE_DEFS_BY_ID[equippedTitleId]?.name ?? TITLE_DEFS_BY_ID[equippedTitleId]?.name ?? null
+}
+
+function parseAvatar(avatarJson: string): AvatarRef {
+  try {
+    const parsed = JSON.parse(avatarJson) as AvatarRef
+    return parsed && typeof parsed === 'object' ? parsed : { kind: 'preset', iconId: 'bolt' }
+  } catch {
+    return { kind: 'preset', iconId: 'bolt' }
+  }
+}
+
+type TopState = { status: 'loading' } | { status: 'error' } | { status: 'empty' } | { status: 'ready'; entries: RankingEntryDto[] }
+type MyState = { status: 'loading' } | { status: 'error' } | { status: 'unplayed' } | { status: 'ready'; value: number; rank: number }
+
 /**
- * Ver.6 Phase 5（Profile/Achievement/Ranking基盤）: Ranking画面。
+ * [オンラインランキング正式実装] 旧実装（自己ベストのみのローカル表示）を置き換える、
+ * サーバー確定の全世界ランキング（上位100件＋自分の順位）。ログイン・DOPA PASS・HEARTの
+ * いずれも不要——参加条件・不正対策の詳細はworker/rankingRepository.tsのコメント参照。
  *
- * 今回バックエンドを一切導入していないため、オンライン順位データは存在しない。
- * 絶対に架空プレイヤー・ダミー順位・偽ONLINE人数を表示しない——「あなたの記録」
- * だけを表示し、順位そのものは一切描画しない（comingSoonでないカテゴリも同様）。
- * データはutils/rankingRepository.ts（RankingDataSource）経由でのみ取得し、
- * このコンポーネントからlocalStorageを直接参照しない。
+ * ローカル自己ベスト（utils/rankingRepository.ts、旧実装がそのまま使っていたもの）は、
+ * サーバーからの取得が失敗した場合のフォールバック表示としてだけ残す
+ * （オフライン時でも「自分の記録」自体は見えるようにする）。
  */
 export function RankingScreen({ onBack, onHome }: Props) {
   const [selected, setSelected] = useState<RankingCategoryId>('maxDopaPercent')
   const category = RANKING_CATEGORIES.find((c) => c.id === selected)!
-  const myValue = localRankingDataSource.getMyValue(selected)
+  const [topState, setTopState] = useState<TopState>({ status: 'loading' })
+  const [myState, setMyState] = useState<MyState>({ status: 'loading' })
+
+  const load = useCallback((cat: RankingCategoryId) => {
+    setTopState({ status: 'loading' })
+    setMyState({ status: 'loading' })
+    void fetchRankingTop(cat).then((result) => {
+      if (!result.ok) return setTopState({ status: 'error' })
+      setTopState(result.entries.length > 0 ? { status: 'ready', entries: result.entries } : { status: 'empty' })
+    })
+    void fetchMyRanking(cat).then((result) => {
+      if (!result.ok) return setMyState({ status: 'error' })
+      setMyState(result.data.value === null || result.data.rank === null ? { status: 'unplayed' } : { status: 'ready', value: result.data.value, rank: result.data.rank })
+    })
+  }, [])
 
   useEffect(() => {
     trackRankingView()
   }, [])
 
+  useEffect(() => {
+    load(selected)
+  }, [selected, load])
+
+  const localBest = localRankingDataSource.getMyValue(selected)
+
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
-          iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。ランキング
-          リストを最後までスクロールした時に末尾が隠れないよう、バナー分の余白を確保する
-          (ads/bannerAdSpace.ts参照)。 */}
-      <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
+      <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <h1 className="text-lg font-black tracking-widest text-white">RANKING</h1>
 
         <div className="grid w-full max-w-xs grid-cols-2 gap-2">
@@ -50,30 +87,80 @@ export function RankingScreen({ onBack, onHome }: Props) {
               }}
               className={`rounded-xl px-2 py-2.5 text-center text-[11px] font-bold leading-tight transition-transform active:scale-95 ${
                 selected === c.id ? 'bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white' : 'bg-white/5 text-white/60'
-              } ${c.comingSoon ? 'opacity-70' : ''}`}
+              }`}
             >
               {c.label}
-              {c.comingSoon && <span className="mt-0.5 block text-[9px] font-black tracking-widest text-white/50">準備中</span>}
             </button>
           ))}
         </div>
 
-        <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-white/5 px-5 py-6 text-center">
-          <p className="text-xs font-bold tracking-widest text-white/40">{category.label}</p>
-          {category.comingSoon || myValue === null ? (
-            <p className="mt-3 text-sm font-bold leading-relaxed text-white/50">
-              ランキングはVer.6正式公開時に
-              <br />
-              利用可能になります
-            </p>
-          ) : (
+        {/* [要件] 自分の順位と自己ベストの固定表示。通信失敗時はローカル自己ベストへフォールバックする。 */}
+        <div className="w-full max-w-xs rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/[0.07] px-5 py-4 text-center">
+          <p className="text-[11px] font-bold tracking-widest text-white/40">あなたの順位・{category.label}</p>
+          {myState.status === 'loading' && <p className="mt-2 text-sm font-bold text-white/40">読み込み中…</p>}
+          {myState.status === 'error' && (
             <>
-              <p className="mt-2 text-4xl font-black tabular-nums text-white">
-                {myValue}
-                <span className="ml-1 text-lg text-white/50">{category.unit}</span>
-              </p>
-              <p className="mt-2 text-[11px] font-bold text-white/40">あなたのBEST（オンライン順位は未接続のため非表示）</p>
+              <p className="mt-2 text-sm font-bold text-white/40">通信に失敗しました</p>
+              {localBest !== null && (
+                <p className="mt-1 text-xs font-bold text-white/30">
+                  端末内の自己ベスト: {localBest}
+                  {category.unit}
+                </p>
+              )}
             </>
+          )}
+          {myState.status === 'unplayed' && <p className="mt-2 text-sm font-bold text-white/40">まだプレイ記録がありません</p>}
+          {myState.status === 'ready' && (
+            <p className="mt-1 flex items-baseline justify-center gap-2">
+              <span className="text-2xl font-black tabular-nums text-amber-300">{myState.rank}位</span>
+              <span className="text-lg font-black tabular-nums text-white">
+                {myState.value}
+                <span className="ml-1 text-sm text-white/50">{category.unit}</span>
+              </span>
+            </p>
+          )}
+        </div>
+
+        <div className="w-full max-w-xs flex-1 rounded-2xl border border-white/10 bg-white/5">
+          {topState.status === 'loading' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">読み込み中…</p>}
+          {topState.status === 'error' && (
+            <div className="px-5 py-8 text-center">
+              <p className="text-sm font-bold text-white/40">読み込みに失敗しました</p>
+              <button
+                onClick={() => load(selected)}
+                className="mt-3 rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
+              >
+                再読み込み
+              </button>
+            </div>
+          )}
+          {topState.status === 'empty' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">まだ誰も記録していません</p>}
+          {topState.status === 'ready' && (
+            <ul className="divide-y divide-white/5">
+              {topState.entries.map((entry) => {
+                const titleLabel = titleLabelFor(entry.equippedTitleId)
+                const isMe = myState.status === 'ready' && entry.rank === myState.rank && entry.value === myState.value
+                return (
+                  <li
+                    key={`${entry.identityKey}-${entry.rank}`}
+                    className={`flex items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-fuchsia-500/10' : ''}`}
+                  >
+                    <span className="w-8 shrink-0 text-right text-sm font-black tabular-nums text-white/60">{entry.rank}</span>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-lg">
+                      {resolveAvatarEmoji(parseAvatar(entry.avatarJson))}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-white">{entry.nickname}</span>
+                      {titleLabel && <span className="block truncate text-[10px] font-bold text-fuchsia-300/80">{titleLabel}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm font-black tabular-nums text-white">
+                      {entry.value}
+                      <span className="ml-0.5 text-[10px] text-white/40">{category.unit}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </div>
       </div>

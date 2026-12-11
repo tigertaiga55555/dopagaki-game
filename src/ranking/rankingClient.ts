@@ -1,0 +1,95 @@
+import { authFetch } from '../auth/deviceAuthClient'
+import { getApiOrigin } from '../config/apiOrigin'
+import { getProfile } from '../utils/profileStorage'
+import type { RankingCategoryId } from '../types'
+
+/**
+ * [オンラインランキング正式実装] worker/rankingRepository.tsのAPIを叩くだけの薄いクライアント。
+ * 失敗しても画面には何も出さない経路（startRun/submitRun）と、画面が明示的にハンドリングする
+ * 経路（fetchTop/fetchMyRank、通信失敗時はok:falseを返す）の両方を持つ。
+ */
+export interface RankingEntryDto {
+  rank: number
+  identityKey: string
+  value: number
+  nickname: string
+  avatarJson: string
+  equippedTitleId: string | null
+  achievedAt: number
+}
+
+export async function fetchRankingTop(category: RankingCategoryId): Promise<{ ok: true; entries: RankingEntryDto[] } | { ok: false }> {
+  try {
+    const res = await fetch(`${getApiOrigin()}/api/ranking/top?category=${encodeURIComponent(category)}`)
+    if (!res.ok) return { ok: false }
+    const body = (await res.json()) as { ok: boolean; entries?: RankingEntryDto[] }
+    if (!body.ok || !body.entries) return { ok: false }
+    return { ok: true, entries: body.entries }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export interface MyRankingDto {
+  value: number | null
+  rank: number | null
+}
+
+export async function fetchMyRanking(category: RankingCategoryId): Promise<{ ok: true; data: MyRankingDto } | { ok: false }> {
+  try {
+    const res = await authFetch(`${getApiOrigin()}/api/ranking/me?category=${encodeURIComponent(category)}`)
+    if (!res.ok) return { ok: false }
+    const body = (await res.json()) as { ok: boolean; value?: number | null; rank?: number | null }
+    if (!body.ok) return { ok: false }
+    return { ok: true, data: { value: body.value ?? null, rank: body.rank ?? null } }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
+ * ソロモード(DOPA RUSH/ENDLESS)の公式プレイ開始時に、画面をブロックせず裏で呼ぶ。
+ * 取得したトークンはsubmitRankingRun()が終了時に1回だけ使う。失敗（オフライン等）しても
+ * 何もしない——このプレイがランキングへ登録されないだけで、既存のローカル自己ベスト・
+ * ゲーム進行には一切影響しない。
+ */
+export async function startRankingRun(category: RankingCategoryId): Promise<string | null> {
+  try {
+    const res = await authFetch(`${getApiOrigin()}/api/ranking/start-run`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ category }),
+    })
+    if (!res.ok) return null
+    const body = (await res.json()) as { ok: boolean; token?: string }
+    return body.ok && body.token ? body.token : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 自己ベスト更新時にだけ呼ぶ（呼び出し側の責務）。tokenがnull（start-run未完了・失敗）なら
+ * 何もしない——オフライン等で裏のstart-runが完了していなかった場合、今回のプレイは
+ * ランキングへ登録されない（次回プレイ時に再試行される、既存のsyncPassStateFromServer等と
+ * 同じ「失敗しても黙って次回に委ねる」方針）。
+ */
+export async function submitRankingRun(category: RankingCategoryId, token: string, value: number): Promise<void> {
+  try {
+    const profile = getProfile()
+    await authFetch(`${getApiOrigin()}/api/ranking/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        category,
+        value,
+        nickname: profile.nickname,
+        avatar: profile.avatar,
+        equippedTitleId: profile.equippedTitleId,
+      }),
+    })
+  } catch {
+    // 黙って諦める。ローカル自己ベストはこれより前に確定済みで、この呼び出しの成否とは独立している。
+  }
+}

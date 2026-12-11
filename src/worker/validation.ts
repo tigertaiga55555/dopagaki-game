@@ -207,6 +207,44 @@ export function isValidChallengeId(id: string): boolean {
   return /^[A-Za-z0-9_-]{1,64}$/.test(id)
 }
 
+export interface RankingSubmitFieldsResult {
+  ok: boolean
+  value?: { nickname: string; avatarJson: string; equippedTitleId: string | null }
+  message?: string
+}
+
+/**
+ * [オンラインランキング最終監査での修正] POST /api/ranking/submitのnickname/avatar/
+ * equippedTitleIdは、既存のCreateChallengeInput/AttemptInputと同じ「上位100件として公開
+ * 表示される」入力でありながら、見落として検証をかけていなかった（nicknameの文字数だけ
+ * 40文字に切っていたのみで、avatarは無検証のまま丸ごとJSON化してD1へ保存、
+ * equippedTitleIdもKNOWN_TITLE_IDSと無関係に任意の文字列をそのまま信用していた）。
+ * これは「APIの直接操作による不正登録防止」要件に対する実質的な穴——curl等でAPIを直接叩けば
+ * (a) 本人が所有していない称号をランキング上で自称できる、(b) 巨大なavatarオブジェクトを
+ * 送ってD1の行サイズを肥大化させられる、の2つが可能だった。既存のvalidateCreateChallengeInput
+ * と全く同じ検証関数（isNonEmptyString/validateAvatar/isValidEquippedTitle）をそのまま流用する。
+ */
+export function validateRankingSubmitFields(raw: { nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown }): RankingSubmitFieldsResult {
+  if (!isNonEmptyString(raw.nickname, MAX_NICKNAME_LENGTH)) {
+    return { ok: false, message: 'nickname is invalid' }
+  }
+  if (!validateAvatar(raw.avatar)) {
+    return { ok: false, message: 'avatar is invalid' }
+  }
+  const equippedTitleId = raw.equippedTitleId ?? null
+  if (!isValidEquippedTitle(equippedTitleId)) {
+    return { ok: false, message: 'equippedTitleId must be a known title id or null' }
+  }
+  return {
+    ok: true,
+    value: {
+      nickname: raw.nickname,
+      avatarJson: JSON.stringify(raw.avatar),
+      equippedTitleId,
+    },
+  }
+}
+
 export interface AttemptValidationResult {
   ok: boolean
   value?: CreateChallengeAttemptInput

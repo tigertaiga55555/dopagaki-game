@@ -1,6 +1,6 @@
 import { createD1ChallengeAttemptRepository, createD1ChallengeRepository } from './challengeRepository'
 import { compareChallengePerformance, compareEndlessStreak } from '../challenge/performance'
-import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput } from './validation'
+import { isValidChallengeId, validateCreateChallengeAttemptInput, validateCreateChallengeInput, validateRankingSubmitFields } from './validation'
 import { createD1BattleRepository } from './battleRepository'
 import { generateBattleProblemSet } from '../battle/battleProblemSet'
 import { PRIVATE_ROOM_MAX_MEMBERS } from '../battle/privateRoomEngine'
@@ -38,6 +38,7 @@ import {
 } from './appleIap'
 import { createRewardSession, getRewardSessionStatus, processSsvCallback } from './admobSsv'
 import { deleteAccount, deleteDevice } from './accountDeletion'
+import { getBattleMyRank, getBattleTop, getSoloMyRank, getSoloTop, isBattleRankingCategory, isSoloRankingCategory, issueRunToken, mergeDeviceRankingIntoAccount, submitSoloRun } from './rankingRepository'
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
@@ -900,6 +901,9 @@ async function completeProviderSignIn(env: Env, auth: { playerId: string }, prov
   // ——device側の行はIAP restore等のために残す）。既にアカウント側に実績がある場合は
   // 二重クレジットしない（promoteDeviceToAccount内部のON CONFLICT DO NOTHING等）。
   await promoteDeviceToAccount(db, auth.playerId, accountId, nowMs)
+  // [オンラインランキング正式実装] ソロモードの自己ベストも、PASS/Heartと同じタイミングで
+  // device→accountへ「コピー」する（device側の行は消さない）。
+  await mergeDeviceRankingIntoAccount(db, auth.playerId, accountId, nowMs)
 
   // 連携直後、クライアントが2回目のリクエストを往復させずに済むよう、新しい状態を
   // 反映した新トークンをここで即座に発行する（直前にbumpDeviceTokenVersionしたばかりの
@@ -1017,6 +1021,112 @@ async function handleGetMeState(request: Request, env: Env): Promise<Response> {
   const nowMs = Date.now()
   const [pass, heart] = await Promise.all([getPassState(env.CHALLENGE_DB, auth), getEffectiveHeartState(env.CHALLENGE_DB, auth, nowMs)])
   return json({ ok: true, pass, heart }, 200)
+}
+
+/**
+ * [オンラインランキング正式実装] ソロモード(DOPA RUSH/ENDLESS)の公式プレイ開始時に呼ぶ。
+ * worker/rankingRepository.ts issueRunToken()のコメント参照——発行したrunTokenは
+ * POST /api/ranking/submitで1回だけ消費できる。
+ */
+async function handleRankingStartRun(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
+  }
+  const category = (raw as { category?: unknown } | null)?.category
+  if (typeof category !== 'string') return errorResponse({ ok: false, error: 'invalid_input', message: 'category is required' })
+
+  const result = await issueRunToken(env.CHALLENGE_DB, auth, category, Date.now())
+  if (!result.ok) return json({ ok: false, error: result.reason }, 400)
+  return json({ ok: true, token: result.token, expiresAtMs: result.expiresAtMs }, 200)
+}
+
+/**
+ * [オンラインランキング正式実装] ソロモードの自己ベスト更新時に呼ぶ。
+ * worker/rankingRepository.ts submitSoloRun()が、トークン・境界値・経過時間・
+ * レート制限の全検証を行う。失敗してもHTTP 200（既存のAppleサーバー通知等と同じ方針とは
+ * 異なり、ここはクライアントが結果をUIに出せるよう理由を正しく返す必要があるため400で返す）
+ * ではなく、理由を含むエラーレスポンスを返す。
+ */
+async function handleRankingSubmit(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
+  }
+  const body = raw as { token?: unknown; category?: unknown; value?: unknown; nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown } | null
+  if (typeof body?.token !== 'string' || typeof body.category !== 'string' || typeof body.value !== 'number') {
+    return errorResponse({ ok: false, error: 'invalid_input', message: 'token, category, value are required' })
+  }
+
+  const fields = validateRankingSubmitFields(body)
+  if (!fields.ok || !fields.value) {
+    return errorResponse({ ok: false, error: 'invalid_input', message: fields.message ?? 'nickname/avatar/equippedTitleId are invalid' })
+  }
+
+  const result = await submitSoloRun(
+    env.CHALLENGE_DB,
+    auth,
+    {
+      token: body.token,
+      category: body.category,
+      value: body.value,
+      nickname: fields.value.nickname,
+      avatarJson: fields.value.avatarJson,
+      equippedTitleId: fields.value.equippedTitleId,
+    },
+    Date.now(),
+  )
+  if (!result.ok) return json({ ok: false, error: result.reason }, 400)
+  return json({ ok: true, isNewBest: result.isNewBest, value: result.value }, 200)
+}
+
+/** [オンラインランキング正式実装] 指定カテゴリの上位100件。ログイン・DOPA PASS・HEARTのいずれも不要(読み取り専用)。 */
+async function handleRankingTop(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const category = new URL(request.url).searchParams.get('category') ?? ''
+  if (isSoloRankingCategory(category)) {
+    return json({ ok: true, entries: await getSoloTop(env.CHALLENGE_DB, category, 100) }, 200)
+  }
+  if (isBattleRankingCategory(category)) {
+    return json({ ok: true, entries: await getBattleTop(env.CHALLENGE_DB, category, 100) }, 200)
+  }
+  return errorResponse({ ok: false, error: 'invalid_input', message: 'unknown category' })
+}
+
+/** [オンラインランキング正式実装] 自分の順位＋自己ベスト(全世界での位置)。未プレイなら両方null。 */
+async function handleRankingMe(request: Request, env: Env): Promise<Response> {
+  if (!env.CHALLENGE_DB || !env.AUTH_SECRET) {
+    return errorResponse({ ok: false, error: 'not_configured', message: 'Ranking backend is not configured on this environment yet' })
+  }
+  const auth = await authenticateRequest(request, env)
+  if (!auth) return json({ ok: false, error: 'unauthorized' }, 401)
+
+  const category = new URL(request.url).searchParams.get('category') ?? ''
+  if (isSoloRankingCategory(category)) {
+    return json({ ok: true, ...(await getSoloMyRank(env.CHALLENGE_DB, auth, category)) }, 200)
+  }
+  if (isBattleRankingCategory(category)) {
+    return json({ ok: true, ...(await getBattleMyRank(env.CHALLENGE_DB, auth.playerId, category)) }, 200)
+  }
+  return errorResponse({ ok: false, error: 'invalid_input', message: 'unknown category' })
 }
 
 /**
@@ -1424,6 +1534,20 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     }
     if (url.pathname === '/api/dev/grant-pass' && request.method === 'POST') {
       return handleDevGrantPass(request, env)
+    }
+
+    // [オンラインランキング正式実装]
+    if (url.pathname === '/api/ranking/top' && request.method === 'GET') {
+      return handleRankingTop(request, env)
+    }
+    if (url.pathname === '/api/ranking/me' && request.method === 'GET') {
+      return handleRankingMe(request, env)
+    }
+    if (url.pathname === '/api/ranking/start-run' && request.method === 'POST') {
+      return handleRankingStartRun(request, env)
+    }
+    if (url.pathname === '/api/ranking/submit' && request.method === 'POST') {
+      return handleRankingSubmit(request, env)
     }
 
     // iOS化・認証基盤ラウンド（設計書§11）: Apple IAP。
