@@ -1,4 +1,15 @@
-import { createMatchmakerState, dequeue, enqueue, findTimedOut, tryMatch, type MatchmakerState, type QueueEntry } from '../../battle/matchmakerEngine'
+import {
+  createMatchmakerState,
+  dequeue,
+  endBattle,
+  enqueue,
+  findTimedOut,
+  pruneStaleInBattle,
+  startBattle,
+  tryMatch,
+  type MatchmakerState,
+  type QueueEntry,
+} from '../../battle/matchmakerEngine'
 import { generateBattleProblemSet } from '../../battle/battleProblemSet'
 import { isBattleClientMessage, type BattleOpponentProfile, type BattleServerMessage } from '../../battle/types'
 import { verifyWsOwnership } from '../auth'
@@ -17,6 +28,13 @@ import { verifyWsOwnership } from '../auth'
  */
 const QUEUE_STATE_KEY = 'queueState'
 const MATCHMAKING_TIMEOUT_MS = 15000
+/**
+ * [世界対戦リアルタイム参加人数ラウンド] 対戦中記録の最大保持期間。試合終了通知
+ * （BattleRoom.finish()、mode==='world'のみ）が何らかの理由で永遠に届かなかった場合の
+ * 安全網——通常の試合時間（カウントダウン3秒＋実プレイ＋切断許容5秒）を大きく超える
+ * 十分な余裕を持たせてある。
+ */
+const MAX_IN_BATTLE_AGE_MS = 15 * 60 * 1000
 
 interface SocketAttachment {
   playerId: string
@@ -34,7 +52,11 @@ export class Matchmaker implements DurableObject {
 
   private async loadState(): Promise<MatchmakerState> {
     const stored = await this.ctx.storage.get<MatchmakerState>(QUEUE_STATE_KEY)
-    return stored ?? createMatchmakerState()
+    // [世界対戦リアルタイム参加人数ラウンド] 既存デプロイのstorageにはinBattleキーが
+    // 存在しない（このラウンド以前に書き込まれたまま）。デフォルト({queue:[],inBattle:{}})を
+    // 先に展開した上でstoredを上書きすることで、queueは既存のまま・inBattleだけ{}で
+    // 補完される（マイグレーション不要、読み取り時に自然に後方互換を保つ）。
+    return { ...createMatchmakerState(), ...stored }
   }
 
   private async saveState(state: MatchmakerState): Promise<void> {
@@ -57,10 +79,21 @@ export class Matchmaker implements DurableObject {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+
+    // [世界対戦リアルタイム参加人数ラウンド] 以下2エンドポイントはWebSocketではない
+    // 単純なHTTP内部呼び出し（worker/index.tsのGET /api/battles/world-count、
+    // およびbattleRoom.ts finish()からの終了通知）。
+    if (url.pathname === '/internal/counts' && request.method === 'GET') {
+      return this.handleGetCounts()
+    }
+    if (url.pathname === '/internal/battle-ended' && request.method === 'POST') {
+      return this.handleBattleEnded(request)
+    }
+
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected websocket', { status: 400 })
     }
-    const url = new URL(request.url)
     const playerId = url.searchParams.get('playerId')
     const profileRaw = url.searchParams.get('profile')
     if (!playerId || !profileRaw) {
@@ -128,6 +161,10 @@ export class Matchmaker implements DurableObject {
     const matched = tryMatch(state)
     if (matched) {
       state = matched.state
+      // [世界対戦リアルタイム参加人数ラウンド] マッチ成立の瞬間に「対戦中」へ記録する
+      // （BattleRoom側の実接続を待たない——Matchmakerが既に2人を確定させた時点で
+      // 「マッチング中」から「対戦中」へ遷移したと見なす、ユーザー表示上の定義）。
+      state = startBattle(state, [matched.pair.a.playerId, matched.pair.b.playerId], Date.now())
       await this.saveState(state)
       await this.createMatch(matched.pair.a, matched.pair.b)
     } else {
@@ -167,6 +204,35 @@ export class Matchmaker implements DurableObject {
     if (state.queue.length === 0) return
     const earliestJoinedAt = Math.min(...state.queue.map((e) => e.joinedAt))
     await this.ctx.storage.setAlarm(earliestJoinedAt + MATCHMAKING_TIMEOUT_MS)
+  }
+
+  /**
+   * [世界対戦リアルタイム参加人数ラウンド] worker/index.ts GET /api/battles/world-count向け。
+   * マッチング待機中・対戦中それぞれのplayerIdをそのまま返す（集計はWorker側で行う——
+   * PresenceHubの「世界対戦画面を開いている」playerId集合と合わせて重複を除いた
+   * 合算人数を出すため、この時点ではまだ件数化しない）。
+   */
+  private async handleGetCounts(): Promise<Response> {
+    let state = await this.loadState()
+    const pruned = pruneStaleInBattle(state, Date.now(), MAX_IN_BATTLE_AGE_MS)
+    if (Object.keys(pruned.state.inBattle).length !== Object.keys(state.inBattle).length) {
+      // 古い残骸が見つかった場合だけ書き戻す（通常は変化なし＝余計な書き込みをしない）。
+      await this.saveState(pruned.state)
+    }
+    state = pruned.state
+    return new Response(
+      JSON.stringify({ matchingPlayerIds: state.queue.map((e) => e.playerId), inBattlePlayerIds: pruned.playerIds }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  }
+
+  /** [世界対戦リアルタイム参加人数ラウンド] BattleRoom.finish()（mode==='world'のみ）からの試合終了通知。 */
+  private async handleBattleEnded(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => null)) as { playerIds?: string[] } | null
+    if (!body || !Array.isArray(body.playerIds)) return new Response('invalid body', { status: 400 })
+    const state = await this.loadState()
+    await this.saveState(endBattle(state, body.playerIds))
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
 
   async alarm(): Promise<void> {

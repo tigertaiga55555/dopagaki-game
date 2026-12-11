@@ -17,6 +17,8 @@ interface SocketAttachment {
   state: PresenceState
   /** このソケットが購読しているフレンドのplayerId一覧（フレンド一覧画面を開いている間だけ非空）。 */
   subscribedIds: string[]
+  /** [世界対戦リアルタイム参加人数ラウンド] 世界対戦画面を開いている間だけtrue。既定false。 */
+  viewingWorldBattle: boolean
 }
 
 export class PresenceHub implements DurableObject {
@@ -72,8 +74,28 @@ export class PresenceHub implements DurableObject {
     return true
   }
 
+  /**
+   * [世界対戦リアルタイム参加人数ラウンド] worker/index.ts GET /api/battles/world-count向け。
+   * viewingWorldBattle=trueのソケットが1つでもあるplayerIdを重複なく列挙する
+   * （同一playerIdの複数タブ・複数端末接続は1人として数える）。
+   */
+  private worldBattleViewerIds(): string[] {
+    const ids = new Set<string>()
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = this.attachment(ws)
+      if (attachment?.viewingWorldBattle) ids.add(attachment.playerId)
+    }
+    return [...ids]
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
+    if (request.method === 'GET' && url.pathname === '/internal/world-battle-viewers') {
+      return new Response(JSON.stringify({ playerIds: this.worldBattleViewerIds() }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
     if (request.method === 'POST' && url.pathname === '/internal/notify-room-invite') {
       const body = (await request.json().catch(() => null)) as { toPlayerId?: string; fromProfile?: PublicProfileSnapshot; roomCode?: string } | null
       if (!body || typeof body.toPlayerId !== 'string' || !body.fromProfile || typeof body.roomCode !== 'string') {
@@ -94,7 +116,7 @@ export class PresenceHub implements DurableObject {
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
     this.ctx.acceptWebSocket(server)
-    server.serializeAttachment({ playerId, state: 'online', subscribedIds: [] } satisfies SocketAttachment)
+    server.serializeAttachment({ playerId, state: 'online', subscribedIds: [], viewingWorldBattle: false } satisfies SocketAttachment)
 
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -124,6 +146,12 @@ export class PresenceHub implements DurableObject {
       const snapshot: PresenceSnapshot = {}
       for (const id of parsed.playerIds) snapshot[id] = this.presenceOf(id)
       this.send(ws, { v: 1, type: 'presence_snapshot', snapshot })
+      return
+    }
+
+    if (parsed.type === 'set_world_battle_viewing') {
+      const next: SocketAttachment = { ...attachment, viewingWorldBattle: parsed.viewing }
+      ws.serializeAttachment(next)
       return
     }
   }

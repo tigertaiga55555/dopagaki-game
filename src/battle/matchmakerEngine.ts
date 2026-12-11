@@ -14,22 +14,59 @@ export interface QueueEntry {
   joinedAt: number
 }
 
+/**
+ * [世界対戦リアルタイム参加人数ラウンド] 対戦中（マッチ成立済み〜試合終了前）のplayerIdの
+ * 集合。playerId -> マッチ成立時刻(ms)。試合終了時（worker/durableObjects/battleRoom.ts
+ * finish()、mode==='world'のみ）にBattleRoomから通知が届いて取り除かれるのが正規の経路だが、
+ * クライアントが試合開始直後に一切接続せずそのままDOが評価されなくなる等、通知が永遠に
+ * 届かない可能性もゼロではない（アプリ強制終了・OSによるプロセス停止等）。そのため
+ * countFreshInBattleは時刻でフィルタし、古いまま残った記録を表示上だけ除外する
+ * （この関数自体はstateを書き換えない——実際のstorageからの削除はDO側がprune時に行う）。
+ */
 export interface MatchmakerState {
   queue: QueueEntry[]
+  inBattle: Record<string, number>
 }
 
 export function createMatchmakerState(): MatchmakerState {
-  return { queue: [] }
+  return { queue: [], inBattle: {} }
+}
+
+/** マッチ成立した2人を対戦中として記録する（createMatch直後に呼ぶ）。 */
+export function startBattle(state: MatchmakerState, playerIds: string[], nowMs: number): MatchmakerState {
+  const inBattle = { ...state.inBattle }
+  for (const id of playerIds) inBattle[id] = nowMs
+  return { ...state, inBattle }
+}
+
+/** 試合終了時に対戦中集合から取り除く（BattleRoom.finish()からの通知）。 */
+export function endBattle(state: MatchmakerState, playerIds: string[]): MatchmakerState {
+  const inBattle = { ...state.inBattle }
+  for (const id of playerIds) delete inBattle[id]
+  return { ...state, inBattle }
+}
+
+/**
+ * maxAgeMsより古い記録（終了通知が永遠に届かなかった残骸）を取り除いた新しいstateと、
+ * 残った（=新鮮な）対戦中人数を同時に返す。呼び出し側はこの新しいstateを保存することで、
+ * storageが肥大化し続けることを防げる。
+ */
+export function pruneStaleInBattle(state: MatchmakerState, nowMs: number, maxAgeMs: number): { state: MatchmakerState; playerIds: string[] } {
+  const fresh: Record<string, number> = {}
+  for (const [id, startedAt] of Object.entries(state.inBattle)) {
+    if (nowMs - startedAt < maxAgeMs) fresh[id] = startedAt
+  }
+  return { state: { ...state, inBattle: fresh }, playerIds: Object.keys(fresh) }
 }
 
 /** 同一playerIdが既に待機中なら、新しいentry（joinedAt更新）で置き換える（重複登録を防ぐ）。 */
 export function enqueue(state: MatchmakerState, entry: QueueEntry): MatchmakerState {
   const filtered = state.queue.filter((e) => e.playerId !== entry.playerId)
-  return { queue: [...filtered, entry] }
+  return { ...state, queue: [...filtered, entry] }
 }
 
 export function dequeue(state: MatchmakerState, playerId: string): MatchmakerState {
-  return { queue: state.queue.filter((e) => e.playerId !== playerId) }
+  return { ...state, queue: state.queue.filter((e) => e.playerId !== playerId) }
 }
 
 export function isQueued(state: MatchmakerState, playerId: string): boolean {
@@ -53,7 +90,7 @@ export interface TryMatchResult {
 export function tryMatch(state: MatchmakerState): TryMatchResult | null {
   if (state.queue.length < 2) return null
   const [a, b, ...rest] = state.queue
-  return { pair: { a, b }, state: { queue: rest } }
+  return { pair: { a, b }, state: { ...state, queue: rest } }
 }
 
 /** 15秒以上待っているentryを抽出する（timeout通知の対象）。 */
