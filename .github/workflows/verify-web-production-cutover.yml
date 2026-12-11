@@ -63,6 +63,18 @@ jobs:
           echo "---- body (token itself is not echoed by this check beyond what the API returns) ----"
           cat /tmp/device-auth.json
 
+      - name: World battle live participant count (世界対戦リアルタイム参加人数ラウンド)
+        run: |
+          echo "== GET https://dopagakigame.com/api/battles/world-count =="
+          RESP=$(curl -sS -w '\n%{http_code}' https://dopagakigame.com/api/battles/world-count)
+          STATUS=$(echo "$RESP" | tail -1)
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP $STATUS: $BODY"
+          if [ "$STATUS" != "200" ] || ! echo "$BODY" | jq -e '.ok == true and (.total|type) == "number" and (.matching|type) == "number" and (.inBattle|type) == "number"' >/dev/null; then
+            echo "::error::GET /api/battles/world-countの疎通確認に失敗しました: $BODY"
+            exit 1
+          fi
+
       - name: Static asset OGP / share route sanity (Challenge/result share pages)
         run: |
           echo "== GET https://dopagakigame.com/s/this-id-does-not-exist (should not 500) =="

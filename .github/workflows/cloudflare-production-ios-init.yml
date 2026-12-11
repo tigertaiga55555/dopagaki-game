@@ -286,6 +286,18 @@ jobs:
             exit 1
           fi
 
+          # [世界対戦リアルタイム参加人数ラウンド] GET /api/battles/world-countが実際にこの
+          # Workerへデプロイされたコード（Matchmaker/PresenceHub DOの新しい内部エンドポイント
+          # /internal/counts、/internal/world-battle-viewers含む）で正常応答することを確認する。
+          WORLD_COUNT_RESP=$(curl -sS -w '\n%{http_code}' "${PRODUCTION_URL}/api/battles/world-count")
+          WORLD_COUNT_STATUS=$(echo "$WORLD_COUNT_RESP" | tail -1)
+          WORLD_COUNT_BODY=$(echo "$WORLD_COUNT_RESP" | sed '$d')
+          echo "GET /api/battles/world-count -> HTTP $WORLD_COUNT_STATUS: $WORLD_COUNT_BODY"
+          if [ "$WORLD_COUNT_STATUS" != "200" ] || ! echo "$WORLD_COUNT_BODY" | jq -e '.ok == true and (.total|type) == "number"' >/dev/null; then
+            echo "::error::世界対戦リアルタイム参加人数エンドポイントの疎通確認に失敗しました: $WORLD_COUNT_BODY"
+            exit 1
+          fi
+
           {
             echo ""
             echo "## 本番Worker スモークテスト結果"
@@ -296,4 +308,5 @@ jobs:
             echo "- /legal/privacy, /legal/terms -> HTTP 200"
             echo "- Challenge API (D1): create -> HTTP $CREATE_STATUS, get -> HTTP $GET_STATUS"
             echo "- Matchmaker (Durable Object): WebSocket upgrade -> HTTP $WS_STATUS"
+            echo "- GET /api/battles/world-count -> HTTP $WORLD_COUNT_STATUS: $WORLD_COUNT_BODY"
           } >> "$GITHUB_STEP_SUMMARY"
