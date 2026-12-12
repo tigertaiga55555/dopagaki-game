@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { trackAppCrash } from '../utils/analytics'
 
 interface Props {
@@ -41,21 +42,34 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hasError) return this.props.children
-    return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-black px-6 text-center">
-        <p className="text-sm font-black text-white">問題が発生しました</p>
-        <p className="max-w-xs text-xs leading-relaxed text-white/50">
-          アプリの表示中に予期しないエラーが発生しました。お手数ですが、最初からやり直してください。
-        </p>
-        <button
-          onClick={() => {
-            window.location.href = '/'
-          }}
-          className="rounded-full bg-fuchsia-500 px-6 py-2.5 text-sm font-black text-white active:scale-95"
-        >
-          ホームへ戻る
-        </button>
-      </div>
-    )
+    return <CrashFallback />
   }
+}
+
+/**
+ * [多言語対応ラウンド] クラスコンポーネント（ErrorBoundary）自体はReact Hooksを呼べないため、
+ * フォールバックUI部分だけをこの小さな関数コンポーネントに切り出し、ここでuseT()を呼ぶ
+ * （Hooksのルール上、クラスのrender()内に直接書くことはできない）。
+ *
+ * 注意: main.tsxの現状の構成では<ErrorBoundary>が<LocaleProvider>の外側にあるため、
+ * このフォールバックが実際に表示される時点ではLocaleContextが未提供の可能性がある
+ * （useT()が例外を投げる）。本ラウンドはnavChrome辞書の整備までが担当範囲のため、
+ * main.tsxのネスト順の調整自体は別タスクで対応する想定。
+ */
+function CrashFallback() {
+  const t = useT()
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-black px-6 text-center">
+      <p className="text-sm font-black text-white">{t.navChrome.crashTitle}</p>
+      <p className="max-w-xs text-xs leading-relaxed text-white/50">{t.navChrome.crashMessage}</p>
+      <button
+        onClick={() => {
+          window.location.href = '/'
+        }}
+        className="rounded-full bg-fuchsia-500 px-6 py-2.5 text-sm font-black text-white active:scale-95"
+      >
+        {t.navChrome.homeAriaLabel}
+      </button>
+    </div>
+  )
 }

@@ -7,6 +7,7 @@ import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { getFriendPublicProfile, getFriendRelationshipStatus, removeFriend, sendFriendRequestByPlayerId } from '../friends/friendsClient'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { FriendRelationshipStatus, PublicProfileSnapshot } from '../friends/types'
 
@@ -38,6 +39,7 @@ type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
  * ことは最終報告書に明記する。
  */
 export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }: Props) {
+  const t = useT()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const isSelf = playerId === viewerPlayerId
   const [relationship, setRelationship] = useState<FriendRelationshipStatus | null>(null)
@@ -95,8 +97,8 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
           iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。バナー分の
           余白を確保する(ads/bannerAdSpace.ts参照)。 */}
       <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
-        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">読み込み中…</p>}
-        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/50">プロフィールを読み込めませんでした</p>}
+        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">{t.profile.friendProfile.loading}</p>}
+        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/50">{t.profile.friendProfile.loadFailed}</p>}
 
         {state.status === 'ready' && (
           <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl border border-fuchsia-400/20 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-6 py-6 text-center">
@@ -110,17 +112,17 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
             ) : equippedRegularTitle ? (
               <p className="rounded-full bg-fuchsia-500/15 px-3 py-1 text-xs font-black text-fuchsia-200">{equippedRegularTitle.name}</p>
             ) : (
-              <p className="text-xs font-bold tracking-widest text-white/40">称号未装備</p>
+              <p className="text-xs font-bold tracking-widest text-white/40">{t.profile.noTitleEquipped}</p>
             )}
 
             {!isSelf && relationship !== null && (
               <div>
                 {relationship === 'friends' ? (
-                  <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-300">✓ フレンド</span>
+                  <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-300">{t.profile.friendProfile.friendBadge}</span>
                 ) : relationship === 'pending_outgoing' || requestSent ? (
-                  <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/50">申請済み</span>
+                  <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/50">{t.profile.friendProfile.requestSentBadge}</span>
                 ) : relationship === 'pending_incoming' ? (
-                  <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">フレンド申請が届いています</span>
+                  <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">{t.profile.friendProfile.incomingRequestBadge}</span>
                 ) : (
                   <button
                     onClick={() => {
@@ -129,21 +131,23 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
                     }}
                     className="rounded-full bg-gradient-to-r from-fuchsia-500 to-purple-600 px-4 py-1.5 text-xs font-black text-white active:scale-95"
                   >
-                    ＋ フレンド申請
+                    {t.profile.friendProfile.sendRequestButton}
                   </button>
                 )}
               </div>
             )}
 
             <div className="mt-2 w-full space-y-2 rounded-2xl bg-white/5 px-4 py-4 text-left">
-              <StatRow label="最高DOPA%" value={`${state.profile.bestDopaPercent}%`} />
-              <StatRow label="Endless 初級 BEST" value={`${state.profile.endlessBeginnerBest} STREAK`} />
-              <StatRow label="Endless 中級 BEST" value={`${state.profile.endlessIntermediateBest} STREAK`} />
-              <StatRow label="Endless 上級 BEST" value={`${state.profile.endlessAdvancedBest} STREAK`} />
-              <StatRow label="世界対戦 累計勝利数" value={`${state.profile.worldBattleWins}勝`} />
-              <StatRow label="実績解除数" value={`${state.profile.achievementCount}`} />
+              <StatRow label={t.profile.stats.maxDopaPercent} value={`${state.profile.bestDopaPercent}%`} />
+              <StatRow label={t.profile.stats.endlessBeginnerBest} value={`${state.profile.endlessBeginnerBest} STREAK`} />
+              <StatRow label={t.profile.stats.endlessIntermediateBest} value={`${state.profile.endlessIntermediateBest} STREAK`} />
+              <StatRow label={t.profile.stats.endlessAdvancedBest} value={`${state.profile.endlessAdvancedBest} STREAK`} />
+              <StatRow label={t.profile.stats.worldBattleWins} value={t.profile.stats.worldBattleWinsCount(state.profile.worldBattleWins)} />
+              <StatRow label={t.profile.stats.achievementCount} value={`${state.profile.achievementCount}`} />
             </div>
-            <p className="text-[9px] text-white/25">最後に更新: {new Date(state.profile.updatedAt).toLocaleDateString('ja-JP')}</p>
+            <p className="text-[9px] text-white/25">
+              {t.profile.friendProfile.lastUpdatedLabel(new Date(state.profile.updatedAt).toLocaleDateString('ja-JP'))}
+            </p>
           </div>
         )}
 
@@ -160,10 +164,10 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
             }}
             className="mt-2 text-[10px] font-bold text-white/25 underline underline-offset-2"
           >
-            フレンド削除
+            {t.profile.friendProfile.removeFriendButton}
           </button>
         )}
-        {removed && <p className="mt-2 text-[10px] font-bold text-white/40">フレンドを削除しました</p>}
+        {removed && <p className="mt-2 text-[10px] font-bold text-white/40">{t.profile.friendProfile.removedMessage}</p>}
       </div>
 
       {confirmRemoveOpen && state.status === 'ready' && (

@@ -22,12 +22,15 @@ function CrashTestTrigger() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary>
-      <CrashTestTrigger />
-      <LocaleProvider>
+    {/* [多言語対応ラウンド] LocaleProviderをErrorBoundaryの外側に置く。ErrorBoundaryの
+        フォールバックUI(CrashFallback)はuseT()で翻訳済みのクラッシュ文言を表示するため、
+        クラッシュがApp側のどこで起きてもLocaleProviderのツリーが保たれている必要がある。 */}
+    <LocaleProvider>
+      <ErrorBoundary>
+        <CrashTestTrigger />
         <App />
-      </LocaleProvider>
-    </ErrorBoundary>
+      </ErrorBoundary>
+    </LocaleProvider>
   </StrictMode>,
 )
 

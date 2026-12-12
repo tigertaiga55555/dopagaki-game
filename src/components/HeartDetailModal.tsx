@@ -8,6 +8,7 @@ import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdV
 import { HeartIcon } from './HeartIcon'
 import { MockRewardedAd } from './MockRewardedAd'
 import { sfx } from '../utils/sound'
+import { useT } from '../i18n/LocaleContext'
 
 interface Props {
   onClose: () => void
@@ -31,6 +32,7 @@ const REGEN_MINUTES = HEART_REGEN_MS / (60 * 1000)
  * PASS所有者向けの「無制限」表示を追加した。
  */
 export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall }: Props) {
+  const t = useT()
   const [count, setCount] = useState(() => localHeartRepository.getHeartCount())
   const [etaMs, setEtaMs] = useState(() => localHeartRepository.getNextRecoveryEtaMs())
   const [watchingAd, setWatchingAd] = useState(false)
@@ -85,7 +87,7 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
             sfx.uiTap()
             onClose()
           }}
-          aria-label="閉じる"
+          aria-label={t.heart.closeAriaLabel}
           className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm font-black leading-none text-white/60 active:scale-90"
         >
           ×
@@ -93,7 +95,7 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
         <div className="mb-3 flex items-center justify-center gap-1">
           <HeartIcon filled size={28} tone={!unlimited && count > HEART_CAP ? 'overflow' : 'normal'} />
           {unlimited ? (
-            <span className="text-2xl font-black text-amber-300">∞ HEART / DOPA PASS</span>
+            <span className="text-2xl font-black text-amber-300">{t.heart.unlimitedLabel}</span>
           ) : (
             <span className={`text-2xl font-black tabular-nums ${count > HEART_CAP ? 'text-fuchsia-300' : 'text-white'}`}>
               {count} <span className="text-sm font-bold text-white/40">/ {HEART_CAP}</span>
@@ -103,25 +105,25 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
 
         {!unlimited && (
           <div className="mb-5 space-y-1.5 rounded-2xl bg-white/5 p-3 text-left text-xs font-bold text-white/60">
-            <p>自然回復の上限：{HEART_CAP}</p>
+            <p>{t.heart.regenCapLabel(HEART_CAP)}</p>
             <p>
-              回復レート：{REGEN_MINUTES}分で1回復
+              {t.heart.regenRateLabel(REGEN_MINUTES)}
             </p>
             <p>
-              次の回復まで：
-              <span className="ml-1 font-black tabular-nums text-rose-300">{etaMs === null ? 'MAX' : formatMmSs(etaMs)}</span>
+              {t.heart.nextRegenLabel}
+              <span className="ml-1 font-black tabular-nums text-rose-300">{etaMs === null ? t.heart.nextRegenMax : formatMmSs(etaMs)}</span>
             </p>
           </div>
         )}
 
-        {granted && <p className="mb-3 text-sm font-black text-emerald-300">+1 Heart 獲得しました</p>}
+        {granted && <p className="mb-3 text-sm font-black text-emerald-300">{t.heart.heartGranted}</p>}
         {canWatch && (
           <button
             onClick={() => void handleWatchAd()}
             disabled={watchingAd}
             className="mb-3 w-full rounded-2xl bg-amber-500/90 py-3 text-sm font-black text-black active:scale-95 disabled:opacity-60"
           >
-            動画を見て +1 Heart（本日あと{getRewardedAdViewsRemainingToday()}回）
+            {t.heart.watchAdButton(getRewardedAdViewsRemainingToday())}
           </button>
         )}
 
@@ -135,7 +137,7 @@ export function HeartDetailModal({ onClose, unlimited = false, onOpenPassPaywall
             }}
             className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3 text-sm font-black text-white active:scale-95"
           >
-            DOPA PASSで広告無し・無制限に
+            {t.heart.passUpsellButton}
           </button>
         )}
       </div>

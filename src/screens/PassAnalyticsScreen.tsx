@@ -3,20 +3,15 @@ import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { fetchBattlePerformance, fetchBattleStats, type BattlePerformanceResponse, type BattleStatsResponse } from '../battle/battleClient'
 import { getOrCreatePlayerId } from '../utils/profileStorage'
+import { useT } from '../i18n/LocaleContext'
+import type { PassDict } from '../i18n/sections/pass'
 
 interface Props {
   onBack: () => void
   onHome: () => void
 }
 
-const DECIDED_BY_LABEL: Record<string, string> = {
-  finalDopaPercent: '最終DOPA%',
-  baseDopaPercent: '基礎DOPA%',
-  accuracy: '正答率',
-  maxCombo: '最大COMBO',
-  medianCorrectReactionMs: '反応速度',
-  exactTie: '完全同値（DRAW）',
-}
+type DecidedByKey = keyof PassDict['analytics']['decidedByLabels']
 
 /**
  * 次フェーズ（DOPA PASS基盤ラウンド、item 28）: PASS限定の詳細分析画面。
@@ -30,6 +25,7 @@ const DECIDED_BY_LABEL: Record<string, string> = {
  *   しない。正直にギャップとして明記し、将来ラウンドでの実装対象として残す。
  */
 export function PassAnalyticsScreen({ onBack, onHome }: Props) {
+  const t = useT()
   const [stats, setStats] = useState<BattleStatsResponse | null>(null)
   const [performance, setPerformance] = useState<BattlePerformanceResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -51,19 +47,19 @@ export function PassAnalyticsScreen({ onBack, onHome }: Props) {
           iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。バナー分の
           余白を確保する(ads/bannerAdSpace.ts参照)。 */}
       <div className="flex flex-1 flex-col items-center gap-4 px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
-        <h1 className="text-lg font-black tracking-widest text-amber-300">DOPA PASS 詳細分析</h1>
-        <p className="text-[11px] text-white/40">※ 現時点では世界対戦のデータのみ集計対象です</p>
+        <h1 className="text-lg font-black tracking-widest text-amber-300">{t.pass.analytics.screenTitle}</h1>
+        <p className="text-[11px] text-white/40">{t.pass.analytics.scopeNotice}</p>
 
-        {loading && <p className="mt-10 text-sm text-white/40">読み込み中…</p>}
+        {loading && <p className="mt-10 text-sm text-white/40">{t.common.loading}</p>}
 
         {!loading && stats && (
           <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
-            <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">世界対戦 戦績</p>
-            <Row label="勝利" value={`${stats.wins}`} />
-            <Row label="敗北" value={`${stats.losses}`} />
-            <Row label="引き分け" value={`${stats.draws}`} />
-            <Row label="現在の連勝" value={`${stats.currentStreak}`} />
-            <Row label="最大連勝" value={`${stats.maxStreak}`} />
+            <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">{t.pass.analytics.battleRecordHeading}</p>
+            <Row label={t.pass.analytics.wins} value={`${stats.wins}`} />
+            <Row label={t.pass.analytics.losses} value={`${stats.losses}`} />
+            <Row label={t.pass.analytics.draws} value={`${stats.draws}`} />
+            <Row label={t.pass.analytics.currentStreak} value={`${stats.currentStreak}`} />
+            <Row label={t.pass.analytics.maxStreak} value={`${stats.maxStreak}`} />
           </div>
         )}
 
@@ -71,35 +67,37 @@ export function PassAnalyticsScreen({ onBack, onHome }: Props) {
           <>
             <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
               <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">
-                平均パフォーマンス（直近{performance.sampleSize}戦）
+                {t.pass.analytics.avgPerformanceHeading(performance.sampleSize)}
               </p>
-              <Row label="平均 最終DOPA%" value={`${performance.avgFinalDopaPercent.toFixed(1)}%`} />
-              <Row label="平均 基礎DOPA%" value={`${performance.avgBaseDopaPercent.toFixed(1)}%`} />
-              <Row label="平均 正答率" value={`${(performance.avgAccuracy * 100).toFixed(1)}%`} />
-              <Row label="平均 最大COMBO" value={`${performance.avgMaxCombo.toFixed(1)}`} />
+              <Row label={t.pass.analytics.avgFinalDopaPercent} value={`${performance.avgFinalDopaPercent.toFixed(1)}%`} />
+              <Row label={t.pass.analytics.avgBaseDopaPercent} value={`${performance.avgBaseDopaPercent.toFixed(1)}%`} />
+              <Row label={t.pass.analytics.avgAccuracy} value={`${(performance.avgAccuracy * 100).toFixed(1)}%`} />
+              <Row label={t.pass.analytics.avgMaxCombo} value={`${performance.avgMaxCombo.toFixed(1)}`} />
               <Row
-                label="平均 反応速度"
+                label={t.pass.analytics.avgReactionSpeed}
                 value={performance.avgMedianReactionMs === null ? '—' : `${Math.round(performance.avgMedianReactionMs)}ms`}
               />
             </div>
 
             <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
-              <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">決着理由別勝利数</p>
+              <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">{t.pass.analytics.decidedByHeading}</p>
               {Object.entries(performance.winsByDecidedBy)
-                .filter(([key]) => key in DECIDED_BY_LABEL)
-                .map(([key, value]) => <Row key={key} label={DECIDED_BY_LABEL[key]} value={`${value}勝`} />)}
+                .filter(([key]) => key in t.pass.analytics.decidedByLabels)
+                .map(([key, value]) => (
+                  <Row key={key} label={t.pass.analytics.decidedByLabels[key as DecidedByKey]} value={t.pass.analytics.winsCountLine(value)} />
+                ))}
             </div>
           </>
         )}
 
         {!loading && (!performance || performance.sampleSize === 0) && (
-          <p className="mt-4 text-xs text-white/30">まだ集計できる世界対戦の記録がありません</p>
+          <p className="mt-4 text-xs text-white/30">{t.pass.analytics.noRecordsYet}</p>
         )}
 
         <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
-          <p className="mb-1 text-[10px] font-black tracking-widest text-white/30">今後追加予定のデータ（現在は未記録）</p>
+          <p className="mb-1 text-[10px] font-black tracking-widest text-white/30">{t.pass.analytics.upcomingDataHeading}</p>
           <p className="text-[11px] leading-relaxed text-white/30">
-            DOPA RUSH/ENDLESSの1回ごとの履歴、World Battleの対戦相手ごとの履歴は、現時点ではまだ記録されていません。
+            {t.pass.analytics.upcomingDataBody}
           </p>
         </div>
       </div>

@@ -10,10 +10,11 @@ import {
   daysRemainingInLaunchCampaign,
   isLaunchCampaignActive,
 } from '../config/dopaPassConfig'
-import type { PassProduct, PurchaseFailureReason } from '../payment/paymentAdapter'
+import type { PassProduct } from '../payment/paymentAdapter'
 import { selectPaymentAdapter } from '../payment/selectPaymentAdapter'
 import { trackPassPaywallView, trackPassPurchaseCancel, trackPassPurchaseError, trackPassPurchaseStart, type PassPaywallSource } from '../utils/analytics'
 import { sfx } from '../utils/sound'
+import { useT } from '../i18n/LocaleContext'
 
 interface Props {
   source: PassPaywallSource
@@ -22,10 +23,8 @@ interface Props {
   onPurchased: () => void
 }
 
-interface ValuePoint {
+interface ValuePointMeta {
   icon: string
-  title: string
-  description: string
   comingSoon?: boolean
 }
 
@@ -56,21 +55,21 @@ interface ValuePoint {
  * 場合（Web/Preview、ネイティブプラグイン失敗時）だけ、既存のconfig見積もり表示へ
  * フォールバックする（既存のPreview挙動を一切変えない）。
  */
-const VALUE_POINTS: ValuePoint[] = [
-  {
-    icon: '🤝',
-    title: '最大8人で「友達と対戦」を作れる',
-    description: '友達だけで集まれる専用ルームを、何度でも作成できます。単発のフレンド対戦URLはもう存在しません——友達との対戦はこのモードだけの特別な体験です。',
-  },
-  { icon: '👥', title: '友達の参加はいつでも無料', description: 'あなたが作ったルームに、友達は誰でも無料で何度でも参加・対戦できます。' },
-  { icon: '❤️', title: 'Heart無制限', description: 'DOPA RUSH/ENDLESSの挑戦回数を気にせず、いつでもプレイできます。' },
-  { icon: '🚫', title: '広告非表示', description: 'バナー・インタースティシャル広告が一切表示されなくなります。' },
-  { icon: '📜', title: '履歴を完全保存', description: 'Challenge・World Battleの全履歴を、件数制限なく確認できます。' },
-  { icon: '📊', title: '詳細分析', description: '世界対戦の平均パフォーマンス等、PASS限定の詳細分析画面が使えます。' },
-  { icon: '☁️', title: 'クラウド保存 / Web-iPhone同期', description: '将来、複数端末でのデータ共有に対応予定です。', comingSoon: true },
-  { icon: '🎨', title: 'Profile強化', description: 'プロフィール画面がPASS専用の見た目で強化されます。' },
-  { icon: '🏷️', title: '複数Titleを表示', description: '装備中Titleに加えて、お気に入りTitleを最大3個まで表示できます。' },
-  { icon: '👑', title: 'PASS限定バッジ・装飾', description: 'DOPA PASS所有者だけの特別な見た目が手に入ります。' },
+/**
+ * [多言語対応ラウンド] ベネフィット本文(title/description)はt.pass.paywall.benefitsへ移動。
+ * ここにはi18n化しないアイコンと comingSoon フラグだけを、辞書側と同じ順序・同じ件数で残す。
+ */
+const VALUE_POINT_META: ValuePointMeta[] = [
+  { icon: '🤝' },
+  { icon: '👥' },
+  { icon: '❤️' },
+  { icon: '🚫' },
+  { icon: '📜' },
+  { icon: '📊' },
+  { icon: '☁️', comingSoon: true },
+  { icon: '🎨' },
+  { icon: '🏷️' },
+  { icon: '👑' },
 ]
 
 /**
@@ -89,30 +88,6 @@ const VALUE_POINTS: ValuePoint[] = [
  * 次に実機で失敗が再現した場合、画面の文言だけで原因を一意に特定できるようにする
  * （コード自体はPurchaseFailureReasonの型安全な値のみ――任意文字列や機密情報は出さない）。
  */
-function describePurchaseFailure(reason: PurchaseFailureReason): string {
-  const suffix = `（コード: ${reason}）`
-  switch (reason) {
-    case 'account_token_unavailable':
-      return `購入準備に失敗しました。通信状態を確認してもう一度お試しください${suffix}`
-    case 'native_purchase_failed':
-      return `購入処理に失敗しました。もう一度お試しください${suffix}`
-    case 'sign_in_required':
-      return `以前のご購入の確認にはサインインが必要です。プロフィール画面でサインイン後、下の「購入情報を復元」をお試しください${suffix}`
-    case 'network_error':
-    case 'apple_lookup_failed':
-    case 'not_configured':
-    case 'identity_deleted':
-    case 'token_mismatch':
-      return `購入の確認中に通信エラーが発生しました。少し時間を置いて、下の「購入情報を復元」をお試しください${suffix}`
-    case 'sandbox_not_allowed':
-      return `この購入はApple Sandbox環境のものと判定され、現在の設定では確認できませんでした。開発側の設定確認が必要です${suffix}`
-    case 'internal_error':
-      return `購入の確認処理中にサーバー側で問題が発生しました。開発側の設定確認が必要です。少し時間を置いて、下の「購入情報を復元」もお試しください${suffix}`
-    default:
-      return `購入を完了できませんでした。しばらくしてから「購入情報を復元」をお試しください${suffix}`
-  }
-}
-
 /**
  * [本番公開ラウンド] Web版Ver.6の一般公開に伴い、qaPaymentAdapter.startPurchaseを
  * 本番ビルドでは無効化した（qaPaymentAdapter.ts参照、無料でDOPA PASSが付与される穴を
@@ -124,6 +99,7 @@ function isRealPurchaseAvailable(): boolean {
 }
 
 export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props) {
+  const t = useT()
   const [adapter] = useState(() => selectPaymentAdapter())
   const [purchaseAvailable] = useState(isRealPurchaseAvailable)
   const appStoreUrl = getAppStoreUrl()
@@ -139,6 +115,10 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
   // StoreKitの実価格が取れた場合は常にそれを最終表示とする（上のクラス doc参照）。取れなければ既存の目安表示。
   const priceText = product?.displayPrice ?? `¥${fallbackPrice.toLocaleString()}`
   const isRealPrice = product?.displayPrice !== undefined
+  // [多言語対応ラウンド] 通常価格・割引額は常に¥建てでフォーマット済みの文字列として
+  // 翻訳関数へ渡す(実際の課金額priceTextには一切触れない、上記コメント群と同じ方針)。
+  const standardPriceText = `¥${DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}`
+  const discountAmountText = `¥${(DOPA_PASS_STANDARD_PRICE_YEN - DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN).toLocaleString()}`
 
   useEffect(() => {
     trackPassPaywallView(source)
@@ -170,7 +150,7 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
       return
     }
     trackPassPurchaseError(result.reason)
-    setErrorMessage(isRealPrice ? describePurchaseFailure(result.reason) : '購入を完了できませんでした（QA）')
+    setErrorMessage(isRealPrice ? t.pass.paywall.purchaseFailureMessage(result.reason) : t.pass.paywall.purchaseErrorQaFallback)
   }
 
   async function handleRestore() {
@@ -181,16 +161,16 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
     const result = await adapter.restorePurchases()
     setBusy(false)
     if (!result.ok) {
-      // [第2回post-QA統合ラウンド P0-2] 購入時のdescribePurchaseFailureと同じ理由で、
+      // [第2回post-QA統合ラウンド P0-2] 購入時のpurchaseFailureMessageと同じ理由で、
       // 復元失敗時も理由コードを表示する(以前は常に同じ汎用文言で握りつぶしていた)。
-      setRestoreMessage(`復元に失敗しました。もう一度お試しください（コード: ${result.reason}）`)
+      setRestoreMessage(t.pass.paywall.restoreFailureMessage(result.reason))
       return
     }
     if (result.restoredCount > 0) {
-      setRestoreMessage('購入情報を復元しました')
+      setRestoreMessage(t.pass.paywall.restoreSuccess)
       onPurchased()
     } else {
-      setRestoreMessage('復元できる購入情報が見つかりませんでした')
+      setRestoreMessage(t.pass.paywall.restoreNotFound)
     }
   }
 
@@ -203,7 +183,7 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
 
         {campaignActive && (
           <p className="rounded-full border border-amber-400/50 bg-amber-500/10 px-3 py-1 text-[11px] font-black text-amber-300">
-            発売記念価格・リリースから1か月限定（残り{daysLeft}日）
+            {t.pass.paywall.campaignBadge(daysLeft)}
           </p>
         )}
 
@@ -221,10 +201,10 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
             では当地の「通常価格」をこちらが把握できないため、誤った数字を出さない。
           */}
           {campaignActive && (!isRealPrice || product?.displayPrice?.includes('¥')) && (
-            <span className="text-sm font-bold text-white/30 line-through">通常価格¥{DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}</span>
+            <span className="text-sm font-bold text-white/30 line-through">{t.pass.paywall.standardPriceStrike(standardPriceText)}</span>
           )}
           <span className="text-4xl font-black text-white">{priceText}</span>
-          <span className="text-xs font-bold text-white/40">買い切り</span>
+          <span className="text-xs font-bold text-white/40">{t.pass.paywall.oneTimePriceSuffix}</span>
         </div>
 
         {/*
@@ -239,33 +219,35 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
         */}
         {campaignActive && (
           <p className="text-[11px] font-bold text-amber-200/80">
-            通常価格¥{DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}から¥
-            {(DOPA_PASS_STANDARD_PRICE_YEN - DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN).toLocaleString()}引きの発売キャンペーン中です
+            {t.pass.paywall.campaignDiscountLine(standardPriceText, discountAmountText)}
           </p>
         )}
-        <p className="text-[10px] font-bold text-white/40">サブスクリプションではありません。1回のお支払いで永久にご利用いただけます。</p>
+        <p className="text-[10px] font-bold text-white/40">{t.pass.paywall.notSubscriptionNotice}</p>
 
         {campaignActive && (
-          <p className="text-[11px] font-bold text-amber-200/80">今購入すると「初代ドパガキ」Titleが永久に付与されます</p>
+          <p className="text-[11px] font-bold text-amber-200/80">{t.pass.paywall.foundersTitleNotice}</p>
         )}
 
         <div className="w-full max-w-xs space-y-2">
-          {VALUE_POINTS.map((point) => (
-            <div key={point.title} className="flex items-start gap-2 rounded-xl bg-white/5 px-3 py-2.5">
-              <span aria-hidden="true" className="text-lg leading-none">
-                {point.icon}
-              </span>
-              <div className="flex-1 text-left">
-                <p className="flex items-center gap-1.5 text-xs font-black text-white">
-                  {point.title}
-                  {point.comingSoon && (
-                    <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-black text-white/50">COMING SOON</span>
-                  )}
-                </p>
-                <p className="text-[11px] leading-snug text-white/50">{point.description}</p>
+          {t.pass.paywall.benefits.map((benefit, index) => {
+            const meta = VALUE_POINT_META[index]
+            return (
+              <div key={benefit.title} className="flex items-start gap-2 rounded-xl bg-white/5 px-3 py-2.5">
+                <span aria-hidden="true" className="text-lg leading-none">
+                  {meta.icon}
+                </span>
+                <div className="flex-1 text-left">
+                  <p className="flex items-center gap-1.5 text-xs font-black text-white">
+                    {benefit.title}
+                    {meta.comingSoon && (
+                      <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-black text-white/50">COMING SOON</span>
+                    )}
+                  </p>
+                  <p className="text-[11px] leading-snug text-white/50">{benefit.description}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         {errorMessage && <p className="text-xs font-bold text-rose-300">{errorMessage}</p>}
@@ -278,27 +260,31 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
               disabled={busy}
               className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)] disabled:opacity-60"
             >
-              {busy ? '処理中…' : isRealPrice ? `${priceText} で購入` : `${priceText} で購入（QA）`}
+              {busy
+                ? t.pass.paywall.purchaseButtonBusy
+                : isRealPrice
+                  ? t.pass.paywall.purchaseButtonReal(priceText)
+                  : t.pass.paywall.purchaseButtonQa(priceText)}
             </button>
             <button onClick={() => void handleRestore()} disabled={busy} className="text-xs font-bold text-white/40 underline disabled:opacity-60">
-              購入情報を復元
+              {t.pass.paywall.restoreButtonLabel}
             </button>
             {!isRealPrice && (
               <p className="text-[9px] leading-tight text-white/25">
-                ※ Previewの検証用QA購入です。実際の決済は発生しません（iOSアプリでは実際のApp Store決済になります）。
+                {t.pass.paywall.qaPurchaseNotice}
               </p>
             )}
           </>
         ) : (
           <>
-            <p className="text-center text-[11px] font-bold text-white/50">現在、DOPA PASSのご購入はiOSアプリからのみご利用いただけます</p>
+            <p className="text-center text-[11px] font-bold text-white/50">{t.pass.paywall.iosOnlyNotice}</p>
             {appStoreUrl && (
               <a
                 href={appStoreUrl}
                 onClick={() => sfx.uiTap()}
                 className="w-full max-w-xs rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-center text-base font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)]"
               >
-                App Storeでドパガキを開く
+                {t.pass.paywall.openAppStoreButton}
               </a>
             )}
           </>

@@ -1,5 +1,10 @@
 import type { Dictionary } from '../dictionary'
 import { rankingZhHans } from '../sections/ranking.zh-Hans'
+import { heartZhHans } from '../sections/heart.zh-Hans'
+import { shareLandingZhHans } from '../sections/shareLanding.zh-Hans'
+import { navChromeZhHans } from '../sections/navChrome.zh-Hans'
+import { passZhHans } from '../sections/pass.zh-Hans'
+import { profileZhHans } from '../sections/profile.zh-Hans'
 
 export const zhHans: Dictionary = {
   common: {
@@ -30,4 +35,9 @@ export const zhHans: Dictionary = {
     friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS（${unreadCount}条未读）` : 'FRIENDS'),
   },
   ranking: rankingZhHans,
+  heart: heartZhHans,
+  shareLanding: shareLandingZhHans,
+  navChrome: navChromeZhHans,
+  pass: passZhHans,
+  profile: profileZhHans,
 }

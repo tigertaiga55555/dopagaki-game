@@ -1,3 +1,4 @@
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -25,6 +26,7 @@ interface Props {
  *   （App.tsx各画面の分岐）がこのコンポーネント自体を使わないことで保証する。
  */
 export function NavBar({ onBack, onHome }: Props) {
+  const t = useT()
   return (
     <div
       className="relative z-[70] flex w-full items-start justify-between px-4"
@@ -40,10 +42,10 @@ export function NavBar({ onBack, onHome }: Props) {
           onBack()
         }}
         className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold leading-none text-white/75 active:scale-90"
-        aria-label="戻る"
+        aria-label={t.common.back}
       >
         <span aria-hidden="true">←</span>
-        <span>戻る</span>
+        <span>{t.common.back}</span>
       </button>
       {onHome && (
         <button
@@ -52,10 +54,10 @@ export function NavBar({ onBack, onHome }: Props) {
             onHome()
           }}
           className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold leading-none text-white/75 active:scale-90"
-          aria-label="ホームへ戻る"
+          aria-label={t.navChrome.homeAriaLabel}
         >
           <span aria-hidden="true">⌂</span>
-          <span>ホーム</span>
+          <span>{t.navChrome.homeLabel}</span>
         </button>
       )}
     </div>

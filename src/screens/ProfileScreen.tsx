@@ -13,6 +13,7 @@ import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { composeCardFlourish, getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { getOwnedPassTitleIds, isPassTitleOwned } from '../payment/passTitleGrants'
 import { trackProfileView } from '../utils/analytics'
@@ -60,6 +61,7 @@ export function ProfileScreen({
   onOpenPassPaywall,
   onOpenAccount,
 }: Props) {
+  const t = useT()
   const [profile, setProfile] = useState(() => getProfile())
   const stats = localPlayerStatsRepository.getPlayerStats()
   const hasPass = qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS')
@@ -182,7 +184,7 @@ export function ProfileScreen({
           ) : equippedRegularTitle ? (
             <TitleBadge title={equippedRegularTitle} onClick={() => setDetailTitleId(profile.equippedTitleId)} />
           ) : (
-            <p className="text-xs font-bold tracking-widest text-white/40">称号未装備</p>
+            <p className="text-xs font-bold tracking-widest text-white/40">{t.profile.noTitleEquipped}</p>
           )}
 
           {/*
@@ -198,7 +200,12 @@ export function ProfileScreen({
           {hasPass && (
             <div className="flex w-full items-center justify-center gap-2">
               {profile.subTitleIds.map((id, index) => (
-                <SubTitleBadge key={index} titleId={id} slotLabel={index === 0 ? 'サブ1' : 'サブ2'} onClick={() => setDetailTitleId(id)} />
+                <SubTitleBadge
+                  key={index}
+                  titleId={id}
+                  slotLabel={index === 0 ? t.profile.screen.subSlotLabel1 : t.profile.screen.subSlotLabel2}
+                  onClick={() => setDetailTitleId(id)}
+                />
               ))}
             </div>
           )}
@@ -211,7 +218,7 @@ export function ProfileScreen({
               }}
               className="text-[10px] font-bold text-amber-300/80 underline"
             >
-              PASS限定Titleを装備する
+              {t.profile.screen.equipPassTitleButton}
             </button>
           )}
 
@@ -222,7 +229,7 @@ export function ProfileScreen({
             }}
             className="mt-1 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
           >
-            プロフィールを編集
+            {t.profile.screen.editProfileButton}
           </button>
 
           <button
@@ -232,20 +239,20 @@ export function ProfileScreen({
             }}
             className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
           >
-            アカウント連携
+            {t.profile.screen.accountLinkButton}
           </button>
         </div>
 
         {/* プレイヤー記録 */}
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
-          <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">プレイヤー記録</p>
-          <StatRow label="最高DOPA%" value={`${stats.maxDopaPercent}%`} />
-          <StatRow label="Endless 初級 BEST" value={`${stats.endlessBeginnerBest} STREAK`} />
-          <StatRow label="Endless 中級 BEST" value={`${stats.endlessIntermediateBest} STREAK`} />
-          <StatRow label="Endless 上級 BEST" value={`${stats.endlessAdvancedBest} STREAK`} />
-          <StatRow label="実績解除数" value={`${stats.achievementCount} / ${ACHIEVEMENT_DEFS.length}`} />
-          <StatRow label="世界対戦 累計勝利数" value={`${stats.worldBattleWins ?? 0}勝`} />
-          <StatRow label="世界対戦 最大連勝" value={`${stats.worldBattleMaxStreak ?? 0}連勝`} />
+          <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">{t.profile.stats.heading}</p>
+          <StatRow label={t.profile.stats.maxDopaPercent} value={`${stats.maxDopaPercent}%`} />
+          <StatRow label={t.profile.stats.endlessBeginnerBest} value={`${stats.endlessBeginnerBest} STREAK`} />
+          <StatRow label={t.profile.stats.endlessIntermediateBest} value={`${stats.endlessIntermediateBest} STREAK`} />
+          <StatRow label={t.profile.stats.endlessAdvancedBest} value={`${stats.endlessAdvancedBest} STREAK`} />
+          <StatRow label={t.profile.stats.achievementCount} value={`${stats.achievementCount} / ${ACHIEVEMENT_DEFS.length}`} />
+          <StatRow label={t.profile.stats.worldBattleWins} value={t.profile.stats.worldBattleWinsCount(stats.worldBattleWins ?? 0)} />
+          <StatRow label={t.profile.stats.worldBattleMaxStreak} value={t.profile.stats.worldBattleMaxStreakCount(stats.worldBattleMaxStreak ?? 0)} />
         </div>
 
         <div className="flex w-full max-w-xs flex-col gap-3">
@@ -257,7 +264,7 @@ export function ProfileScreen({
               }}
               className="w-full rounded-2xl border border-amber-400/50 bg-amber-500/10 py-3 text-sm font-black text-amber-300 active:scale-95"
             >
-              DOPA PASS 詳細分析
+              {t.profile.screen.passAnalyticsButton}
             </button>
           ) : (
             <button
@@ -267,7 +274,7 @@ export function ProfileScreen({
               }}
               className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 py-3.5 text-sm font-black text-black shadow-[0_6px_0_0_rgba(180,130,0,0.6)] active:translate-y-1 active:shadow-[0_2px_0_0_rgba(180,130,0,0.6)]"
             >
-              DOPA PASSについて見る
+              {t.profile.screen.passPaywallButton}
             </button>
           )}
           <button
@@ -295,7 +302,7 @@ export function ProfileScreen({
             }}
             className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-white/70 active:scale-95"
           >
-            作成したChallenge
+            {t.profile.screen.sentChallengesButton}
           </button>
           <button
             onClick={() => {
@@ -304,7 +311,7 @@ export function ProfileScreen({
             }}
             className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-white/70 active:scale-95"
           >
-            参加したChallenge
+            {t.profile.screen.participatedChallengesButton}
           </button>
         </div>
 
@@ -314,15 +321,15 @@ export function ProfileScreen({
             正しいオリジンに解決される）で開く。 */}
         <div className="flex w-full max-w-xs flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[11px] text-white/40">
           <a href={`${getApiOrigin()}/legal/terms`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
-            利用規約
+            {t.profile.screen.termsLink}
           </a>
           <span aria-hidden>・</span>
           <a href={`${getApiOrigin()}/legal/privacy`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
-            プライバシーポリシー
+            {t.profile.screen.privacyLink}
           </a>
           <span aria-hidden>・</span>
           <a href={`${getApiOrigin()}/support`} target="_blank" rel="noopener noreferrer" className="underline active:text-white/70">
-            お問い合わせ
+            {t.profile.screen.supportLink}
           </a>
         </div>
       </div>

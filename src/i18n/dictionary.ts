@@ -1,5 +1,10 @@
 import type { HomeModeId } from '../config/homeConfig'
 import type { RankingDict } from './sections/ranking'
+import type { HeartDict } from './sections/heart'
+import type { ShareLandingDict } from './sections/shareLanding'
+import type { NavChromeDict } from './sections/navChrome'
+import type { PassDict } from './sections/pass'
+import type { ProfileDict } from './sections/profile'
 
 /**
  * [多言語対応ラウンド] 翻訳辞書の一元管理ポイント(CEO指示「翻訳辞書を一元管理」)。
@@ -48,4 +53,9 @@ export interface Dictionary {
     friendsButtonLabel: (unreadCount: number) => string
   }
   ranking: RankingDict
+  heart: HeartDict
+  shareLanding: ShareLandingDict
+  navChrome: NavChromeDict
+  pass: PassDict
+  profile: ProfileDict
 }

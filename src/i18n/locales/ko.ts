@@ -1,5 +1,10 @@
 import type { Dictionary } from '../dictionary'
 import { rankingKo } from '../sections/ranking.ko'
+import { heartKo } from '../sections/heart.ko'
+import { shareLandingKo } from '../sections/shareLanding.ko'
+import { navChromeKo } from '../sections/navChrome.ko'
+import { passKo } from '../sections/pass.ko'
+import { profileKo } from '../sections/profile.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -30,4 +35,9 @@ export const ko: Dictionary = {
     friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS (읽지 않음 ${unreadCount}건)` : 'FRIENDS'),
   },
   ranking: rankingKo,
+  heart: heartKo,
+  shareLanding: shareLandingKo,
+  navChrome: navChromeKo,
+  pass: passKo,
+  profile: profileKo,
 }

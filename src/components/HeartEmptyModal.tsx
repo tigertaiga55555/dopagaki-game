@@ -7,6 +7,7 @@ import { localHeartRepository } from '../utils/heartRepository'
 import { canWatchRewardedAd, getRewardedAdViewsRemainingToday, recordRewardedAdViewed, recordRewardedAdViewedWithoutGrant } from '../utils/rewardedAdStorage'
 import { MockRewardedAd } from './MockRewardedAd'
 import { sfx } from '../utils/sound'
+import { useT } from '../i18n/LocaleContext'
 
 interface Props {
   /** 次の1回復までの残りミリ秒（既に0以上へ回復していた場合に備え、呼び出し元が開く直前の最新値を渡す）。 */
@@ -25,6 +26,7 @@ interface Props {
  * （1日3回まで、utils/rewardedAdStorage.ts）を追加した。
  */
 export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true, onOpenPassPaywall }: Props) {
+  const t = useT()
   const [etaMs, setEtaMs] = useState(initialEtaMs)
   const [watchingAd, setWatchingAd] = useState(false)
   const [granted, setGranted] = useState(false)
@@ -60,21 +62,21 @@ export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true
         <p className="mb-2 text-3xl" aria-hidden="true">
           💔
         </p>
-        <h2 className="mb-1 text-lg font-black text-white">ハートがありません</h2>
+        <h2 className="mb-1 text-lg font-black text-white">{t.heart.emptyTitle}</h2>
         <p className="mb-5 text-xs font-bold text-white/50">
-          次の回復まで
+          {t.heart.emptyNextRegenLabel}
           <br />
           <span className="text-2xl font-black tabular-nums text-rose-300">{formatMmSs(etaMs)}</span>
         </p>
         {granted ? (
-          <p className="mb-3 text-sm font-black text-emerald-300">+1 Heart 獲得しました</p>
+          <p className="mb-3 text-sm font-black text-emerald-300">{t.heart.heartGranted}</p>
         ) : canWatch ? (
           <button
             onClick={() => void handleWatchAd()}
             disabled={watchingAd}
             className="mb-3 w-full rounded-2xl bg-amber-500/90 py-3 text-sm font-black text-black active:scale-95 disabled:opacity-60"
           >
-            動画を見て +1 Heart（本日あと{getRewardedAdViewsRemainingToday()}回）
+            {t.heart.watchAdButton(getRewardedAdViewsRemainingToday())}
           </button>
         ) : null}
         {/* [post-QA統合ラウンド P2-10] HEARTが尽きて最も購入動機が高いこの画面にも、
@@ -87,7 +89,7 @@ export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true
             }}
             className="mb-3 w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3 text-sm font-black text-white active:scale-95"
           >
-            DOPA PASSで広告無し・無制限に
+            {t.heart.passUpsellButton}
           </button>
         )}
         <button
@@ -97,7 +99,7 @@ export function HeartEmptyModal({ initialEtaMs, onClose, canUseRewardedAd = true
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.heart.closeButton}
         </button>
       </div>
       {watchingAd && Capacitor.getPlatform() !== 'ios' && (

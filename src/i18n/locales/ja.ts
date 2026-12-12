@@ -1,5 +1,10 @@
 import type { Dictionary } from '../dictionary'
 import { rankingJa } from '../sections/ranking.ja'
+import { heartJa } from '../sections/heart.ja'
+import { shareLandingJa } from '../sections/shareLanding.ja'
+import { navChromeJa } from '../sections/navChrome.ja'
+import { passJa } from '../sections/pass.ja'
+import { profileJa } from '../sections/profile.ja'
 
 /**
  * [多言語対応ラウンド] 日本語は基準言語(canonical locale)——既存ユーザーの表示を1文字も
@@ -35,4 +40,9 @@ export const ja: Dictionary = {
     friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS（未読${unreadCount}件）` : 'FRIENDS'),
   },
   ranking: rankingJa,
+  heart: heartJa,
+  shareLanding: shareLandingJa,
+  navChrome: navChromeJa,
+  pass: passJa,
+  profile: profileJa,
 }
