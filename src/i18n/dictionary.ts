@@ -56,7 +56,7 @@ export interface Dictionary {
     autoOption: string
   }
   home: {
-    /** TITLE_TEXT.lines相当(見出し「ドパガキゲーム」自体はブランド名としてどの言語でも翻訳しない)。 */
+    /** TITLE_TEXT.lines相当。見出し自体は翻訳せず、gameDisplayName(locale)で日本語のみ「ドパガキゲーム」、他7言語は「DOPA GAME」を表示する(海外向け名称ラウンド、localeCodes.ts参照)。 */
     tagline: readonly [string, string]
     modeSub: Record<HomeModeId, string>
     bestScoreLine: (bestPercent: number) => string

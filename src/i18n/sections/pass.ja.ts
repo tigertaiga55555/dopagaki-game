@@ -8,6 +8,7 @@ export const passJa: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `通常価格${standardPriceText}から${discountAmountText}引きの発売キャンペーン中です`,
     notSubscriptionNotice: 'サブスクリプションではありません。1回のお支払いで永久にご利用いただけます。',
+    priceShownAtPurchaseNotice: '価格はApp Store内でお客様の地域の通貨にて表示されます。',
     foundersTitleNotice: '今購入すると「初代ドパガキ」Titleが永久に付与されます',
     benefits: [
       {

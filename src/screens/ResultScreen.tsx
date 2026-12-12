@@ -14,6 +14,7 @@ import { grantShareRewardIfEligible, localShareRewardRepository, SHARE_REWARD_DA
 import { shareResult, shareResultViaWebShare } from '../share/shareResult'
 import { trackChallengeCreated, trackResultView, trackShareClick, trackXShareClick, trackXShareRewardGranted } from '../utils/analytics'
 import { sfx } from '../utils/sound'
+import { useLocale } from '../i18n/LocaleContext'
 import type { ChallengeRecord } from '../challenge/types'
 import type { FinalResultV4 } from '../types'
 
@@ -36,6 +37,7 @@ interface Props {
 const TOAST_MS = 3200
 
 export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSent }: Props) {
+  const { locale } = useLocale()
   const [challengeBusy, setChallengeBusy] = useState(false)
   const [showChallengeInfo, setShowChallengeInfo] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -146,7 +148,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         </p>
       )}
 
-      <ResultCard result={result} />
+      <ResultCard result={result} locale={locale} />
 
       {!result.isFirstPlay && (
         <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-sm">

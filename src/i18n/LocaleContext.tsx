@@ -1,6 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Dictionary } from './dictionary'
-import { NATIVE_LOCALE_NAMES, SUPPORTED_LOCALES, type LocaleCode, type LocalePreference } from './localeCodes'
+import { gameDisplayName, NATIVE_LOCALE_NAMES, SUPPORTED_LOCALES, type LocaleCode, type LocalePreference } from './localeCodes'
 import { ja } from './locales/ja'
 import { en } from './locales/en'
 import { ko } from './locales/ko'
@@ -62,6 +62,14 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }),
     [locale, preference],
   )
+
+  // [海外向け名称ラウンド] index.html静的<title>はJS実行前のクローラー向けデフォルト(日本語)の
+  // ままにする(サーバー側ではどの訪問者がどの言語かを事前に知る手段が無いため)が、実際の
+  // ブラウザタブに表示されるタイトルは言語切替後に実態へ合わせて更新する。
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    document.title = `${gameDisplayName(locale)} | ${DICTIONARIES[locale].home.tagline[0]}`
+  }, [locale])
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
 }

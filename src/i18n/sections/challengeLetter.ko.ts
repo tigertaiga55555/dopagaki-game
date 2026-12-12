@@ -64,7 +64,7 @@ export const challengeLetterKo: ChallengeLetterDict = {
     shareButton: '공유하기',
     copyButton: 'URL 복사',
     copiedButton: '복사했습니다!',
-    shareDialogTitle: 'ドパガキゲーム 도전장',
+    shareDialogTitle: 'DOPA GAME 도전장',
     shareTextPercent: (nickname, modeLabel, score) => `${nickname}의 도전장! ${modeLabel}에서 ${score}%를 기록했다. 이 기록을 넘어봐!`,
     shareTextEndless: (nickname, difficultyLabel, score) => `${nickname}의 도전장! ENDLESS ${difficultyLabel}에서 ${score}연속을 기록했다. 뚫어볼래?`,
   },

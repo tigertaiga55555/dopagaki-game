@@ -8,6 +8,7 @@ export const passEn: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `Launch offer: ${discountAmountText} off the regular price of ${standardPriceText}`,
     notSubscriptionNotice: 'Not a subscription. Pay once and keep it forever.',
+    priceShownAtPurchaseNotice: 'Price will be shown in your local currency in the App Store.',
     foundersTitleNotice: 'Buy now and get the "Original Dopagaki" Title, yours forever',
     benefits: [
       {

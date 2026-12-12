@@ -8,6 +8,7 @@ export const passId: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `Promo peluncuran: diskon ${discountAmountText} dari harga normal ${standardPriceText}`,
     notSubscriptionNotice: 'Ini bukan langganan. Bayar sekali, pakai selamanya.',
+    priceShownAtPurchaseNotice: 'Harga akan ditampilkan dalam mata uang lokal Anda di App Store.',
     foundersTitleNotice: 'Beli sekarang dan dapatkan Title "Dopagaki Original" untuk selamanya',
     benefits: [
       {

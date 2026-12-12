@@ -1,4 +1,5 @@
 import { renderResultSharePng } from './shareCanvas'
+import type { LocaleCode } from '../i18n/localeCodes'
 import type { FinalResultV4 } from '../types'
 
 /**
@@ -13,8 +14,8 @@ import type { FinalResultV4 } from '../types'
  * （offscreen clone・box-shadow分離用のforCapture・キャプチャ用bleed paddingは全て不要になり
  * 削除済み）。
  */
-export async function captureResultCardPng(result: FinalResultV4): Promise<Blob> {
-  return renderResultSharePng(result)
+export async function captureResultCardPng(result: FinalResultV4, locale: LocaleCode = 'ja'): Promise<Blob> {
+  return renderResultSharePng(result, locale)
 }
 
 export function pngBlobToFile(blob: Blob, filename = 'dopagaki-result.png'): File {

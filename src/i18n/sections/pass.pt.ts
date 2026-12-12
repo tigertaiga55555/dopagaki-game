@@ -8,6 +8,7 @@ export const passPt: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `Promoção de lançamento: ${discountAmountText} de desconto sobre o preço normal de ${standardPriceText}`,
     notSubscriptionNotice: 'Não é uma assinatura. Pague uma única vez e use para sempre.',
+    priceShownAtPurchaseNotice: 'O preço será exibido na sua moeda local na App Store.',
     foundersTitleNotice: 'Compre agora e ganhe para sempre o Title "Dopagaki Original"',
     benefits: [
       {

@@ -67,7 +67,7 @@ export const challengeLetterEs: ChallengeLetterDict = {
     shareButton: 'Compartir',
     copyButton: 'Copiar URL',
     copiedButton: '¡Copiado!',
-    shareDialogTitle: 'ドパガキゲーム Desafío',
+    shareDialogTitle: 'DOPA GAME Desafío',
     shareTextPercent: (nickname, modeLabel, score) => `¡Desafío de ${nickname}! Logró ${score}% en ${modeLabel}. ¡A ver si lo superas!`,
     shareTextEndless: (nickname, difficultyLabel, score) =>
       `¡Desafío de ${nickname}! Logró una racha de ${score} en ENDLESS ${difficultyLabel}. ¿Puedes superarlo?`,

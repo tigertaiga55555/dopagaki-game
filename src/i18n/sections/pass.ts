@@ -34,6 +34,12 @@ export interface PassDict {
     campaignDiscountLine: (standardPriceText: string, discountAmountText: string) => string
     /** サブスクリプションではなく買い切りであることの明示。 */
     notSubscriptionNotice: string
+    /**
+     * [海外向け名称ラウンド] Web版でStoreKitの実価格(現地通貨)を取得できず、かつ表示言語が
+     * 日本語以外の場合に、固定の円価格の代わりに表示する文言(「価格はApp内で表示されます」
+     * 等)。日本語は既存どおり円建ての目安価格をそのまま表示し続けるため、この文言は使わない。
+     */
+    priceShownAtPurchaseNotice: string
     /** キャンペーン中購入で「初代ドパガキ」Titleが付与される旨の案内。 */
     foundersTitleNotice: string
     /** ベネフィット一覧。日本語原文と同じ件数・同じ順序を維持する。 */

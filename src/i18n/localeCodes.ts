@@ -31,3 +31,13 @@ export const EXISTING_USER_DEFAULT_LOCALE: LocaleCode = 'ja'
 export function isSupportedLocale(value: unknown): value is LocaleCode {
   return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value)
 }
+
+/**
+ * [海外向け名称ラウンド] CEO決定: 海外向けの正式ゲーム名称は「DOPA GAME」。日本語設定時のみ
+ * 「ドパガキゲーム」のまま、それ以外の7言語は全て「DOPA GAME」で統一する(翻訳しない固有名詞)。
+ * ブランド表記が必要な全箇所(Home見出し・結果カード・共有文・シェアリンク誘導画面・
+ * Webページタイトル/OGP)はこの1関数を参照点とする。
+ */
+export function gameDisplayName(locale: LocaleCode): string {
+  return locale === 'ja' ? 'ドパガキゲーム' : 'DOPA GAME'
+}
