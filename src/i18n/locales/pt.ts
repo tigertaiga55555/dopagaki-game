@@ -5,6 +5,7 @@ import { shareLandingPt } from '../sections/shareLanding.pt'
 import { navChromePt } from '../sections/navChrome.pt'
 import { passPt } from '../sections/pass.pt'
 import { profilePt } from '../sections/profile.pt'
+import { challengeGamePt } from '../sections/challengeGame.pt'
 
 export const pt: Dictionary = {
   common: {
@@ -40,4 +41,5 @@ export const pt: Dictionary = {
   navChrome: navChromePt,
   pass: passPt,
   profile: profilePt,
+  challengeGame: challengeGamePt,
 }

@@ -279,7 +279,12 @@ describe('[最終監査での修正] validateRankingSubmitFields (POST /api/rank
   it('妥当なnickname/avatar/equippedTitleIdを受理し、avatarをJSON文字列化する', () => {
     const result = validateRankingSubmitFields({ nickname: 'テスト太郎', avatar: { kind: 'preset', iconId: 'bolt' }, equippedTitleId: null })
     expect(result.ok).toBe(true)
-    expect(result.value).toEqual({ nickname: 'テスト太郎', avatarJson: JSON.stringify({ kind: 'preset', iconId: 'bolt' }), equippedTitleId: null })
+    expect(result.value).toEqual({
+      nickname: 'テスト太郎',
+      avatarJson: JSON.stringify({ kind: 'preset', iconId: 'bolt' }),
+      equippedTitleId: null,
+      countryCode: null,
+    })
   })
 
   it('nicknameが空・41文字超・非文字列なら拒否する', () => {

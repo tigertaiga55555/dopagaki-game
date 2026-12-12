@@ -5,6 +5,7 @@ import { shareLandingId } from '../sections/shareLanding.id'
 import { navChromeId } from '../sections/navChrome.id'
 import { passId } from '../sections/pass.id'
 import { profileId } from '../sections/profile.id'
+import { challengeGameId } from '../sections/challengeGame.id'
 
 export const id: Dictionary = {
   common: {
@@ -40,4 +41,5 @@ export const id: Dictionary = {
   navChrome: navChromeId,
   pass: passId,
   profile: profileId,
+  challengeGame: challengeGameId,
 }

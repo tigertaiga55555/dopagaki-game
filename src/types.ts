@@ -459,6 +459,12 @@ export interface PlayerProfile {
    * サブ枠への装備をガードする）。
    */
   subTitleIds: [TitleId | null, TitleId | null]
+  /**
+   * [国・地域設定ラウンド] ISO 3166-1 alpha-2コード（i18n/countryCodes.ts）。自己申告・
+   * 任意項目(CEO指示)——初期状態は常にnull(未設定)で、設定しても国旗を表示しない。
+   * GPS/IPアドレスによる自動検出は行わない。表示言語(i18n/localeCodes.ts)とは完全に独立。
+   */
+  countryCode: string | null
   createdAt: number
 }
 

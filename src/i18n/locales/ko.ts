@@ -5,6 +5,7 @@ import { shareLandingKo } from '../sections/shareLanding.ko'
 import { navChromeKo } from '../sections/navChrome.ko'
 import { passKo } from '../sections/pass.ko'
 import { profileKo } from '../sections/profile.ko'
+import { challengeGameKo } from '../sections/challengeGame.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -40,4 +41,5 @@ export const ko: Dictionary = {
   navChrome: navChromeKo,
   pass: passKo,
   profile: profileKo,
+  challengeGame: challengeGameKo,
 }

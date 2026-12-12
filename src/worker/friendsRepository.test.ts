@@ -8,6 +8,7 @@ function fakeProfile(nickname: string): PublicProfileSnapshot {
     nickname,
     avatar: { kind: 'preset', iconId: 'star' },
     equippedTitleId: null,
+    countryCode: null,
     hasDopaPass: false,
     bestDopaPercent: 100,
     endlessBeginnerBest: 10,

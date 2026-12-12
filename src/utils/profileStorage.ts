@@ -1,5 +1,6 @@
 import { buildDefaultNickname, DEFAULT_ICON_ID, NICKNAME_MAX_LENGTH, PRESET_ICONS } from '../config/profileConfig'
 import { isTitleUnlocked } from './achievementStorage'
+import { isValidCountryCode } from '../i18n/countryCodes'
 import type { AvatarRef, PlayerId, PlayerProfile, PresetIconId, TitleId } from '../types'
 
 /**
@@ -110,6 +111,7 @@ function createDefaultProfile(playerId: PlayerId): PlayerProfile {
     avatar: DEFAULT_AVATAR,
     equippedTitleId: null,
     subTitleIds: [null, null],
+    countryCode: null,
     createdAt: Date.now(),
   }
 }
@@ -159,6 +161,7 @@ export function getProfile(): PlayerProfile {
     avatar: resolveAvatar(stored),
     equippedTitleId: typeof stored.equippedTitleId === 'string' ? stored.equippedTitleId : null,
     subTitleIds,
+    countryCode: isValidCountryCode(stored.countryCode) ? stored.countryCode : null,
     createdAt: typeof stored.createdAt === 'number' ? stored.createdAt : Date.now(),
   }
   return merged
@@ -206,6 +209,18 @@ export function updateNickname(rawNickname: string): PlayerProfile {
 export function updateIcon(iconId: PresetIconId): PlayerProfile {
   const profile = getProfile()
   const next: PlayerProfile = { ...profile, avatar: { kind: 'preset', iconId } }
+  saveProfile(next)
+  return next
+}
+
+/**
+ * [国・地域設定ラウンド] 国・地域を設定/変更する。nullを渡すと「未設定」に戻せる
+ * （CEO指示「いつでも変更可能」「初期状態は未設定」）。無効なコードはnullとして保存する
+ * （CountryPickerModal側は既に検証済みのコードしか渡さない前提だが、二重に安全を取る）。
+ */
+export function updateCountryCode(countryCode: string | null): PlayerProfile {
+  const profile = getProfile()
+  const next: PlayerProfile = { ...profile, countryCode: countryCode !== null && isValidCountryCode(countryCode) ? countryCode : null }
   saveProfile(next)
   return next
 }

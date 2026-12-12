@@ -115,6 +115,8 @@ export interface SubmitSoloRunInput {
   nickname: string
   avatarJson: string
   equippedTitleId: string | null
+  /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定可(CEO指示)。 */
+  countryCode: string | null
 }
 
 export type SubmitSoloRunResult =
@@ -169,7 +171,18 @@ export async function submitSoloRun(db: D1Database, auth: AuthContext, input: Su
 
   await db.prepare(`INSERT INTO ranking_submission_log (identity_key, submitted_at) VALUES (?, ?)`).bind(identityKey, nowMs).run()
 
-  const result = await upsertRankingBestIfHigher(db, auth, identityKey, input.category, input.value, input.nickname, input.avatarJson, input.equippedTitleId, nowMs)
+  const result = await upsertRankingBestIfHigher(
+    db,
+    auth,
+    identityKey,
+    input.category,
+    input.value,
+    input.nickname,
+    input.avatarJson,
+    input.equippedTitleId,
+    input.countryCode,
+    nowMs,
+  )
   return { ok: true, isNewBest: result.isNewBest, value: result.value }
 }
 
@@ -186,6 +199,7 @@ async function upsertRankingBestIfHigher(
   nickname: string,
   avatarJson: string,
   equippedTitleId: string | null,
+  countryCode: string | null,
   nowMs: number,
 ): Promise<{ isNewBest: boolean; value: number }> {
   const existing = await db
@@ -203,14 +217,15 @@ async function upsertRankingBestIfHigher(
     const passState = await getPassState(db, auth)
     await db
       .prepare(
-        `INSERT INTO ranking_best (identity_key, category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO ranking_best (identity_key, category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(identity_key, category_id) DO UPDATE SET
            value = excluded.value, achieved_at = excluded.achieved_at, nickname = excluded.nickname,
            avatar_json = excluded.avatar_json, equipped_title_id = excluded.equipped_title_id,
+           country_code = excluded.country_code,
            has_dopa_pass = excluded.has_dopa_pass, updated_at = excluded.updated_at`,
       )
-      .bind(identityKey, category, value, nowMs, nickname, avatarJson, equippedTitleId, passState.owned ? 1 : 0, nowMs)
+      .bind(identityKey, category, value, nowMs, nickname, avatarJson, equippedTitleId, countryCode, passState.owned ? 1 : 0, nowMs)
       .run()
   }
   return { isNewBest, value: isNewBest ? value : existing!.value }
@@ -222,6 +237,8 @@ export interface MigrateLegacyBestInput {
   nickname: string
   avatarJson: string
   equippedTitleId: string | null
+  /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定可(CEO指示)。 */
+  countryCode: string | null
 }
 
 export type MigrateLegacyBestResult =
@@ -282,7 +299,18 @@ export async function migrateLegacyBest(db: D1Database, auth: AuthContext, input
     return { ok: false, reason: 'already_migrated' }
   }
 
-  const result = await upsertRankingBestIfHigher(db, auth, identityKey, input.category, input.value, input.nickname, input.avatarJson, input.equippedTitleId, nowMs)
+  const result = await upsertRankingBestIfHigher(
+    db,
+    auth,
+    identityKey,
+    input.category,
+    input.value,
+    input.nickname,
+    input.avatarJson,
+    input.equippedTitleId,
+    input.countryCode,
+    nowMs,
+  )
 
   if (result.isNewBest) {
     await db
@@ -301,6 +329,8 @@ export interface RankingEntry {
   nickname: string
   avatarJson: string
   equippedTitleId: string | null
+  /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定の場合null(CEO指示)。 */
+  countryCode: string | null
   /** [ランキング×プロフィール連携ラウンド] DOPA PASS所有者のアイコンを金枠で囲むためのフラグ。 */
   hasDopaPass: boolean
   achievedAt: number
@@ -363,9 +393,9 @@ export async function getSoloTop(db: D1Database, category: string, limit: number
   )
   const query =
     floorValue === null
-      ? `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass
+      ? `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass
        FROM ranking_best WHERE category_id = ? ORDER BY value DESC, achieved_at ASC`
-      : `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass
+      : `SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass
        FROM ranking_best WHERE category_id = ? AND value >= ? ORDER BY value DESC, achieved_at ASC`
   const binds = floorValue === null ? [category] : [category, floorValue]
   const { results } = await db
@@ -378,6 +408,7 @@ export async function getSoloTop(db: D1Database, category: string, limit: number
       nickname: string
       avatar_json: string
       equipped_title_id: string | null
+      country_code: string | null
       has_dopa_pass: number
     }>()
   return assignRanks(
@@ -388,6 +419,7 @@ export async function getSoloTop(db: D1Database, category: string, limit: number
       nickname: r.nickname,
       avatarJson: r.avatar_json,
       equippedTitleId: r.equipped_title_id,
+      countryCode: r.country_code,
       hasDopaPass: r.has_dopa_pass === 1,
     })),
   )
@@ -443,6 +475,7 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
     .prepare(
       `SELECT s.player_id as player_id, s.${column} as value, s.updated_at as achieved_at,
               p.nickname as nickname, p.avatar_json as avatar_json, p.equipped_title_id as equipped_title_id,
+              p.country_code as country_code,
               CASE WHEN ad.account_id IS NOT NULL THEN (ae.account_id IS NOT NULL) ELSE (de.player_id IS NOT NULL) END as has_dopa_pass
        FROM player_battle_stats s
        LEFT JOIN player_public_profiles p ON p.player_id = s.player_id
@@ -460,6 +493,7 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
       nickname: string | null
       avatar_json: string | null
       equipped_title_id: string | null
+      country_code: string | null
       has_dopa_pass: number | null
     }>()
   return assignRanks(
@@ -470,6 +504,7 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
       nickname: r.nickname ?? '(名前未設定)',
       avatarJson: r.avatar_json ?? '{}',
       equippedTitleId: r.equipped_title_id,
+      countryCode: r.country_code,
       hasDopaPass: r.has_dopa_pass === 1,
     })),
   )
@@ -530,16 +565,16 @@ async function battleValueAndRank(db: D1Database, playerIds: string[], category:
 async function mostRecentPublicProfile(
   db: D1Database,
   playerIds: string[],
-): Promise<{ nickname: string; avatar_json: string; equipped_title_id: string | null } | null> {
+): Promise<{ nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null } | null> {
   if (playerIds.length === 0) return null
   const placeholders = playerIds.map(() => '?').join(',')
   return db
     .prepare(
-      `SELECT nickname, avatar_json, equipped_title_id FROM player_public_profiles
+      `SELECT nickname, avatar_json, equipped_title_id, country_code FROM player_public_profiles
        WHERE player_id IN (${placeholders}) ORDER BY updated_at DESC LIMIT 1`,
     )
     .bind(...playerIds)
-    .first<{ nickname: string; avatar_json: string; equipped_title_id: string | null }>()
+    .first<{ nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null }>()
 }
 
 /** [ランキング×プロフィール連携ラウンド2] identityKeyから、getPassState()を再利用するためだけのAuthContext相当値を組み立てる（本人の認証とは無関係、他人の識別子からの変換専用）。 */
@@ -552,6 +587,7 @@ export interface RankingProfile {
   nickname: string | null
   avatarJson: string | null
   equippedTitleId: string | null
+  countryCode: string | null
   hasDopaPass: boolean
   categories: Record<string, MyRankResult>
 }
@@ -587,6 +623,7 @@ export async function getRankingProfile(db: D1Database, identityKey: string): Pr
     nickname: profile?.nickname ?? null,
     avatarJson: profile?.avatar_json ?? null,
     equippedTitleId: profile?.equipped_title_id ?? null,
+    countryCode: profile?.country_code ?? null,
     hasDopaPass: passState.owned,
     categories,
   }
@@ -611,7 +648,9 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
   const deviceKey = `device:${playerId}`
   const accountKey = `account:${accountId}`
   const { results } = await db
-    .prepare(`SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass FROM ranking_best WHERE identity_key = ?`)
+    .prepare(
+      `SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass FROM ranking_best WHERE identity_key = ?`,
+    )
     .bind(deviceKey)
     .all<{
       category_id: string
@@ -620,6 +659,7 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
       nickname: string
       avatar_json: string
       equipped_title_id: string | null
+      country_code: string | null
       has_dopa_pass: number
     }>()
 
@@ -633,14 +673,26 @@ export async function mergeDeviceRankingIntoAccount(db: D1Database, playerId: st
     if (accountRow && accountRow.value >= row.value) continue
     await db
       .prepare(
-        `INSERT INTO ranking_best (identity_key, category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO ranking_best (identity_key, category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(identity_key, category_id) DO UPDATE SET
            value = excluded.value, achieved_at = excluded.achieved_at, nickname = excluded.nickname,
            avatar_json = excluded.avatar_json, equipped_title_id = excluded.equipped_title_id,
+           country_code = excluded.country_code,
            has_dopa_pass = excluded.has_dopa_pass, updated_at = excluded.updated_at`,
       )
-      .bind(accountKey, row.category_id, row.value, row.achieved_at, row.nickname, row.avatar_json, row.equipped_title_id, row.has_dopa_pass, nowMs)
+      .bind(
+        accountKey,
+        row.category_id,
+        row.value,
+        row.achieved_at,
+        row.nickname,
+        row.avatar_json,
+        row.equipped_title_id,
+        row.country_code,
+        row.has_dopa_pass,
+        nowMs,
+      )
       .run()
   }
 

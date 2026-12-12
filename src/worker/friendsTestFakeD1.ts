@@ -13,6 +13,7 @@ interface ProfileRow {
   nickname: string
   avatar_json: string
   equipped_title_id: string | null
+  country_code: string | null
   has_dopa_pass: number
   best_dopa_percent: number
   endless_beginner_best: number
@@ -63,6 +64,7 @@ export function createFriendsFakeD1Database() {
             nickname,
             avatarJson,
             equippedTitleId,
+            countryCode,
             hasDopaPass,
             bestDopaPercent,
             endlessBeginnerBest,
@@ -71,12 +73,13 @@ export function createFriendsFakeD1Database() {
             worldBattleWins,
             achievementCount,
             updatedAt,
-          ] = boundValues as [string, string, string, string | null, number, number, number, number, number, number, number, number]
+          ] = boundValues as [string, string, string, string | null, string | null, number, number, number, number, number, number, number, number]
           profiles.set(playerId, {
             player_id: playerId,
             nickname,
             avatar_json: avatarJson,
             equipped_title_id: equippedTitleId,
+            country_code: countryCode,
             has_dopa_pass: hasDopaPass,
             best_dopa_percent: bestDopaPercent,
             endless_beginner_best: endlessBeginnerBest,

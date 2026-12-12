@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import type { Dictionary } from '../i18n/dictionary'
 import { Challenge500QaPanel } from '../dev/Challenge500QaPanel'
 import { Challenge500AmbientFX } from '../components/Challenge500AmbientFX'
 import { Challenge500CorrectFx, type Challenge500CorrectFxHandle } from '../components/Challenge500CorrectFx'
@@ -138,6 +140,7 @@ type ClearBeat = 'first' | 'blackout' | 'second' | null
  * 4.5秒→3.8秒へ調整済み（このファイルは値を参照するだけ）。
  */
 export function Challenge500Screen({ onFinish, onQuit, qaMode = false, replayQuestions }: Props) {
+  const t = useT()
   const [finalState, setFinalState] = useState<Challenge500State | null>(null)
   const { snapshot, start, handleResult, jumpTo, getRecordedProblemSet, getPerformanceStats } = useChallenge500((state) => setFinalState(state), {
     qaMode,
@@ -390,7 +393,7 @@ export function Challenge500Screen({ onFinish, onQuit, qaMode = false, replayQue
       <QuitButton onQuit={onQuit} />
 
       <div className="relative z-30 flex items-start justify-between px-5 pt-3 pb-1">
-        <p className="text-[10px] font-bold tracking-widest text-white/40">限界突破チャレンジ</p>
+        <p className="text-[10px] font-bold tracking-widest text-white/40">{t.challengeGame.play.topLabel}</p>
         <div className="text-right">
           <p className="text-[10px] font-bold tracking-widest text-white/50">DOPA</p>
           <p ref={dopaTextRef} className={`text-4xl font-black tabular-nums ${dopaColorClass}`}>
@@ -403,7 +406,7 @@ export function Challenge500Screen({ onFinish, onQuit, qaMode = false, replayQue
 
       {snapshot.state.floor > CHALLENGE500_CONFIG.startPercent && !checkpointBeat && (
         <p className="relative z-30 text-center text-[11px] font-black text-emerald-300">
-          CHECKPOINT {snapshot.state.floor}% 確保済み
+          {t.challengeGame.play.checkpointSecured(snapshot.state.floor)}
         </p>
       )}
 
@@ -421,9 +424,9 @@ export function Challenge500Screen({ onFinish, onQuit, qaMode = false, replayQue
           </div>
         )}
 
-        {checkpointBeat && <CheckpointOverlay beat={checkpointBeat} />}
+        {checkpointBeat && <CheckpointOverlay beat={checkpointBeat} t={t} />}
 
-        {showFinalQuestionBeat && <FinalQuestion490Overlay />}
+        {showFinalQuestionBeat && <FinalQuestion490Overlay t={t} />}
 
         {finalState && (
           <Clear500Overlay beat={clearBeat} finalState={finalState} />
@@ -459,11 +462,11 @@ export function Challenge500Screen({ onFinish, onQuit, qaMode = false, replayQue
  * CHECKPOINT_400_MS > CHECKPOINT_300_MS）、画面シェイクも強い（triggerShake(true)）。
  * 色だけに依存しないよう、情報は文字そのものでも伝える。
  */
-function CheckpointOverlay({ beat }: { beat: 'flash300' | 'flash400' }) {
+function CheckpointOverlay({ beat, t }: { beat: 'flash300' | 'flash400'; t: Dictionary }) {
   const is400 = beat === 'flash400'
   const percent = is400 ? 400 : 300
   const title = is400 ? 'DANGER ZONE' : 'OVERLOAD'
-  const hint = is400 ? 'ここから1 MISSで終了。あと100%——' : '下線反転、最大2箇所——'
+  const hint = is400 ? t.challengeGame.play.checkpoint400Hint : t.challengeGame.play.checkpoint300Hint
   const colorRgb = is400 ? '239, 68, 68' : '56, 214, 255'
   return (
     <>
@@ -496,14 +499,14 @@ function CheckpointOverlay({ beat }: { beat: 'flash300' | 'flash400' }) {
  * LimitErrorOverlay（components/OverdriveFx.tsx）と同じ「黒背景＋amber glitch＋
  * 警告色の文字」という既存の緊張感トーンを再利用する。長い説明文は出さない。
  */
-function FinalQuestion490Overlay() {
+function FinalQuestion490Overlay({ t }: { t: Dictionary }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/85">
       <div className="anim-glitch absolute inset-0 bg-amber-400" />
       <p className="anim-pop relative text-3xl font-black tracking-[0.15em] text-red-400 drop-shadow-[0_0_20px_rgba(248,113,113,0.8)]">
         FINAL QUESTION
       </p>
-      <p className="anim-pop relative text-xl font-black tracking-widest text-white/90">あと1問</p>
+      <p className="anim-pop relative text-xl font-black tracking-widest text-white/90">{t.challengeGame.play.finalQuestionHint}</p>
     </div>
   )
 }

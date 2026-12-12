@@ -15,6 +15,7 @@ interface ProfileRow {
   nickname: string
   avatar_json: string
   equipped_title_id: string | null
+  country_code: string | null
   has_dopa_pass: number
   best_dopa_percent: number
   endless_beginner_best: number
@@ -30,6 +31,7 @@ function rowToProfile(row: ProfileRow): PublicProfileSnapshot {
     nickname: row.nickname,
     avatar: JSON.parse(row.avatar_json),
     equippedTitleId: row.equipped_title_id,
+    countryCode: row.country_code,
     hasDopaPass: row.has_dopa_pass === 1,
     bestDopaPercent: row.best_dopa_percent,
     endlessBeginnerBest: row.endless_beginner_best,
@@ -125,14 +127,15 @@ export function createD1FriendsRepository(db: D1Database): FriendsRepository {
       await db
         .prepare(
           `INSERT INTO player_public_profiles
-             (player_id, nickname, avatar_json, equipped_title_id, has_dopa_pass, best_dopa_percent,
+             (player_id, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass, best_dopa_percent,
               endless_beginner_best, endless_intermediate_best, endless_advanced_best, world_battle_wins,
               achievement_count, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (player_id) DO UPDATE SET
              nickname = excluded.nickname,
              avatar_json = excluded.avatar_json,
              equipped_title_id = excluded.equipped_title_id,
+             country_code = excluded.country_code,
              has_dopa_pass = excluded.has_dopa_pass,
              best_dopa_percent = excluded.best_dopa_percent,
              endless_beginner_best = excluded.endless_beginner_best,
@@ -147,6 +150,7 @@ export function createD1FriendsRepository(db: D1Database): FriendsRepository {
           profile.nickname,
           JSON.stringify(profile.avatar),
           profile.equippedTitleId,
+          profile.countryCode,
           profile.hasDopaPass ? 1 : 0,
           profile.bestDopaPercent,
           profile.endlessBeginnerBest,

@@ -5,6 +5,7 @@ import type { ShareLandingDict } from './sections/shareLanding'
 import type { NavChromeDict } from './sections/navChrome'
 import type { PassDict } from './sections/pass'
 import type { ProfileDict } from './sections/profile'
+import type { ChallengeGameDict } from './sections/challengeGame'
 
 /**
  * [多言語対応ラウンド] 翻訳辞書の一元管理ポイント(CEO指示「翻訳辞書を一元管理」)。
@@ -58,4 +59,5 @@ export interface Dictionary {
   navChrome: NavChromeDict
   pass: PassDict
   profile: ProfileDict
+  challengeGame: ChallengeGameDict
 }

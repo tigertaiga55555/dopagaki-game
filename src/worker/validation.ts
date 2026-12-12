@@ -1,5 +1,6 @@
 import { PRESET_ICONS } from '../config/profileConfig'
 import { TITLE_DEFS } from '../config/titles'
+import { isValidCountryCode } from '../i18n/countryCodes'
 import type {
   ChallengeConditions,
   ChallengeMode,
@@ -209,7 +210,7 @@ export function isValidChallengeId(id: string): boolean {
 
 export interface RankingSubmitFieldsResult {
   ok: boolean
-  value?: { nickname: string; avatarJson: string; equippedTitleId: string | null }
+  value?: { nickname: string; avatarJson: string; equippedTitleId: string | null; countryCode: string | null }
   message?: string
 }
 
@@ -224,7 +225,12 @@ export interface RankingSubmitFieldsResult {
  * 送ってD1の行サイズを肥大化させられる、の2つが可能だった。既存のvalidateCreateChallengeInput
  * と全く同じ検証関数（isNonEmptyString/validateAvatar/isValidEquippedTitle）をそのまま流用する。
  */
-export function validateRankingSubmitFields(raw: { nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown }): RankingSubmitFieldsResult {
+export function validateRankingSubmitFields(raw: {
+  nickname?: unknown
+  avatar?: unknown
+  equippedTitleId?: unknown
+  countryCode?: unknown
+}): RankingSubmitFieldsResult {
   if (!isNonEmptyString(raw.nickname, MAX_NICKNAME_LENGTH)) {
     return { ok: false, message: 'nickname is invalid' }
   }
@@ -235,12 +241,17 @@ export function validateRankingSubmitFields(raw: { nickname?: unknown; avatar?: 
   if (!isValidEquippedTitle(equippedTitleId)) {
     return { ok: false, message: 'equippedTitleId must be a known title id or null' }
   }
+  // [国・地域設定ラウンド] 自己申告で偽装の実害が無いため拒否はしない——ISO 3166-1 alpha-2の
+  // 既知コードでなければ黙ってnull(未設定)へ正規化するだけ(他の列と同じ方針、index.ts
+  // handleUpsertPublicProfileのコメント参照)。
+  const countryCode = isValidCountryCode(raw.countryCode) ? raw.countryCode : null
   return {
     ok: true,
     value: {
       nickname: raw.nickname,
       avatarJson: JSON.stringify(raw.avatar),
       equippedTitleId,
+      countryCode,
     },
   }
 }

@@ -46,7 +46,15 @@ export function createAuthFakeD1Database() {
   // [オンラインランキング正式実装]
   const rankingBest = new Map<
     string,
-    { value: number; achieved_at: number; nickname: string; avatar_json: string; equipped_title_id: string | null; has_dopa_pass: number }
+    {
+      value: number
+      achieved_at: number
+      nickname: string
+      avatar_json: string
+      equipped_title_id: string | null
+      country_code: string | null
+      has_dopa_pass: number
+    }
   >() // key: `${identity_key}::${category_id}`
   const rankingRunTokens = new Map<string, { identity_key: string; category_id: string; issued_at: number; expires_at: number; consumed_at: number | null }>()
   const rankingSubmissionLog: { identity_key: string; submitted_at: number }[] = []
@@ -61,7 +69,10 @@ export function createAuthFakeD1Database() {
   // player_id -> player_public_profilesのニックネーム/アイコン/称号スナップショット
   // （既存のpublicProfiles Setは削除確認用の「存在するか」だけのフラグ管理のため、
   // 中身の値が要るこちらは別のMapとして持つ）。
-  const publicProfileSnapshots = new Map<string, { nickname: string; avatar_json: string; equipped_title_id: string | null; updated_at: number }>()
+  const publicProfileSnapshots = new Map<
+    string,
+    { nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null; updated_at: number }
+  >()
 
   function prepare(query: string) {
     let boundValues: unknown[] = []
@@ -359,13 +370,14 @@ export function createAuthFakeD1Database() {
           return { success: true, meta: {} }
         }
         if (query.startsWith('INSERT INTO ranking_best')) {
-          const [identityKey, categoryId, value, achievedAt, nickname, avatarJson, equippedTitleId, hasDopaPass] = boundValues as [
+          const [identityKey, categoryId, value, achievedAt, nickname, avatarJson, equippedTitleId, countryCode, hasDopaPass] = boundValues as [
             string,
             string,
             number,
             number,
             string,
             string,
+            string | null,
             string | null,
             number,
           ]
@@ -375,6 +387,7 @@ export function createAuthFakeD1Database() {
             nickname,
             avatar_json: avatarJson,
             equipped_title_id: equippedTitleId,
+            country_code: countryCode,
             has_dopa_pass: hasDopaPass,
           })
           return { success: true, meta: {} }
@@ -639,13 +652,18 @@ export function createAuthFakeD1Database() {
             const value = aggFn === 'SUM' ? values.reduce((a, b) => a + b, 0) : Math.max(...values)
             return { value } as unknown as T
           }
-          if (query.startsWith('SELECT nickname, avatar_json, equipped_title_id FROM player_public_profiles')) {
+          if (query.startsWith('SELECT nickname, avatar_json, equipped_title_id, country_code FROM player_public_profiles')) {
             const playerIds = boundValues as string[]
             const rows = playerIds.map((pid) => publicProfileSnapshots.get(pid)).filter((r): r is NonNullable<typeof r> => !!r)
             if (rows.length === 0) return null
             rows.sort((a, b) => b.updated_at - a.updated_at)
             const top = rows[0]
-            return { nickname: top.nickname, avatar_json: top.avatar_json, equipped_title_id: top.equipped_title_id } as unknown as T
+            return {
+              nickname: top.nickname,
+              avatar_json: top.avatar_json,
+              equipped_title_id: top.equipped_title_id,
+              country_code: top.country_code,
+            } as unknown as T
           }
         }
         throw new Error(`auth fake D1: unsupported first() query: ${query}`)
@@ -664,7 +682,9 @@ export function createAuthFakeD1Database() {
           return { results: results as T[], success: true, meta: {} }
         }
         // [オンラインランキング正式実装]
-        if (query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass\n       FROM ranking_best WHERE category_id = ?')) {
+        if (
+          query.startsWith('SELECT identity_key, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass\n       FROM ranking_best WHERE category_id = ?')
+        ) {
           // [順位表示統一ラウンド] floorValue(2番目のbind値)が渡されている場合はvalue >= floorValueで絞る
           // (同率100位を全員含むTOP100クエリの再現)。渡されていない場合は従来どおり全件(=limit不要時)。
           const [categoryId, floorValue] = boundValues as [string, number | undefined]
@@ -675,7 +695,11 @@ export function createAuthFakeD1Database() {
           results.sort((a, b) => (b.value !== a.value ? b.value - a.value : a.achieved_at - b.achieved_at))
           return { results: results as T[], success: true, meta: {} }
         }
-        if (query.startsWith('SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, has_dopa_pass FROM ranking_best WHERE identity_key = ?')) {
+        if (
+          query.startsWith(
+            'SELECT category_id, value, achieved_at, nickname, avatar_json, equipped_title_id, country_code, has_dopa_pass FROM ranking_best WHERE identity_key = ?',
+          )
+        ) {
           const [identityKey] = boundValues as [string]
           const prefix = `${identityKey}::`
           const results = [...rankingBest.entries()]
@@ -706,6 +730,7 @@ export function createAuthFakeD1Database() {
                 nickname: profile?.nickname ?? null,
                 avatar_json: profile?.avatar_json ?? null,
                 equipped_title_id: profile?.equipped_title_id ?? null,
+                country_code: profile?.country_code ?? null,
                 has_dopa_pass: hasDopaPass ? 1 : 0,
               }
             })
@@ -856,8 +881,21 @@ export function createAuthFakeD1Database() {
       playerBattleStats.set(playerId, { wins, max_streak: maxStreak, updated_at: updatedAt })
     },
     /** [ランキング×プロフィール連携ラウンド2] player_public_profilesのニックネーム/アイコン/称号スナップショットのシード。 */
-    _seedPublicProfileSnapshot(playerId: string, nickname: string, avatarJson: string, equippedTitleId: string | null, updatedAt: number) {
-      publicProfileSnapshots.set(playerId, { nickname, avatar_json: avatarJson, equipped_title_id: equippedTitleId, updated_at: updatedAt })
+    _seedPublicProfileSnapshot(
+      playerId: string,
+      nickname: string,
+      avatarJson: string,
+      equippedTitleId: string | null,
+      updatedAt: number,
+      countryCode: string | null = null,
+    ) {
+      publicProfileSnapshots.set(playerId, {
+        nickname,
+        avatar_json: avatarJson,
+        equipped_title_id: equippedTitleId,
+        country_code: countryCode,
+        updated_at: updatedAt,
+      })
     },
   }
 }
