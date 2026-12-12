@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt, shuffle } from '../engine/random'
@@ -20,6 +21,7 @@ function makeModule(mode: 'max' | 'min'): QuestionModule {
 
   function Component({ spec, onResult }: QuestionComponentProps) {
     const { numbers, target } = spec.data as { numbers: number[]; target: number }
+    const t = useT()
     const startRef = useQuestionStartRef()
     const doneRef = useRef(false)
 
@@ -36,7 +38,7 @@ function makeModule(mode: 'max' | 'min'): QuestionModule {
     }
 
     return (
-      <QuestionShell instruction={mode === 'max' ? '一番大きい数字を押せ！' : '一番小さい数字を押せ！'}>
+      <QuestionShell instruction={mode === 'max' ? t.questionTextTop.numberExtreme.pressMax : t.questionTextTop.numberExtreme.pressMin}>
         <div className="grid grid-cols-2 gap-4">
           {numbers.map((n, i) => (
             <button

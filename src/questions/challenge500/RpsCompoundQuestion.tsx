@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot } from '../../engine/inversion/words'
 import { pick, shuffle } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule, Challenge500Tier } from './types'
 
 type Hand = 'rock' | 'paper' | 'scissors'
 const HANDS: Hand[] = ['rock', 'paper', 'scissors']
-const HAND_LABEL: Record<Hand, string> = { rock: 'グー', paper: 'パー', scissors: 'チョキ' }
 
 /** handに勝つ手（じゃんけんの3種は常に「勝つ手」「負ける手」「同じ手」が1つずつに決まる）。 */
 function winningHandAgainst(hand: Hand): Hand {
@@ -25,7 +25,7 @@ function losingHandAgainst(hand: Hand): Hand {
 interface Panel {
   id: number
   opponent: Hand
-  winLoseWordShown: string
+  winLoseShownSlot: AxisSlot
   inverted: boolean
 }
 
@@ -43,11 +43,17 @@ interface Panel {
  *   （FinalSplitRpsQuestionと同じ「両方正解してはじめて成功」の多段操作）。反転候補は
  *   パネルごとに独立して最大2箇所（tier3もtier2と同じ複雑さのまま、反転の個数自体は
  *   pickInversionCountのtier3比率—反転なしを含む—に従う）。
+ *
+ * [多言語対応ラウンド] winLose軸の実際の単語はWorld Battle等での対戦同期のため、
+ * generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する
+ * (winLose: a=勝つ側, b=負ける側 — INVERSION_PAIRS_*参照)。相手の手の表示ラベル
+ * （グー/パー/チョキ）も、Component側でt.questionTextC500.rpsCompound.handLabelから
+ * localeに応じて解決する。
  */
 function buildPanel(id: number, invertedFlag: boolean): Panel {
   const opponent = pick(HANDS)
-  const winLoseWordShown = pickAxisWord('winLose')
-  return { id, opponent, winLoseWordShown, inverted: invertedFlag }
+  const winLoseShownSlot = pickAxisSlot()
+  return { id, opponent, winLoseShownSlot, inverted: invertedFlag }
 }
 
 function generate(tier: Challenge500Tier) {
@@ -57,26 +63,18 @@ function generate(tier: Challenge500Tier) {
   const panels = Array.from({ length: panelCount }, (_, i) => buildPanel(i, invertedFlags[i]))
 
   const correctHandByPanel: Record<number, Hand> = {}
-  const segmentsByPanel: Record<number, PromptSegment[]> = {}
   for (const panel of panels) {
-    const winLoseWordEffective = panel.inverted ? opposite('winLose', panel.winLoseWordShown) : panel.winLoseWordShown
-    correctHandByPanel[panel.id] = winLoseWordEffective === '勝つ' ? winningHandAgainst(panel.opponent) : losingHandAgainst(panel.opponent)
-    segmentsByPanel[panel.id] = [
-      { text: `${HAND_LABEL[panel.opponent]}に`, inverted: false },
-      { text: panel.winLoseWordShown, inverted: panel.inverted },
-      { text: '手を出せ！', inverted: false },
-    ]
+    const winLoseEffectiveSlot = panel.inverted ? oppositeSlot(panel.winLoseShownSlot) : panel.winLoseShownSlot
+    correctHandByPanel[panel.id] = winLoseEffectiveSlot === 'a' ? winningHandAgainst(panel.opponent) : losingHandAgainst(panel.opponent)
   }
 
-  return { panels, correctHandByPanel, segmentsByPanel }
+  return { panels, correctHandByPanel }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { panels, correctHandByPanel, segmentsByPanel } = spec.data as {
-    panels: Panel[]
-    correctHandByPanel: Record<number, Hand>
-    segmentsByPanel: Record<number, PromptSegment[]>
-  }
+  const { panels, correctHandByPanel } = spec.data as { panels: Panel[]; correctHandByPanel: Record<number, Hand> }
+  const { t, locale } = useLocale()
+  const dict = t.questionTextC500.rpsCompound
   const doneRef = useRef(false)
   const ready = useInputGateReady()
   const [doneByPanel, setDoneByPanel] = useState<Set<number>>(new Set())
@@ -99,12 +97,21 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
     if (next.size === panels.length) finish(true)
   }
 
+  function segmentsFor(panel: Panel): PromptSegment[] {
+    const winLoseWord = axisWordForSlot('winLose', panel.winLoseShownSlot, locale)
+    return [
+      { text: `${dict.handLabel[panel.opponent]}${dict.opponentSuffix}`, inverted: false },
+      { text: winLoseWord, inverted: panel.inverted },
+      { text: dict.suffix, inverted: false },
+    ]
+  }
+
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-6 px-4 py-4 text-center select-none">
       <div className={panels.length > 1 ? 'grid grid-cols-2 gap-4' : ''}>
         {panels.map((panel) => (
           <div key={panel.id} className="flex flex-col items-center gap-3">
-            <InversionPrompt segments={segmentsByPanel[panel.id]} />
+            <InversionPrompt segments={segmentsFor(panel)} />
             <div className="flex gap-2">
               {HANDS.map((hand) => (
                 <button
@@ -115,7 +122,7 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
                     doneByPanel.has(panel.id) ? 'bg-white/30' : 'bg-white/10'
                   }`}
                 >
-                  {HAND_LABEL[hand]}
+                  {dict.handLabel[hand]}
                 </button>
               ))}
             </div>

@@ -38,6 +38,8 @@ export function buildCreateChallengeInput(result: FinalResultV4): CreateChalleng
     // 次フェーズ（item 157-159）: creatorEquippedTitleと同じスナップショット方式。
     creatorSubTitleIds: profile.subTitleIds,
     creatorHasPass: qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS'),
+    // [国・地域設定ラウンド拡張] creatorEquippedTitleと同じスナップショット方式。
+    creatorCountryCode: profile.countryCode,
     mode,
     problemSet: { version: 1, items: problemSet },
     conditions: { mode },

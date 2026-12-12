@@ -9,6 +9,7 @@ import { getParticipatedChallengeIds } from '../challenge/participatedChallenges
 import { trackChallengeParticipatedListView } from '../utils/analytics'
 import { getOrCreatePlayerId } from '../utils/profileStorage'
 import { ENDLESS_THEME } from '../config/endlessTheme'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import type { Dictionary } from '../i18n/dictionary'
 import { matchesChallengeModeFilter, type ChallengeModeFilter } from '../utils/challengeModeFilter'
@@ -152,7 +153,12 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
                       <div className="flex items-center gap-2">
                         <span className="text-lg">{resolveAvatarEmoji(summary.creatorIcon)}</span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-black text-white">{t.challengeLetter.participatedList.rowTitle(summary.creatorNickname)}</p>
+                          <p className="flex items-center gap-1 truncate text-sm font-black text-white">
+                            {summary.creatorCountryCode && (
+                              <span className="text-xs leading-none">{countryFlagEmoji(summary.creatorCountryCode)}</span>
+                            )}
+                            <span className="truncate">{t.challengeLetter.participatedList.rowTitle(summary.creatorNickname)}</span>
+                          </p>
                           {title && <p className="truncate text-[10px] font-bold text-fuchsia-300/80">{title.name}</p>}
                         </div>
                         <span className="text-[10px] font-bold tracking-widest text-white/40">{describeMode(summary, t)}</span>

@@ -13,6 +13,9 @@ import type { TitleRarityLabelDict } from './sections/titleRarity'
 import type { ChallengeLetterDict } from './sections/challengeLetter'
 import type { AchievementScreenDict } from './sections/achievementScreen'
 import type { QuestionTextFinalBDict } from './sections/questionTextFinalB'
+import type { QuestionTextFinalADict } from './sections/questionTextFinalA'
+import type { QuestionTextTopDict } from './sections/questionTextTop'
+import type { QuestionTextC500Dict } from './sections/questionTextC500'
 
 /**
  * [多言語対応ラウンド] 翻訳辞書の一元管理ポイント(CEO指示「翻訳辞書を一元管理」)。
@@ -74,4 +77,7 @@ export interface Dictionary {
   challengeLetter: ChallengeLetterDict
   achievementScreen: AchievementScreenDict
   questionTextFinalB: QuestionTextFinalBDict
+  questionTextFinalA: QuestionTextFinalADict
+  questionTextTop: QuestionTextTopDict
+  questionTextC500: QuestionTextC500Dict
 }

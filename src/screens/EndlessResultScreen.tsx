@@ -73,6 +73,8 @@ export function EndlessResultScreen({
       // 次フェーズ（item 157-159）: creatorEquippedTitleと同じスナップショット方式。
       subTitleIds: profile.subTitleIds,
       hasPass: qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS'),
+      // [国・地域設定ラウンド拡張] creatorEquippedTitleと同じスナップショット方式。
+      countryCode: profile.countryCode,
     },
     difficulty,
     score,

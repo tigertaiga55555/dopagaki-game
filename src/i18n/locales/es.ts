@@ -13,6 +13,9 @@ import { titleRarityEs } from '../sections/titleRarity.es'
 import { challengeLetterEs } from '../sections/challengeLetter.es'
 import { achievementScreenEs } from '../sections/achievementScreen.es'
 import { questionTextFinalBEs } from '../sections/questionTextFinalB.es'
+import { questionTextFinalAEs } from '../sections/questionTextFinalA.es'
+import { questionTextTopEs } from '../sections/questionTextTop.es'
+import { questionTextC500Es } from '../sections/questionTextC500.es'
 
 export const es: Dictionary = {
   common: {
@@ -56,4 +59,7 @@ export const es: Dictionary = {
   challengeLetter: challengeLetterEs,
   achievementScreen: achievementScreenEs,
   questionTextFinalB: questionTextFinalBEs,
+  questionTextFinalA: questionTextFinalAEs,
+  questionTextTop: questionTextTopEs,
+  questionTextC500: questionTextC500Es,
 }

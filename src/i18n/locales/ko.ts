@@ -13,6 +13,9 @@ import { titleRarityKo } from '../sections/titleRarity.ko'
 import { challengeLetterKo } from '../sections/challengeLetter.ko'
 import { achievementScreenKo } from '../sections/achievementScreen.ko'
 import { questionTextFinalBKo } from '../sections/questionTextFinalB.ko'
+import { questionTextFinalAKo } from '../sections/questionTextFinalA.ko'
+import { questionTextTopKo } from '../sections/questionTextTop.ko'
+import { questionTextC500Ko } from '../sections/questionTextC500.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -56,4 +59,7 @@ export const ko: Dictionary = {
   challengeLetter: challengeLetterKo,
   achievementScreen: achievementScreenKo,
   questionTextFinalB: questionTextFinalBKo,
+  questionTextFinalA: questionTextFinalAKo,
+  questionTextTop: questionTextTopKo,
+  questionTextC500: questionTextC500Ko,
 }

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot } from '../../engine/inversion/words'
 import { randInt, shuffle } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule, Challenge500Tier } from './types'
@@ -39,6 +40,11 @@ type Slot = 'position' | 'row'
  *
  * 正解の一意性は「対象となる行（＝必ず1行）の中で一番左/一番右の要素は常に1つに決まる」
  * という構造（配列のインデックス自体が正解を決める）で保証する。
+ *
+ * [多言語対応ラウンド] leftmostRightmost軸・upDown軸の実際の単語はWorld Battle等での対戦同期
+ * のため、generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する
+ * (leftmostRightmost: a=一番左側, b=一番右側／upDown: a=上, b=下 — INVERSION_PAIRS_*参照)。
+ * 実際の表示語・文言はComponent側でuseLocale()のlocaleを使って解決する。
  */
 /** 通常の行：distinct値だけ保証（値の偶奇は問わない）。 */
 function buildPlainRow(length: number): number[] {
@@ -81,19 +87,19 @@ function generate(tier: Challenge500Tier) {
   const invertCount = pickInversionCount(tier, maxSlots)
   const invertedSlots = new Set(shuffle(slots).slice(0, invertCount))
 
-  const posWordShown = pickAxisWord('leftmostRightmost')
+  const posShownSlot = pickAxisSlot()
   const posInverted = invertedSlots.has('position')
-  const posWordEffective = posInverted ? opposite('leftmostRightmost', posWordShown) : posWordShown
-  const wantFirst = posWordEffective === '一番左'
+  const posEffectiveSlot = posInverted ? oppositeSlot(posShownSlot) : posShownSlot
+  const wantFirst = posEffectiveSlot === 'a'
 
-  let rowWordShown: string | null = null
+  let rowShownSlot: AxisSlot | null = null
   let effectiveRow: 'top' | 'bottom' | null = null
   let rowInverted = false
   if (tier >= 2) {
-    rowWordShown = pickAxisWord('upDown')
+    rowShownSlot = pickAxisSlot()
     rowInverted = invertedSlots.has('row')
-    const rowWordEffective = rowInverted ? opposite('upDown', rowWordShown) : rowWordShown
-    effectiveRow = rowWordEffective === '上' ? 'top' : 'bottom'
+    const rowEffectiveSlot = rowInverted ? oppositeSlot(rowShownSlot) : rowShownSlot
+    effectiveRow = rowEffectiveSlot === 'a' ? 'top' : 'bottom'
   }
 
   let row = effectiveRow ? items.filter((it) => it.row === effectiveRow) : items
@@ -102,16 +108,38 @@ function generate(tier: Challenge500Tier) {
 
   const target = wantFirst ? row[0] : row[row.length - 1]
 
-  const segments: PromptSegment[] = []
-  if (tier === 3) segments.push({ text: '偶数の数字だけを数えて、', inverted: false })
-  if (rowWordShown) segments.push({ text: rowWordShown, inverted: rowInverted }, { text: 'の行の', inverted: false })
-  segments.push({ text: posWordShown, inverted: posInverted }, { text: 'の数字を押せ！', inverted: false })
-
-  return { items, targetId: target.id, segments }
+  return {
+    items,
+    targetId: target.id,
+    hasEvenOnlyCondition: tier === 3,
+    posShownSlot,
+    posInverted,
+    rowShownSlot,
+    rowInverted,
+  }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { items, targetId, segments } = spec.data as { items: Item[]; targetId: number; segments: PromptSegment[] }
+  const { items, targetId, hasEvenOnlyCondition, posShownSlot, posInverted, rowShownSlot, rowInverted } = spec.data as {
+    items: Item[]
+    targetId: number
+    hasEvenOnlyCondition: boolean
+    posShownSlot: AxisSlot
+    posInverted: boolean
+    rowShownSlot: AxisSlot | null
+    rowInverted: boolean
+  }
+  const { t, locale } = useLocale()
+  const dict = t.questionTextC500.positionPick
+  const posWord = axisWordForSlot('leftmostRightmost', posShownSlot, locale)
+  const segments: PromptSegment[] = []
+  if (hasEvenOnlyCondition) segments.push({ text: dict.evenOnlyPrefix, inverted: false })
+  if (rowShownSlot) {
+    const rowWord = axisWordForSlot('upDown', rowShownSlot, locale)
+    segments.push({ text: rowWord, inverted: rowInverted }, { text: dict.rowSuffix, inverted: false })
+  }
+  segments.push({ text: posWord, inverted: posInverted }, { text: dict.suffix, inverted: false })
+
   const doneRef = useRef(false)
   const ready = useInputGateReady()
   const [topRow] = useState(() => items.filter((it) => it.row === 'top').sort((a, b) => a.order - b.order))

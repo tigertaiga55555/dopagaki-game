@@ -58,6 +58,15 @@ export interface ChallengeRecord {
    * このmigration以前に作成された既存Challengeはfalse（後方互換、推測で埋めない）。
    */
   creatorHasPass: boolean
+  /**
+   * [国・地域設定ラウンド拡張] 作成時点のローカルプロフィール（PlayerProfile.countryCode）の
+   * スナップショット（creatorEquippedTitle/creatorSubTitleIdsと全く同じ方式）。自己申告の
+   * ISO 3166-1 alpha-2コード、またはnull（未設定）。サーバー側の権威検証は行わない
+   * （country_codeに偽装の実害は無いため、isValidCountryCodeで不正値を黙ってnullへ
+   * 正規化するだけ——ranking/friends側のcountryCodeと同じ方針）。このmigration
+   * （0024）以前に作成された既存Challengeはnull（後方互換、推測で埋めない）。
+   */
+  creatorCountryCode: string | null
   mode: ChallengeMode
   problemSet: ChallengeProblemSet
   conditions: ChallengeConditions
@@ -117,6 +126,13 @@ export interface ChallengeAttemptRecord {
   nickname: string
   avatar: AvatarRef
   equippedTitle: string | null
+  /**
+   * [国・地域設定ラウンド拡張] 挑戦時点のローカルプロフィール（PlayerProfile.countryCode）の
+   * スナップショット（equippedTitleと全く同じ方式）。自己申告のISO 3166-1 alpha-2コード、
+   * またはnull（未設定）。このmigration（0024）以前に作成された既存attemptはnull
+   * （後方互換、推測で埋めない）。
+   */
+  countryCode: string | null
   /** Ver.6 Phase 8（ENDLESS Challenge）: mode==='endless'の場合はscoreに挑戦者のSTREAK数をそのまま入れる。 */
   score: number
   /** Ver.6 Phase 8: 'draw'を追加（通常Challengeの完全同値、およびENDLESS Challengeの同STREAK数）。 */
@@ -216,6 +232,8 @@ export interface ParticipatedChallengeSummary {
   creatorNickname: string
   creatorIcon: AvatarRef
   creatorEquippedTitle: string | null
+  /** [国・地域設定ラウンド拡張] ホストのcreatorCountryCodeスナップショット。このmigration（0024）以前のChallengeにはnull。 */
+  creatorCountryCode: string | null
   creatorScore: number
   /** ホストの基準performance。このmigration以前のChallengeにはnull。 */
   hostPerformance: ChallengePerformance | null

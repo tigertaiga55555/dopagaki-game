@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick, pickExcluding, randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -42,6 +43,7 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { target, steps, waitMs } = spec.data as { target: ShapeId; steps: Step[]; waitMs: number }
+  const t = useT()
   const [stepIndex, setStepIndex] = useState(0)
   const [isGo, setIsGo] = useState(false)
   const startRef = useQuestionStartRef()
@@ -99,7 +101,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   const currentShape = isGo ? target : steps[stepIndex].shape
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[target]}が出たら押せ！`}>
+    <QuestionShell instruction={t.questionTextTop.goWait.pressWhenAppears(SHAPE_LABELS[target])}>
       <button
         onPointerDown={handlePress}
         className={`flex h-32 w-32 items-center justify-center rounded-full border-4 bg-white/5 transition-colors duration-75 active:scale-95 ${

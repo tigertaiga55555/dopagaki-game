@@ -10,6 +10,7 @@ const host: EndlessChallengeHostProfile = {
   equippedTitleId: null,
   subTitleIds: [null, null],
   hasPass: false,
+  countryCode: null,
 }
 const problemSet = { version: 1 as const, items: [{ type: 'numberPick', data: { answer: 3 } }] }
 
@@ -37,6 +38,7 @@ describe('buildCreateEndlessChallengeInput (Ver.6 Phase 10: 最低STREAK条件�
       creatorEquippedTitle: null,
       creatorSubTitleIds: [null, null],
       creatorHasPass: false,
+      creatorCountryCode: null,
       mode: 'endless',
       problemSet,
       conditions: { mode: 'endless', endlessDifficulty: 'advanced' },

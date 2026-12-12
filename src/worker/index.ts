@@ -347,6 +347,7 @@ async function handleGetParticipatedSummaries(request: Request, env: Env): Promi
           creatorNickname: challenge.creatorNickname,
           creatorIcon: challenge.creatorIcon,
           creatorEquippedTitle: challenge.creatorEquippedTitle,
+          creatorCountryCode: challenge.creatorCountryCode,
           creatorScore: challenge.creatorScore,
           hostPerformance: challenge.performance,
           myAttemptCount: aggregate.attemptCount,

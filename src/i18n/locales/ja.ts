@@ -13,6 +13,9 @@ import { titleRarityJa } from '../sections/titleRarity.ja'
 import { challengeLetterJa } from '../sections/challengeLetter.ja'
 import { achievementScreenJa } from '../sections/achievementScreen.ja'
 import { questionTextFinalBJa } from '../sections/questionTextFinalB.ja'
+import { questionTextFinalAJa } from '../sections/questionTextFinalA.ja'
+import { questionTextTopJa } from '../sections/questionTextTop.ja'
+import { questionTextC500Ja } from '../sections/questionTextC500.ja'
 
 /**
  * [多言語対応ラウンド] 日本語は基準言語(canonical locale)——既存ユーザーの表示を1文字も
@@ -61,4 +64,7 @@ export const ja: Dictionary = {
   challengeLetter: challengeLetterJa,
   achievementScreen: achievementScreenJa,
   questionTextFinalB: questionTextFinalBJa,
+  questionTextFinalA: questionTextFinalAJa,
+  questionTextTop: questionTextTopJa,
+  questionTextC500: questionTextC500Ja,
 }

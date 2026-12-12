@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
@@ -24,6 +25,7 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
  */
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { requiredMs } = spec.data as { requiredMs: number }
+  const t = useT()
   const [holding, setHolding] = useState(false)
   const [fill, setFill] = useState(0)
   const questionStartRef = useQuestionStartRef()
@@ -110,7 +112,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="離すと失敗" instruction={'指を離さず\n長押し！'}>
+    <QuestionShell sub={t.questionTextTop.holdPress.sub} instruction={t.questionTextTop.holdPress.instruction}>
       {/*
         Ver.6準備で修正: 正しく長押ししているのにMISSになる不具合の根本原因は、
         iPhone Safari/Xアプリ内ブラウザ等で「指がわずかに動いた」だけでブラウザが

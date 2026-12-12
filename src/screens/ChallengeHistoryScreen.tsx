@@ -10,6 +10,7 @@ import {
   type ChallengeViewerPerspective,
 } from '../challenge/formatPerformance'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import { trackChallengeHistoryView } from '../utils/analytics'
 import { checkChallengeZeroWallAchievement, checkEndlessChallengeDefenseAchievement } from '../utils/achievementStorage'
@@ -120,15 +121,14 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
   // 作成者視点：挑戦者（playerId）ごとにグルーピングし、各グループ内は古い→新しい順（LOSE→LOSE→WIN等が自然に読める順）。
   const groups = isCreator
     ? Object.values(
-        attempts.reduce<Record<string, { nickname: string; avatar: ChallengeAttemptRecord['avatar']; rows: ChallengeAttemptRecord[] }>>(
-          (acc, row) => {
-            const key = row.playerId
-            if (!acc[key]) acc[key] = { nickname: row.nickname, avatar: row.avatar, rows: [] }
-            acc[key].rows.push(row)
-            return acc
-          },
-          {},
-        ),
+        attempts.reduce<
+          Record<string, { nickname: string; avatar: ChallengeAttemptRecord['avatar']; countryCode: string | null; rows: ChallengeAttemptRecord[] }>
+        >((acc, row) => {
+          const key = row.playerId
+          if (!acc[key]) acc[key] = { nickname: row.nickname, avatar: row.avatar, countryCode: row.countryCode, rows: [] }
+          acc[key].rows.push(row)
+          return acc
+        }, {}),
       ).map((g) => ({ ...g, rows: [...g.rows].sort((a, b) => a.createdAt - b.createdAt) }))
     : null
 
@@ -200,7 +200,10 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
                 <div key={latest.playerId} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
                   <div className="flex items-center gap-2">
                     <span className="text-lg">{resolveAvatarEmoji(group.avatar)}</span>
-                    <p className="flex-1 truncate text-sm font-black text-white">{group.nickname}</p>
+                    <p className="flex flex-1 items-center gap-1 truncate text-sm font-black text-white">
+                      {group.countryCode && <span className="text-xs leading-none">{countryFlagEmoji(group.countryCode)}</span>}
+                      <span className="truncate">{group.nickname}</span>
+                    </p>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                         latestForHost === 'win'

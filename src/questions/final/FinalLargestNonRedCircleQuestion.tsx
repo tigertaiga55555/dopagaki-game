@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -43,6 +44,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { items, excludeShape, target } = spec.data as { items: Item[]; excludeShape: ShapeId; target: number }
   const startRef = useRef(performance.now())
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -59,7 +61,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[excludeShape]}以外で\n一番大きいものを押せ！`}>
+    <QuestionShell instruction={t.questionTextFinalA.largestNonRedCircle.instruction(SHAPE_LABELS[excludeShape])}>
       <div className="grid grid-cols-3 gap-3">
         {items.map((it) => (
           <button

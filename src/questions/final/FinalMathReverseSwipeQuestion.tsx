@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { randInt } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
@@ -42,6 +43,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { a, b, direction, required } = spec.data as { a: number; b: number; direction: DirId; required: number }
   const target = dirById(direction).opposite
   const [swipedCount, setSwipedCount] = useState(0)
@@ -116,7 +118,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-5 px-6 text-center"
     >
       <p className="whitespace-pre-line text-2xl font-black leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
-        矢印と逆方向へ{'\n'}計算の答えの回数スワイプ！
+        {t.questionTextFinalA.mathReverseSwipe.instruction}
       </p>
       <p className="text-xl font-black text-white/70">
         {a} ＋ {b} ＝ ？
@@ -131,7 +133,9 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       >
         {dirById(direction).arrow}
       </div>
-      <p className="text-lg font-black text-amber-200/90">{remaining > 0 ? `あと${remaining}回` : '完了！'}</p>
+      <p className="text-lg font-black text-amber-200/90">
+        {remaining > 0 ? t.questionTextFinalA.mathReverseSwipe.remaining(remaining) : t.questionTextFinalA.mathReverseSwipe.done}
+      </p>
     </div>
   )
 }

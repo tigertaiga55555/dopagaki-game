@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { shuffle } from '../../engine/random'
@@ -24,6 +25,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { sequence, answerOrder } = spec.data as { sequence: ShapeId[]; answerOrder: ShapeId[] }
   const [litShape, setLitShape] = useState<ShapeId | null>(null)
   const [revealDone, setRevealDone] = useState(false)
@@ -79,7 +81,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={revealDone ? '光った図形を\n逆順に全て押せ！' : '光る図形の順番を覚えろ！'}>
+    <QuestionShell instruction={revealDone ? t.questionTextFinalA.colorReverseSequence.answer : t.questionTextFinalA.colorReverseSequence.memorize}>
       <div className="grid grid-cols-2 gap-4">
         {SHAPE_IDS.map((s) => (
           <button

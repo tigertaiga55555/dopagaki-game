@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick, shuffle } from '../../engine/random'
@@ -35,6 +36,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { items, targetShape, requiredCount } = spec.data as { items: Item[]; targetShape: ShapeId; requiredCount: number }
   const [cleared, setCleared] = useState<Set<number>>(new Set())
   const startRef = useRef(performance.now())
@@ -73,7 +75,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[targetShape]}以外を\n全て押せ！`}>
+    <QuestionShell instruction={t.questionTextFinalA.excludeColor.instruction(SHAPE_LABELS[targetShape])}>
       <div className="grid grid-cols-2 gap-4">
         {items.map((it) => (
           <button

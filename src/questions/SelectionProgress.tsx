@@ -1,3 +1,5 @@
+import { useT } from '../i18n/LocaleContext'
+
 interface Props {
   done: number
   total: number
@@ -10,9 +12,10 @@ interface Props {
  * どの出題元からでも同じ見た目になる、問題コンポーネント側の共通部品。
  */
 export function SelectionProgress({ done, total }: Props) {
+  const t = useT()
   return (
     <p className="text-xs font-bold tabular-nums text-white/50" aria-live="polite">
-      選択 {done} / {total}
+      {t.questionTextTop.selectionProgress.progress(done, total)}
     </p>
   )
 }

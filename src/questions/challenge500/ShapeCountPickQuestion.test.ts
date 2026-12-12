@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { ShapeCountPickChallenge500Module } from './ShapeCountPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 import type { ShapeId } from '../../components/ShapeIcon'
 
 interface Group {
@@ -11,22 +10,27 @@ interface Group {
   targetCount?: number
 }
 
-type Data = { groups: Group[]; targetId: number; segments: PromptSegment[] }
+type Data = {
+  groups: Group[]
+  targetId: number
+  targetShape?: ShapeId
+  countShownSlot: AxisSlot
+  countInverted: boolean
+  sideShownSlot: AxisSlot | null
+  sideInverted: boolean
+}
 
 const RUNS = 600
 
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveEffective(data: Data) {
-  const countSeg = data.segments.find((s) => s.text.includes('多い') || s.text.includes('少ない'))!
-  const countWordShown = countSeg.text.includes('多い') ? '多い' : '少ない'
-  const countWordEffective = countSeg.inverted ? opposite('manyFew', countWordShown) : countWordShown
-  const wantMost = countWordEffective === '多い'
+  const countEffectiveSlot = data.countInverted ? oppositeSlot(data.countShownSlot) : data.countShownSlot
+  const wantMost = countEffectiveSlot === 'a' // 'a' = manyFew軸の「多い」側
 
-  const sideSeg = data.segments.find((s) => s.text === '左' || s.text === '右')
   let effectiveSide: 'left' | 'right' | null = null
-  if (sideSeg) {
-    const sideWordShown = sideSeg.text as '左' | '右'
-    const sideWordEffective = sideSeg.inverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+  if (data.sideShownSlot) {
+    const sideEffectiveSlot = data.sideInverted ? oppositeSlot(data.sideShownSlot) : data.sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right' // 'a' = leftRight軸の「左」側
   }
   return { wantMost, effectiveSide }
 }
@@ -37,8 +41,8 @@ describe('ShapeCountPickQuestion (inversion template, with 0/1/2-inversion mixin
     for (let i = 0; i < RUNS; i++) {
       const data = ShapeCountPickChallenge500Module.generate(1) as Data
       expect(data.groups).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.sideShownSlot).toBeNull()
+      const invertedCount = data.countInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const counts = data.groups.map((g) => g.icons.length)
@@ -58,8 +62,7 @@ describe('ShapeCountPickQuestion (inversion template, with 0/1/2-inversion mixin
     for (let i = 0; i < RUNS; i++) {
       const data = ShapeCountPickChallenge500Module.generate(2) as Data
       expect(data.groups).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.countInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantMost, effectiveSide } = deriveEffective(data)
@@ -84,10 +87,9 @@ describe('ShapeCountPickQuestion (inversion template, with 0/1/2-inversion mixin
     for (let i = 0; i < RUNS; i++) {
       const data = ShapeCountPickChallenge500Module.generate(3) as Data
       expect(data.groups).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.countInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('だけを数えて'))).toBe(true)
+      expect(data.targetShape).toBeDefined() // 非反転の通常条件（対象図形の指定）が必ず含まれる
 
       const { wantMost, effectiveSide } = deriveEffective(data)
       expect(effectiveSide).not.toBeNull()

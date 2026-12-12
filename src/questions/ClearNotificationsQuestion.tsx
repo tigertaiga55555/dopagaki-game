@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pickExcluding, randInt, shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -41,6 +42,7 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { badges, targetCount, target } = spec.data as { badges: Badge[]; targetCount: number; target: ShapeId }
+  const t = useT()
   const [cleared, setCleared] = useState<Set<number>>(new Set())
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
@@ -89,7 +91,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[target]}の通知だけ消せ！`}>
+    <QuestionShell instruction={t.questionTextTop.clearNotifications.onlyClear(SHAPE_LABELS[target])}>
       <div className="grid grid-cols-3 gap-4">
         {badges.map((badge) => (
           <button

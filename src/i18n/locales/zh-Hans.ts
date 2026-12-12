@@ -13,6 +13,9 @@ import { titleRarityZhHans } from '../sections/titleRarity.zh-Hans'
 import { challengeLetterZhHans } from '../sections/challengeLetter.zh-Hans'
 import { achievementScreenZhHans } from '../sections/achievementScreen.zh-Hans'
 import { questionTextFinalBZhHans } from '../sections/questionTextFinalB.zh-Hans'
+import { questionTextFinalAZhHans } from '../sections/questionTextFinalA.zh-Hans'
+import { questionTextTopZhHans } from '../sections/questionTextTop.zh-Hans'
+import { questionTextC500ZhHans } from '../sections/questionTextC500.zh-Hans'
 
 export const zhHans: Dictionary = {
   common: {
@@ -56,4 +59,7 @@ export const zhHans: Dictionary = {
   challengeLetter: challengeLetterZhHans,
   achievementScreen: achievementScreenZhHans,
   questionTextFinalB: questionTextFinalBZhHans,
+  questionTextFinalA: questionTextFinalAZhHans,
+  questionTextTop: questionTextTopZhHans,
+  questionTextC500: questionTextC500ZhHans,
 }

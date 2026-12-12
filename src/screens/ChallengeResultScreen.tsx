@@ -65,6 +65,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           nickname: profile.nickname,
           avatar: profile.avatar,
           equippedTitle: profile.equippedTitleId,
+          countryCode: profile.countryCode,
           score: myEndlessStreak,
           performance: null,
         })
@@ -101,6 +102,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
         nickname: profile.nickname,
         avatar: profile.avatar,
         equippedTitle: profile.equippedTitleId,
+        countryCode: profile.countryCode,
         score: myResult.percent,
         performance: myResult.challengePerformance,
       })

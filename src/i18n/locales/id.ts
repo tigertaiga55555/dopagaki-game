@@ -13,6 +13,9 @@ import { titleRarityId } from '../sections/titleRarity.id'
 import { challengeLetterId } from '../sections/challengeLetter.id'
 import { achievementScreenId } from '../sections/achievementScreen.id'
 import { questionTextFinalBId } from '../sections/questionTextFinalB.id'
+import { questionTextFinalAId } from '../sections/questionTextFinalA.id'
+import { questionTextTopId } from '../sections/questionTextTop.id'
+import { questionTextC500Id } from '../sections/questionTextC500.id'
 
 export const id: Dictionary = {
   common: {
@@ -56,4 +59,7 @@ export const id: Dictionary = {
   challengeLetter: challengeLetterId,
   achievementScreen: achievementScreenId,
   questionTextFinalB: questionTextFinalBId,
+  questionTextFinalA: questionTextFinalAId,
+  questionTextTop: questionTextTopId,
+  questionTextC500: questionTextC500Id,
 }

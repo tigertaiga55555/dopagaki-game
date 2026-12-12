@@ -1,15 +1,29 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { type InversionAxis, opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot, type InversionAxis } from '../../engine/inversion/words'
 import { pick } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule } from './types'
 
 const SWIPE_THRESHOLD_PX = 50
 const AXES: InversionAxis[] = ['leftRight', 'upDown']
-const ARROW_FOR: Record<string, string> = { 左: '←', 右: '→', 上: '↑', 下: '↓' }
-const ALL_WORDS = ['左', '右', '上', '下']
+
+type Direction = 'left' | 'right' | 'up' | 'down'
+const ALL_DIRECTIONS: Direction[] = ['left', 'right', 'up', 'down']
+const ARROW_SYMBOL: Record<Direction, string> = { left: '←', right: '→', up: '↑', down: '↓' }
+
+/**
+ * axis・スロットから、言語に依存しない方向(Direction)を求める。
+ * leftRight軸: a=left, b=right／upDown軸: a=up, b=down
+ * （src/engine/inversion/words.tsのINVERSION_PAIRS_*の並び順と一致、words.test.ts等では未使用の
+ * 本ファイル固有の構造的対応表——翻訳語には一切依存しない）。
+ */
+function directionForSlot(axis: InversionAxis, slot: AxisSlot): Direction {
+  if (axis === 'leftRight') return slot === 'a' ? 'left' : 'right'
+  return slot === 'a' ? 'up' : 'down'
+}
 
 /**
  * Ver.6 Phase 1（追加分）: FINAL DOPA TRIALの`FinalIgnoreArrowSwipeQuestion`
@@ -23,19 +37,34 @@ const ALL_WORDS = ['左', '右', '上', '下']
  * （常に無視すべきダミー）。スワイプという1回のジェスチャーで完結する性質上、
  * 反転候補は常に1箇所のみ（maxSlots=1）で、SwipeDirectionQuestionと同じくtier1
  * （200〜299%）専用のバリエーションとして実装する。
+ *
+ * [多言語対応ラウンド] 文字の指示(leftRight/upDown軸)の実際の単語はWorld Battle等での
+ * 対戦同期のため、generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する。
+ * 矢印の妨害ダミーも、単語ではなく言語非依存のDirection(上記)として保持する。
  */
 function generate() {
-  const arrowWord = pick(ALL_WORDS)
+  const arrowDirection = pick(ALL_DIRECTIONS)
   const axis = pick(AXES)
-  const shownWord = pickAxisWord(axis)
+  const shownSlot = pickAxisSlot()
   const inverted = pickInversionCount(1, 1) === 1
-  const effectiveWord = inverted ? opposite(axis, shownWord) : shownWord
-  const segments: PromptSegment[] = [{ text: shownWord, inverted }, { text: 'にスワイプ！', inverted: false }]
-  return { arrowWord, effectiveWord, segments }
+  return { arrowDirection, axis, shownSlot, inverted }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { arrowWord, effectiveWord, segments } = spec.data as { arrowWord: string; effectiveWord: string; segments: PromptSegment[] }
+  const { arrowDirection, axis, shownSlot, inverted } = spec.data as {
+    arrowDirection: Direction
+    axis: InversionAxis
+    shownSlot: AxisSlot
+    inverted: boolean
+  }
+  const { t, locale } = useLocale()
+  const effectiveSlot = inverted ? oppositeSlot(shownSlot) : shownSlot
+  const effectiveDirection = directionForSlot(axis, effectiveSlot)
+  const shownWord = axisWordForSlot(axis, shownSlot, locale)
+  const segments: PromptSegment[] = [
+    { text: shownWord, inverted },
+    { text: t.questionTextC500.interferenceSwipe.suffix, inverted: false },
+  ]
   const doneRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const ready = useInputGateReady()
@@ -57,8 +86,8 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
     const dy = e.clientY - dragStartRef.current.y
     dragStartRef.current = null
     if (Math.abs(dx) < SWIPE_THRESHOLD_PX && Math.abs(dy) < SWIPE_THRESHOLD_PX) return
-    const actual = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '右' : '左') : dy > 0 ? '下' : '上'
-    finish(actual === effectiveWord)
+    const actual: Direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+    finish(actual === effectiveDirection)
   }
 
   return (
@@ -70,9 +99,9 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
       }}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-5 px-6 text-center"
     >
-      <p className="text-sm font-black tracking-widest text-white/40">矢印は無視！</p>
+      <p className="text-sm font-black tracking-widest text-white/40">{t.questionTextC500.interferenceSwipe.ignoreArrow}</p>
       <InversionPrompt segments={segments} />
-      <p className="text-8xl font-black text-white/70 drop-shadow-[0_0_20px_rgba(255,255,255,0.3)]">{ARROW_FOR[arrowWord]}</p>
+      <p className="text-8xl font-black text-white/70 drop-shadow-[0_0_20px_rgba(255,255,255,0.3)]">{ARROW_SYMBOL[arrowDirection]}</p>
     </div>
   )
 }

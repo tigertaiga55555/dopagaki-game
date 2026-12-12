@@ -11,6 +11,7 @@ import { composeCardFlourish, getSecretTheme, getTitleRarityTheme } from '../con
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
 import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import { trackChallengeOpened } from '../utils/analytics'
 import { sfx } from '../utils/sound'
@@ -166,7 +167,10 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
         >
           {resolveAvatarEmoji(challenge.creatorIcon)}
         </div>
-        <p className="text-lg font-black text-white">{challenge.creatorNickname}</p>
+        <p className="flex items-center gap-1.5 text-lg font-black text-white">
+          {challenge.creatorCountryCode && <span className="text-base leading-none">{countryFlagEmoji(challenge.creatorCountryCode)}</span>}
+          {challenge.creatorNickname}
+        </p>
 
         {equippedPassTitle ? (
           <PassTitleBadge title={equippedPassTitle} />

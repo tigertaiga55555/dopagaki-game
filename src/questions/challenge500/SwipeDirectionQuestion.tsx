@@ -1,14 +1,28 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { type InversionAxis, opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot, type InversionAxis } from '../../engine/inversion/words'
 import { pick } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule } from './types'
 
 const SWIPE_THRESHOLD_PX = 50
 const AXES: InversionAxis[] = ['leftRight', 'upDown']
-const ARROW_FOR: Record<string, string> = { 左: '←', 右: '→', 上: '↑', 下: '↓' }
+
+type Direction = 'left' | 'right' | 'up' | 'down'
+const ARROW_SYMBOL: Record<Direction, string> = { left: '←', right: '→', up: '↑', down: '↓' }
+
+/**
+ * axis・スロットから、言語に依存しない方向(Direction)を求める。
+ * leftRight軸: a=left, b=right／upDown軸: a=up, b=down
+ * （src/engine/inversion/words.tsのINVERSION_PAIRS_*の並び順と一致、翻訳語には依存しない
+ * 本ファイル固有の構造的対応表）。
+ */
+function directionForSlot(axis: InversionAxis, slot: AxisSlot): Direction {
+  if (axis === 'leftRight') return slot === 'a' ? 'left' : 'right'
+  return slot === 'a' ? 'up' : 'down'
+}
 
 /**
  * Ver.6 Phase 1（再設計版）: 下線反転ギミックのテンプレート3（スワイプ方向）。1回の
@@ -19,18 +33,25 @@ const ARROW_FOR: Record<string, string> = { 左: '←', 右: '→', 上: '↑', 
  *
  * 反転するかどうか（0/1）はpickInversionCountで毎回抽選し、反転しない場合は下線を付けず
  * 文字どおりの方向にスワイプするのが正解になる（反転なし問題を必ず混在させる）。
+ *
+ * [多言語対応ラウンド] leftRight/upDown軸の実際の単語はWorld Battle等での対戦同期のため、
+ * generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する。実際の表示語・文言は
+ * Component側でuseLocale()のlocaleを使って解決する。
  */
 function generate() {
   const axis = pick(AXES)
-  const shownWord = pickAxisWord(axis)
+  const shownSlot = pickAxisSlot()
   const inverted = pickInversionCount(1, 1) === 1
-  const effectiveWord = inverted ? opposite(axis, shownWord) : shownWord
-  const segments: PromptSegment[] = [{ text: shownWord, inverted }, { text: 'にスワイプ！', inverted: false }]
-  return { effectiveWord, segments }
+  return { axis, shownSlot, inverted }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { effectiveWord, segments } = spec.data as { effectiveWord: string; segments: PromptSegment[] }
+  const { axis, shownSlot, inverted } = spec.data as { axis: InversionAxis; shownSlot: AxisSlot; inverted: boolean }
+  const { t, locale } = useLocale()
+  const effectiveSlot = inverted ? oppositeSlot(shownSlot) : shownSlot
+  const effectiveDirection = directionForSlot(axis, effectiveSlot)
+  const shownWord = axisWordForSlot(axis, shownSlot, locale)
+  const segments: PromptSegment[] = [{ text: shownWord, inverted }, { text: t.questionTextC500.swipeDirection.suffix, inverted: false }]
   const doneRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const ready = useInputGateReady()
@@ -52,8 +73,8 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
     const dy = e.clientY - dragStartRef.current.y
     dragStartRef.current = null
     if (Math.abs(dx) < SWIPE_THRESHOLD_PX && Math.abs(dy) < SWIPE_THRESHOLD_PX) return
-    const actual = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '右' : '左') : dy > 0 ? '下' : '上'
-    finish(actual === effectiveWord)
+    const actual: Direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+    finish(actual === effectiveDirection)
   }
 
   return (
@@ -66,7 +87,7 @@ function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-6 px-6 text-center"
     >
       <InversionPrompt segments={segments} />
-      <p className="text-7xl font-black text-white/70">{ARROW_FOR[segments[0].text]}</p>
+      <p className="text-7xl font-black text-white/70">{ARROW_SYMBOL[directionForSlot(axis, shownSlot)]}</p>
     </div>
   )
 }
