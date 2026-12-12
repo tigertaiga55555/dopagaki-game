@@ -10,6 +10,7 @@ import { achievementTextKo } from '../sections/achievementText.ko'
 import { titleTextKo } from '../sections/titleText.ko'
 import { passTitleTextKo } from '../sections/passTitleText.ko'
 import { titleRarityKo } from '../sections/titleRarity.ko'
+import { challengeLetterKo } from '../sections/challengeLetter.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -50,4 +51,5 @@ export const ko: Dictionary = {
   titleText: titleTextKo,
   passTitleText: passTitleTextKo,
   titleRarity: titleRarityKo,
+  challengeLetter: challengeLetterKo,
 }

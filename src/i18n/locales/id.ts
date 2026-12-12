@@ -10,6 +10,7 @@ import { achievementTextId } from '../sections/achievementText.id'
 import { titleTextId } from '../sections/titleText.id'
 import { passTitleTextId } from '../sections/passTitleText.id'
 import { titleRarityId } from '../sections/titleRarity.id'
+import { challengeLetterId } from '../sections/challengeLetter.id'
 
 export const id: Dictionary = {
   common: {
@@ -50,4 +51,5 @@ export const id: Dictionary = {
   titleText: titleTextId,
   passTitleText: passTitleTextId,
   titleRarity: titleRarityId,
+  challengeLetter: challengeLetterId,
 }

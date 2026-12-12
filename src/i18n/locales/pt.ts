@@ -10,6 +10,7 @@ import { achievementTextPt } from '../sections/achievementText.pt'
 import { titleTextPt } from '../sections/titleText.pt'
 import { passTitleTextPt } from '../sections/passTitleText.pt'
 import { titleRarityPt } from '../sections/titleRarity.pt'
+import { challengeLetterPt } from '../sections/challengeLetter.pt'
 
 export const pt: Dictionary = {
   common: {
@@ -50,4 +51,5 @@ export const pt: Dictionary = {
   titleText: titleTextPt,
   passTitleText: passTitleTextPt,
   titleRarity: titleRarityPt,
+  challengeLetter: challengeLetterPt,
 }

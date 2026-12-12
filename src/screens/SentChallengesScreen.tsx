@@ -143,15 +143,15 @@ export function SentChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPass
                       }}
                       className="w-full rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300 underline underline-offset-2"
                     >
-                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                      {t.challengeLetter.shared.freeUserHistoryLimitNotice}
                     </button>
                   ) : (
                     <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300">
-                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                      {t.challengeLetter.shared.freeUserHistoryLimitNotice}
                     </p>
                   ))}
                 {filtered.length === 0 && (
-                  <p className="mt-6 text-center text-sm font-bold text-white/40">このフィルターに該当するChallengeはありません</p>
+                  <p className="mt-6 text-center text-sm font-bold text-white/40">{t.challengeLetter.shared.filterEmpty}</p>
                 )}
                 {filtered.map((summary) => (
                   <button
@@ -162,12 +162,14 @@ export function SentChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPass
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-black text-white">
-                        {summary.mode === 'endless' ? `${summary.creatorScore}連続` : `${summary.creatorScore}％`}への挑戦状
+                        {t.challengeLetter.sentList.rowTitle(
+                          summary.mode === 'endless' ? t.challengeLetter.shared.streakCount(summary.creatorScore) : t.challengeLetter.shared.percentValue(summary.creatorScore),
+                        )}
                       </p>
-                      <span className="text-[10px] font-bold tracking-widest text-white/40">{describeMode(summary)}</span>
+                      <span className="text-[10px] font-bold tracking-widest text-white/40">{describeMode(summary, t)}</span>
                     </div>
                     <p className="mt-1 text-[11px] text-white/40">
-                      挑戦者 {summary.challengerCount}人 ・ {summary.attemptCount}回挑戦 ・ 突破 {summary.clearedCount}人
+                      {t.challengeLetter.sentList.rowStatsLine(summary.challengerCount, summary.attemptCount, summary.clearedCount)}
                     </p>
                   </button>
                 ))}
