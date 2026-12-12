@@ -1,5 +1,6 @@
 import { getAchievementDefById } from '../config/achievements'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { TitleDef } from '../types'
 
@@ -56,6 +57,7 @@ export function resolveRankingTitleDetailContent(title: TitleDef): RankingTitleD
  * config/titleRarityTheme.tsのテーマを再利用し、見た目の一貫性を保つ。
  */
 export function RankingTitleDetailModal({ title, onClose }: Props) {
+  const t = useT()
   const { badgeLabel, badgeClass, description } = resolveRankingTitleDetailContent(title)
 
   return (
@@ -78,7 +80,7 @@ export function RankingTitleDetailModal({ title, onClose }: Props) {
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.common.close}
         </button>
       </div>
     </div>

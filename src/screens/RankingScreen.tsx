@@ -7,6 +7,7 @@ import { resolveAvatarEmoji } from '../config/profileConfig'
 import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
 import { resolveTitleDef } from '../config/titleLabel'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
@@ -56,6 +57,7 @@ type MyState = { status: 'loading' } | { status: 'error' } | { status: 'unplayed
  * （オフライン時でも「自分の記録」自体は見えるようにする）。
  */
 export function RankingScreen({ onBack, onHome }: Props) {
+  const t = useT()
   const [selected, setSelected] = useState<RankingCategoryId>('maxDopaPercent')
   const category = RANKING_CATEGORIES.find((c) => c.id === selected)!
   const [topState, setTopState] = useState<TopState>({ status: 'loading' })
@@ -91,10 +93,10 @@ export function RankingScreen({ onBack, onHome }: Props) {
 
       <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-6 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-black tracking-widest text-white">RANKING</h1>
+          <h1 className="text-lg font-black tracking-widest text-white">{t.ranking.heading}</h1>
           {/* [順位表示統一ラウンド] CEO指示「ランキング画面に「TOP 100」と明記」。 */}
           <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-black tracking-wider text-amber-300">
-            TOP {RANKING_TOP_LIMIT}
+            {t.ranking.topBadge(RANKING_TOP_LIMIT)}
           </span>
         </div>
 
@@ -110,54 +112,51 @@ export function RankingScreen({ onBack, onHome }: Props) {
                 selected === c.id ? 'bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white' : 'bg-white/5 text-white/60'
               }`}
             >
-              {c.label}
+              {t.ranking.categoryLabels[c.id]}
             </button>
           ))}
         </div>
 
         {/* [要件] 自分の順位と自己ベストの固定表示。通信失敗時はローカル自己ベストへフォールバックする。 */}
         <div className="w-full max-w-xs rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/[0.07] px-5 py-4 text-center">
-          <p className="text-[11px] font-bold tracking-widest text-white/40">あなたの順位・{category.label}</p>
-          {myState.status === 'loading' && <p className="mt-2 text-sm font-bold text-white/40">読み込み中…</p>}
+          <p className="text-[11px] font-bold tracking-widest text-white/40">{t.ranking.myRankSectionTitle(t.ranking.categoryLabels[category.id])}</p>
+          {myState.status === 'loading' && <p className="mt-2 text-sm font-bold text-white/40">{t.common.loading}</p>}
           {myState.status === 'error' && (
             <>
-              <p className="mt-2 text-sm font-bold text-white/40">通信に失敗しました</p>
+              <p className="mt-2 text-sm font-bold text-white/40">{t.common.errorGeneric}</p>
               {localBest !== null && (
-                <p className="mt-1 text-xs font-bold text-white/30">
-                  端末内の自己ベスト: {localBest}
-                  {category.unit}
-                </p>
+                <p className="mt-1 text-xs font-bold text-white/30">{t.ranking.localBestFallback(localBest, t.ranking.categoryUnits[category.id])}</p>
               )}
             </>
           )}
           {/* [順位表示統一ラウンド] 「未プレイの場合は「未プレイ」と表示」に合わせて文言を統一。 */}
-          {myState.status === 'unplayed' && <p className="mt-2 text-sm font-bold text-white/40">未プレイ</p>}
+          {myState.status === 'unplayed' && <p className="mt-2 text-sm font-bold text-white/40">{t.ranking.rankLabelWords.unplayed}</p>}
           {myState.status === 'ready' && (
             <p className="mt-1 flex items-baseline justify-center gap-2">
               {/* [順位表示統一ラウンド] 101位以下は「ランク外」。それでも自己ベストの記録は表示する。 */}
-              <span className="text-2xl font-black tabular-nums text-amber-300">{formatRankLabel(myState.rank)}</span>
+              <span className="text-2xl font-black tabular-nums text-amber-300">{formatRankLabel(myState.rank, t.ranking.rankLabelWords)}</span>
               <span className="text-lg font-black tabular-nums text-white">
                 {myState.value}
-                <span className="ml-1 text-sm text-white/50">{category.unit}</span>
+                <span className="ml-1 text-sm text-white/50">{t.ranking.categoryUnits[category.id]}</span>
               </span>
             </p>
           )}
         </div>
 
         <div className="w-full max-w-xs flex-1 rounded-2xl border border-white/10 bg-white/5">
-          {topState.status === 'loading' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">読み込み中…</p>}
+          {topState.status === 'loading' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">{t.common.loading}</p>}
           {topState.status === 'error' && (
             <div className="px-5 py-8 text-center">
-              <p className="text-sm font-bold text-white/40">読み込みに失敗しました</p>
+              <p className="text-sm font-bold text-white/40">{t.common.loadFailed}</p>
               <button
                 onClick={() => load(selected)}
                 className="mt-3 rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
               >
-                再読み込み
+                {t.common.retry}
               </button>
             </div>
           )}
-          {topState.status === 'empty' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">まだ誰も記録していません</p>}
+          {topState.status === 'empty' && <p className="px-5 py-8 text-center text-sm font-bold text-white/40">{t.ranking.empty}</p>}
           {topState.status === 'ready' && (
             <ul className="divide-y divide-white/5">
               {topState.entries.map((entry) => {
@@ -186,7 +185,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
                       </span>
                       <span className="shrink-0 text-sm font-black tabular-nums text-white">
                         {entry.value}
-                        <span className="ml-0.5 text-[10px] text-white/40">{category.unit}</span>
+                        <span className="ml-0.5 text-[10px] text-white/40">{t.ranking.categoryUnits[category.id]}</span>
                       </span>
                     </button>
                   </li>
@@ -206,9 +205,9 @@ export function RankingScreen({ onBack, onHome }: Props) {
           equippedTitleId={profileEntry.equippedTitleId}
           rank={profileEntry.rank}
           value={profileEntry.value}
-          unit={category.unit}
+          unit={t.ranking.categoryUnits[category.id]}
           categoryId={selected}
-          categoryLabel={category.label}
+          categoryLabel={t.ranking.categoryLabels[category.id]}
           onClose={() => setProfileEntry(null)}
         />
       )}

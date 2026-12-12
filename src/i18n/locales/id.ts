@@ -1,0 +1,33 @@
+import type { Dictionary } from '../dictionary'
+import { rankingId } from '../sections/ranking.id'
+
+export const id: Dictionary = {
+  common: {
+    close: 'Tutup',
+    cancel: 'Batal',
+    confirm: 'Konfirmasi',
+    delete: 'Hapus',
+    back: 'Kembali',
+    loading: 'Memuat…',
+    retry: 'Muat ulang',
+    errorGeneric: 'Koneksi gagal',
+    loadFailed: 'Gagal memuat',
+  },
+  languagePicker: {
+    buttonLabel: 'Pengaturan bahasa',
+    title: 'Pilih bahasa',
+    autoOption: 'Ikuti bahasa perangkat (otomatis)',
+  },
+  home: {
+    tagline: ['Hindari gelombang rangsangan yang datang bertubi-tubi.', 'Cepat dan tepat.\nJangan sampai lewatkan instruksinya.'],
+    modeSub: {
+      rush: 'Raih 100%',
+      endless: 'Tidak boleh ada kesalahan sedikit pun',
+      battle: 'Duel 1 lawan 1 dengan pemain seluruh dunia',
+    },
+    bestScoreLine: (bestPercent) => `Skor terbaik: skor DOPA ${bestPercent}%`,
+    campaignBanner: (priceYen, daysLeft) => `Harga peluncuran ¥${priceYen.toLocaleString()} untuk DOPA PASS (sisa ${daysLeft} hari)`,
+    friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS (${unreadCount} belum dibaca)` : 'FRIENDS'),
+  },
+  ranking: rankingId,
+}

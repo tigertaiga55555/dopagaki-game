@@ -1,0 +1,33 @@
+import type { Dictionary } from '../dictionary'
+import { rankingZhHans } from '../sections/ranking.zh-Hans'
+
+export const zhHans: Dictionary = {
+  common: {
+    close: '关闭',
+    cancel: '取消',
+    confirm: '确认',
+    delete: '删除',
+    back: '返回',
+    loading: '加载中…',
+    retry: '重新加载',
+    errorGeneric: '通信失败',
+    loadFailed: '加载失败',
+  },
+  languagePicker: {
+    buttonLabel: '语言设置',
+    title: '选择语言',
+    autoOption: '跟随设备语言（自动）',
+  },
+  home: {
+    tagline: ['躲开接连袭来的刺激。', '快速、精准。\n不要错过提示。'],
+    modeSub: {
+      rush: '冲击100%',
+      endless: '不允许任何失误',
+      battle: '与全世界玩家一对一对战',
+    },
+    bestScoreLine: (bestPercent) => `个人最佳：DOPA分数 ${bestPercent}%`,
+    campaignBanner: (priceYen, daysLeft) => `发售纪念价 ¥${priceYen.toLocaleString()} 购买DOPA PASS（剩余${daysLeft}天）`,
+    friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS（${unreadCount}条未读）` : 'FRIENDS'),
+  },
+  ranking: rankingZhHans,
+}

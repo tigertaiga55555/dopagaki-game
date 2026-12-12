@@ -1,0 +1,33 @@
+import type { Dictionary } from '../dictionary'
+import { rankingZhHant } from '../sections/ranking.zh-Hant'
+
+export const zhHant: Dictionary = {
+  common: {
+    close: '關閉',
+    cancel: '取消',
+    confirm: '確認',
+    delete: '刪除',
+    back: '返回',
+    loading: '載入中…',
+    retry: '重新載入',
+    errorGeneric: '通訊失敗',
+    loadFailed: '載入失敗',
+  },
+  languagePicker: {
+    buttonLabel: '語言設定',
+    title: '選擇語言',
+    autoOption: '跟隨裝置語言（自動）',
+  },
+  home: {
+    tagline: ['躲開接連襲來的刺激。', '快速、精準。\n別錯過提示。'],
+    modeSub: {
+      rush: '衝擊100%',
+      endless: '不允許任何失誤',
+      battle: '與全世界玩家一對一對戰',
+    },
+    bestScoreLine: (bestPercent) => `個人最佳：DOPA分數 ${bestPercent}%`,
+    campaignBanner: (priceYen, daysLeft) => `上市紀念價 ¥${priceYen.toLocaleString()} 購買DOPA PASS（剩餘${daysLeft}天）`,
+    friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS（${unreadCount}則未讀）` : 'FRIENDS'),
+  },
+  ranking: rankingZhHant,
+}

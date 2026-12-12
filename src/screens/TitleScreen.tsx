@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AdSlot } from '../components/AdSlot'
 import { HeartDisplay } from '../components/HeartDisplay'
+import { LanguagePickerModal } from '../components/LanguagePickerModal'
 import { AD_START_SCREEN, ADS_ENABLED_V6 } from '../config/ads'
 import { DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN, daysRemainingInLaunchCampaign, getEffectiveReleaseAtMs, isLaunchCampaignActive } from '../config/dopaPassConfig'
 import { HOME_MODES, type HomeModeId } from '../config/homeConfig'
@@ -9,6 +10,7 @@ import { AchievementQaPanel } from '../dev/AchievementQaPanel'
 import { HeartQaPanel } from '../dev/HeartQaPanel'
 import { PassQaPanel } from '../dev/PassQaPanel'
 import { isHeartQaPanelRequested, isPassQaPanelRequested } from '../dev/overdrivePreview'
+import { useT } from '../i18n/LocaleContext'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { qaSetHeartCount } from '../utils/heartRepository'
 import { sfx } from '../utils/sound'
@@ -59,6 +61,8 @@ export function TitleScreen({
   friendsUnreadCount,
   onOpenPassPaywall,
 }: Props) {
+  const t = useT()
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false)
   const best = getBestPercent()
   // [第2回post-QA統合ラウンド P1-8] CEO指示: ホーム画面にも発売記念キャンペーンの
   // 自然な気づきを置く。ただしこの画面は実機QAで「完璧」と確定済み・変更禁止対象のため、
@@ -91,27 +95,44 @@ export function TitleScreen({
       style={{ paddingTop: 'calc(env(safe-area-inset-top) + 28px)' }}
     >
       <div className="flex w-full items-start justify-between">
-        <button
-          onClick={() => {
-            sfx.uiTap()
-            onOpenFriends()
-          }}
-          className="relative flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/60 active:scale-95"
-          aria-label={`FRIENDS${friendsUnreadCount > 0 ? `（未読${friendsUnreadCount}件）` : ''}`}
-        >
-          <span aria-hidden="true">👥</span>
-          <span>FRIENDS</span>
-          {friendsUnreadCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black leading-none text-white"
-            >
-              {friendsUnreadCount > 9 ? '9+' : friendsUnreadCount}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              onOpenFriends()
+            }}
+            className="relative flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/60 active:scale-95"
+            aria-label={t.home.friendsButtonLabel(friendsUnreadCount)}
+          >
+            <span aria-hidden="true">👥</span>
+            <span>FRIENDS</span>
+            {friendsUnreadCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black leading-none text-white"
+              >
+                {friendsUnreadCount > 9 ? '9+' : friendsUnreadCount}
+              </span>
+            )}
+          </button>
+          {/* [多言語対応ラウンド] 地球儀アイコンの言語設定ボタン。既存のFRIENDSピルと同じ高さの
+              丸ボタンにし、上段のjustify-between(FRIENDS左/HEART右)というレイアウト比率には
+              一切触れず、左側グループ内に1つ追加するだけに留めた(CEO指示「既存のホーム画面の
+              デザインやレイアウトを極力維持」)。 */}
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              setShowLanguagePicker(true)
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm active:scale-95"
+            aria-label={t.languagePicker.buttonLabel}
+          >
+            <span aria-hidden="true">🌐</span>
+          </button>
+        </div>
         <HeartDisplay unlimited={hasUnlimitedHeart} onOpenPassPaywall={onOpenPassPaywall} />
       </div>
+      {showLanguagePicker && <LanguagePickerModal onClose={() => setShowLanguagePicker(false)} />}
       {/* Ver.6 Phase 9（実機QA反映）: 広告（下部100px枠）を非表示にしたことで、タイトル〜
           PROFILE/ACHIEVEMENT/RANKINGのまとまり全体がjustify-centerのままだと画面上寄りに
           見えるようになった。カード自体のサイズ・配色・フォントサイズは一切変えず、
@@ -134,7 +155,7 @@ export function TitleScreen({
       </h1>
 
       <div className="space-y-2.5 text-lg font-bold leading-relaxed text-white/85">
-        {TITLE_TEXT.lines.map((line) => (
+        {t.home.tagline.map((line) => (
           <p key={line} className="whitespace-pre-line">
             {line}
           </p>
@@ -163,13 +184,13 @@ export function TitleScreen({
                 </span>
                 <span className="text-xl font-black leading-none tracking-widest">{mode.titleEn}</span>
               </span>
-              <span className="text-[11px] font-bold text-white/90">{mode.subJa}</span>
+              <span className="text-[11px] font-bold text-white/90">{t.home.modeSub[mode.id]}</span>
             </span>
           </button>
         ))}
       </div>
 
-      {best > 0 && <p className="text-xs text-white/40">自己ベスト：ドパガキ度 {best}％</p>}
+      {best > 0 && <p className="text-xs text-white/40">{t.home.bestScoreLine(best)}</p>}
 
       {passCampaignActive && !hasUnlimitedHeart && (
         <button
@@ -179,7 +200,7 @@ export function TitleScreen({
           }}
           className="text-[11px] font-bold text-amber-300/80 active:text-amber-200"
         >
-          発売記念価格 ¥{DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN.toLocaleString()}でDOPA PASS（残り{passCampaignDaysLeft}日）
+          {t.home.campaignBanner(DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN, passCampaignDaysLeft)}
         </button>
       )}
 

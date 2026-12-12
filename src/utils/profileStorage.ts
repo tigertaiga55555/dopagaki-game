@@ -24,6 +24,20 @@ function randomPlayerId(): PlayerId {
   return `pid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 }
 
+/**
+ * [多言語対応ラウンド] 「既存ユーザーかどうか」の判定専用。getOrCreatePlayerId()と違い、
+ * 呼び出し自体でplayerIdを生成・保存しない（読み取りのみ）——i18n/localePreference.tsが
+ * 「初回起動(新規ユーザー)なら端末言語を自動判定、既存ユーザーなら日本語を維持」を
+ * 判断するために、他の副作用を起こさず先に確認する必要があるため。
+ */
+export function hasExistingPlayerId(): boolean {
+  try {
+    return localStorage.getItem(PLAYER_ID_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 /** 初回アクセス時に匿名player_idを生成してlocalStorageへ保存する。以後は同じ値を返し続ける。 */
 export function getOrCreatePlayerId(): PlayerId {
   try {

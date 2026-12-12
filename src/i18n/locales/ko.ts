@@ -1,0 +1,33 @@
+import type { Dictionary } from '../dictionary'
+import { rankingKo } from '../sections/ranking.ko'
+
+export const ko: Dictionary = {
+  common: {
+    close: '닫기',
+    cancel: '취소',
+    confirm: '확인',
+    delete: '삭제',
+    back: '뒤로',
+    loading: '불러오는 중…',
+    retry: '다시 불러오기',
+    errorGeneric: '통신에 실패했습니다',
+    loadFailed: '불러오기에 실패했습니다',
+  },
+  languagePicker: {
+    buttonLabel: '언어 설정',
+    title: '언어 선택',
+    autoOption: '기기 언어에 맞춤 (자동)',
+  },
+  home: {
+    tagline: ['끊임없이 몰려오는 자극을 처리하라.', '빠르고 정확하게.\n지시를 놓치지 마라.'],
+    modeSub: {
+      rush: '100%를 노려라',
+      endless: '단 한 번의 실수도 용납되지 않는다',
+      battle: '전 세계 플레이어와 1대1',
+    },
+    bestScoreLine: (bestPercent) => `최고 기록: DOPA 점수 ${bestPercent}%`,
+    campaignBanner: (priceYen, daysLeft) => `출시 기념가 ¥${priceYen.toLocaleString()}로 DOPA PASS (남은 ${daysLeft}일)`,
+    friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS (읽지 않음 ${unreadCount}건)` : 'FRIENDS'),
+  },
+  ranking: rankingKo,
+}

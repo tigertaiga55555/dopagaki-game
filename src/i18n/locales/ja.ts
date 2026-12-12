@@ -1,0 +1,38 @@
+import type { Dictionary } from '../dictionary'
+import { rankingJa } from '../sections/ranking.ja'
+
+/**
+ * [多言語対応ラウンド] 日本語は基準言語(canonical locale)——既存ユーザーの表示を1文字も
+ * 変えないよう、既存のUI文言をそのまま移植する(config/messagesV4.ts TITLE_TEXT.lines、
+ * config/homeConfig.ts HOME_MODES[].subJa、TitleScreen.tsx内の各文言と全て一致させる)。
+ */
+export const ja: Dictionary = {
+  common: {
+    close: '閉じる',
+    cancel: 'キャンセル',
+    confirm: '確認',
+    delete: '削除',
+    back: '戻る',
+    loading: '読み込み中…',
+    retry: '再読み込み',
+    errorGeneric: '通信に失敗しました',
+    loadFailed: '読み込みに失敗しました',
+  },
+  languagePicker: {
+    buttonLabel: '言語設定',
+    title: '言語を選択',
+    autoOption: '端末の言語に合わせる（自動）',
+  },
+  home: {
+    tagline: ['次々と襲いかかる刺激をさばけ。', '素早く、正確に。\n指示を見逃すな。'],
+    modeSub: {
+      rush: '100%を目指せ',
+      endless: '一度のミスも許されない',
+      battle: '世界中のドパガキと1対1',
+    },
+    bestScoreLine: (bestPercent) => `自己ベスト：ドパガキ度 ${bestPercent}％`,
+    campaignBanner: (priceYen, daysLeft) => `発売記念価格 ¥${priceYen.toLocaleString()}でDOPA PASS（残り${daysLeft}日）`,
+    friendsButtonLabel: (unreadCount) => (unreadCount > 0 ? `FRIENDS（未読${unreadCount}件）` : 'FRIENDS'),
+  },
+  ranking: rankingJa,
+}
