@@ -40,6 +40,15 @@ export const profileZhHans: ProfileDict = {
     saveButton: '保存',
   },
 
+  country: {
+    label: '国家・地区',
+    notSet: '未设置',
+    pickerTitle: '选择国家・地区',
+    searchPlaceholder: '搜索国家或地区名称',
+    noResults: '未找到匹配的国家・地区',
+    clearOption: '不设置',
+  },
+
   friendProfile: {
     loading: '加载中…',
     loadFailed: '无法加载该资料',

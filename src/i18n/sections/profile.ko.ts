@@ -40,6 +40,15 @@ export const profileKo: ProfileDict = {
     saveButton: '저장하기',
   },
 
+  country: {
+    label: '국가・지역',
+    notSet: '설정 안 함',
+    pickerTitle: '국가・지역 선택',
+    searchPlaceholder: '국가・지역 이름으로 검색',
+    noResults: '일치하는 국가・지역이 없습니다',
+    clearOption: '설정하지 않음',
+  },
+
   friendProfile: {
     loading: '불러오는 중…',
     loadFailed: '프로필을 불러오지 못했습니다',

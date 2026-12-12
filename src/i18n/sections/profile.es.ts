@@ -40,6 +40,15 @@ export const profileEs: ProfileDict = {
     saveButton: 'Guardar',
   },
 
+  country: {
+    label: 'País / Región',
+    notSet: 'Sin definir',
+    pickerTitle: 'Selecciona país o región',
+    searchPlaceholder: 'Busca por nombre de país o región',
+    noResults: 'No se encontró ningún país o región coincidente',
+    clearOption: 'Dejar sin definir',
+  },
+
   friendProfile: {
     loading: 'Cargando…',
     loadFailed: 'No se pudo cargar este perfil',

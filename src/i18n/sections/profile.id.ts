@@ -40,6 +40,15 @@ export const profileId: ProfileDict = {
     saveButton: 'Simpan',
   },
 
+  country: {
+    label: 'Negara / Wilayah',
+    notSet: 'Belum diatur',
+    pickerTitle: 'Pilih Negara / Wilayah',
+    searchPlaceholder: 'Cari nama negara atau wilayah',
+    noResults: 'Negara/wilayah yang cocok tidak ditemukan',
+    clearOption: 'Jangan diatur',
+  },
+
   friendProfile: {
     loading: 'Memuat…',
     loadFailed: 'Profil gagal dimuat',

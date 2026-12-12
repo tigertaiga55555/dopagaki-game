@@ -40,6 +40,15 @@ export const profileJa: ProfileDict = {
     saveButton: '保存する',
   },
 
+  country: {
+    label: '国・地域',
+    notSet: '未設定',
+    pickerTitle: '国・地域を選択',
+    searchPlaceholder: '国・地域名で検索',
+    noResults: '一致する国・地域が見つかりません',
+    clearOption: '設定しない',
+  },
+
   friendProfile: {
     loading: '読み込み中…',
     loadFailed: 'プロフィールを読み込めませんでした',

@@ -40,6 +40,15 @@ export const profileEn: ProfileDict = {
     saveButton: 'Save',
   },
 
+  country: {
+    label: 'Country / Region',
+    notSet: 'Not set',
+    pickerTitle: 'Select Country / Region',
+    searchPlaceholder: 'Search by country or region name',
+    noResults: 'No matching country or region found',
+    clearOption: 'Leave unset',
+  },
+
   friendProfile: {
     loading: 'Loading…',
     loadFailed: "Couldn't load this profile",

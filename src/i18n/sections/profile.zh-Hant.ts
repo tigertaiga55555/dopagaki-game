@@ -40,6 +40,15 @@ export const profileZhHant: ProfileDict = {
     saveButton: '儲存',
   },
 
+  country: {
+    label: '國家・地區',
+    notSet: '未設定',
+    pickerTitle: '選擇國家・地區',
+    searchPlaceholder: '搜尋國家或地區名稱',
+    noResults: '找不到符合的國家・地區',
+    clearOption: '不設定',
+  },
+
   friendProfile: {
     loading: '載入中…',
     loadFailed: '無法載入該資料',

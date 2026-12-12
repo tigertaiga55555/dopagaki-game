@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { BackButton } from '../components/BackButton'
+import { CountryPickerModal } from '../components/CountryPickerModal'
 import { ICON_CATEGORIES, NICKNAME_MAX_LENGTH, PRESET_ICON_EMOJI, resolveAvatarEmoji } from '../config/profileConfig'
-import { useT } from '../i18n/LocaleContext'
+import { countryFlagEmoji, getCountryDisplayName, type CountryCode } from '../i18n/countryCodes'
+import { useLocale } from '../i18n/LocaleContext'
 import { trackProfileEdit } from '../utils/analytics'
-import { getProfile, updateIcon, updateNickname } from '../utils/profileStorage'
+import { getProfile, updateCountryCode, updateIcon, updateNickname } from '../utils/profileStorage'
 import { sfx } from '../utils/sound'
 import type { PresetIconId } from '../types'
 
@@ -19,14 +21,17 @@ interface Props {
  * 'remoteCustom'として追加する想定——types.ts AvatarRef参照）。
  */
 export function ProfileEditScreen({ onDone }: Props) {
-  const t = useT()
+  const { t, locale } = useLocale()
   const initial = getProfile()
   const [nickname, setNickname] = useState(initial.nickname)
   const [iconId, setIconId] = useState<PresetIconId>(initial.avatar.kind === 'preset' ? initial.avatar.iconId : 'bolt')
+  const [countryCode, setCountryCode] = useState<CountryCode | null>(initial.countryCode)
+  const [showCountryPicker, setShowCountryPicker] = useState(false)
 
   function handleSave() {
     updateNickname(nickname)
     updateIcon(iconId)
+    updateCountryCode(countryCode)
     trackProfileEdit()
     onDone()
   }
@@ -62,6 +67,26 @@ export function ProfileEditScreen({ onDone }: Props) {
             placeholder={t.profile.edit.nicknamePlaceholder}
             className="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-base font-bold text-white outline-none focus:border-fuchsia-400/60"
           />
+        </div>
+
+        <div className="w-full max-w-xs">
+          <label className="mb-1 block text-xs font-bold text-white/50">{t.profile.country.label}</label>
+          <button
+            onClick={() => {
+              sfx.uiTap()
+              setShowCountryPicker(true)
+            }}
+            className="flex w-full items-center gap-2.5 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-left text-base font-bold text-white active:scale-[0.99]"
+          >
+            {countryCode ? (
+              <>
+                <span className="text-xl leading-none">{countryFlagEmoji(countryCode)}</span>
+                <span className="min-w-0 flex-1 truncate">{getCountryDisplayName(countryCode, locale)}</span>
+              </>
+            ) : (
+              <span className="flex-1 text-white/40">{t.profile.country.notSet}</span>
+            )}
+          </button>
         </div>
 
         <div className="w-full max-w-xs space-y-4">
@@ -105,6 +130,10 @@ export function ProfileEditScreen({ onDone }: Props) {
           {t.profile.edit.saveButton}
         </button>
       </div>
+
+      {showCountryPicker && (
+        <CountryPickerModal value={countryCode} onSelect={setCountryCode} onClose={() => setShowCountryPicker(false)} />
+      )}
     </div>
   )
 }

@@ -185,3 +185,43 @@ export function pickAxisWord(axis: InversionAxis, locale: LocaleCode = 'ja'): st
   const [a, b] = getInversionPairs(locale)[axis]
   return Math.random() < 0.5 ? a : b
 }
+
+/**
+ * [多言語対応ラウンド] 言語に依存しない「意味上のどちら側か」を表すスロット。
+ * 各axisの2語ペアは常に[a側, b側]の順で固定されている(例: sameDifferent→a='同じ'/b='異なる')。
+ *
+ * なぜこれが必要か: PRIVATE ROOM ENDLESS対戦(src/battle/endlessBattleProblemSet.ts)・
+ * World Battleでは、`generate(tier)`が対戦開始前に一度だけ呼ばれ、結果の問題データ配列が
+ * 両プレイヤーへそのまま共有される(同一の問題・同一の正誤判定——公平性の根幹)。この
+ * generate()はReactコンポーネント外の純粋関数で、しかも「プレイヤーごとに言語が違う」
+ * 状況そのものに対応できない(どちらの言語で単語を確定させればよいか決められない)。
+ *
+ * そこで、generate()側は常に言語に依存しない「スロット(a/b)」だけを確定させ、実際に
+ * どの言語の単語を表示するかは、各プレイヤーの画面を描画するComponent側(useLocale()で
+ * 自分のロケールを取得できる)が担当する。これにより、同じ問題データを共有していても、
+ * 各プレイヤーは自分の言語の単語を見ながら、内部的には完全に同じ軸・同じスロット・同じ
+ * 反転有無で判定される(CEO指示「世界対戦は異なる言語のプレイヤー間でも、同じ構造・同じ
+ * 正誤判定基準で成立させる」を構造的に満たす)。
+ *
+ * 既存のpickAxisWord()/opposite()(文字列そのものを返す版)は、言語非依存のスロットでは
+ * なく「ある1つの言語での単語」をその場で確定させてしまうため、対戦共有データの生成には
+ * 使えない。ソロプレイ(src/engine/useChallenge500.ts等)も含め、全てのchallenge500問題
+ * テンプレートは本ラウンドでこのスロット方式に統一する(ソロと対戦で実装を分けない)。
+ */
+export type AxisSlot = 'a' | 'b'
+
+/** axisの2語のうち、ランダムに一方のスロットを返す。言語に一切依存しない。 */
+export function pickAxisSlot(): AxisSlot {
+  return Math.random() < 0.5 ? 'a' : 'b'
+}
+
+/** スロットを反転する（a⇄b）。言語に一切依存しない。 */
+export function oppositeSlot(slot: AxisSlot): AxisSlot {
+  return slot === 'a' ? 'b' : 'a'
+}
+
+/** 指定したaxis・スロットに対応する、指定ロケールでの単語を返す。 */
+export function axisWordForSlot(axis: InversionAxis, slot: AxisSlot, locale: LocaleCode = 'ja'): string {
+  const [a, b] = getInversionPairs(locale)[axis]
+  return slot === 'a' ? a : b
+}

@@ -55,6 +55,26 @@ export interface ProfileDict {
     saveButton: string
   }
 
+  /**
+   * [国・地域設定ラウンド] ProfileEditScreenの国・地域行 + CountryPickerModal共通文言。
+   * 国・地域名自体はi18n/countryCodes.tsのgetCountryDisplayName()がIntl.DisplayNamesから
+   * 動的に取得するため、ここでは画面のUIクロム文言だけを持つ。
+   */
+  country: {
+    /** ProfileEditScreenの国・地域行ラベル。 */
+    label: string
+    /** 未設定時の表示文言。 */
+    notSet: string
+    /** ピッカーモーダルの見出し。 */
+    pickerTitle: string
+    /** 検索欄のplaceholder。 */
+    searchPlaceholder: string
+    /** 検索結果が0件の時の文言。 */
+    noResults: string
+    /** 「設定しない」選択肢(未設定に戻す)。一覧の先頭に出す。 */
+    clearOption: string
+  }
+
   /** FriendProfileScreen固有の文言。 */
   friendProfile: {
     loading: string
