@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { useQuestionStartRef } from '../useQuestionStartRef'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
@@ -26,6 +27,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { numbers, order } = spec.data as { numbers: number[]; order: number[] }
+  const t = useT()
   const [clearedCount, setClearedCount] = useState(0)
   const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -63,7 +65,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="大きい順に3つ押せ！">
+    <QuestionShell instruction={t.questionTextFinalB.top3Descending.instruction}>
       <div className="grid grid-cols-3 gap-3">
         {numbers.map((n, i) => {
           const orderLabel = sequenceOrderOf(n, order, clearedCount)

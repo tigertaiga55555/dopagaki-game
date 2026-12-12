@@ -12,6 +12,7 @@ import { passTitleTextEn } from '../sections/passTitleText.en'
 import { titleRarityEn } from '../sections/titleRarity.en'
 import { challengeLetterEn } from '../sections/challengeLetter.en'
 import { achievementScreenEn } from '../sections/achievementScreen.en'
+import { questionTextFinalBEn } from '../sections/questionTextFinalB.en'
 
 export const en: Dictionary = {
   common: {
@@ -54,4 +55,5 @@ export const en: Dictionary = {
   titleRarity: titleRarityEn,
   challengeLetter: challengeLetterEn,
   achievementScreen: achievementScreenEn,
+  questionTextFinalB: questionTextFinalBEn,
 }

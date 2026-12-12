@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -34,6 +35,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { sequence, answerOrder } = spec.data as { sequence: number[]; answerOrder: number[] }
+  const t = useT()
   const [revealIndex, setRevealIndex] = useState(-1)
   const [revealDone, setRevealDone] = useState(false)
   const [answeredCount, setAnsweredCount] = useState(0)
@@ -89,7 +91,10 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub={revealDone ? '覚えた奇数の逆から' : '数字を覚えろ'} instruction={'光った数字のうち\n奇数だけ逆順に\n全て押せ！'}>
+    <QuestionShell
+      sub={revealDone ? t.questionTextFinalB.ultimateMemoryOddReverse.subAnswer : t.questionTextFinalB.ultimateMemoryOddReverse.subMemorize}
+      instruction={t.questionTextFinalB.ultimateMemoryOddReverse.instruction}
+    >
       {!revealDone ? (
         <p className="text-6xl font-black text-white">{revealIndex >= 0 ? sequence[revealIndex] : '？'}</p>
       ) : (
