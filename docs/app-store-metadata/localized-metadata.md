@@ -5,8 +5,12 @@
 一切触れない）。
 
 ブランド名（DOPA RUSH, DOPA OVERDRIVE, FINAL DOPA TRIAL, LIMIT BREAK, ENDLESS, ONLINE
-BATTLE, DOPA PASS）は全言語で英語表記のまま統一した。App表示名「ドパガキ」自体は言語ごとに
-訳さない（既存のCFBundleDisplayName設定と一致させるため）。
+BATTLE, DOPA PASS）は全言語で英語表記のまま統一した。
+
+[海外向け名称ラウンド] CEO決定により、海外向けの正式ゲーム名称を「DOPA GAME」に統一した。
+App表示名（CFBundleDisplayName）は日本語設定時のみ「ドパガキ」、それ以外の7言語では
+「DOPA GAME」（iOS側はInfoPlist.strings経由で端末言語に応じてローカライズ、本ドラフトの
+紹介文中のゲーム名表記もこれに合わせて統一）。
 
 各言語ブロックの構成: **サブタイトル**（30文字以内）／**紹介文**（App Store Connectの
 「プロモーション用テキスト」相当の短い導入＋本文）／**検索キーワード**（カンマ区切り、
@@ -44,7 +48,7 @@ DOPA PASSに加入すれば広告なし・HEART無制限・限定称号など嬉
 **Subtitle**: Reflex & Brain Tap Challenge
 
 **Description**:
-A split-second reaction game unlike any other: DOPAGAKI.
+A split-second reaction game unlike any other: DOPA GAME.
 
 Read the instruction on screen and tap the right spot at the right moment — but don't get
 comfortable. Underlines can reverse the instruction, colors can contradict the words, and
@@ -71,7 +75,7 @@ Free to play. How far can your reflexes take you?
 **부제**: 한계를 넘는 반응속도 게임
 
 **소개문**:
-순간의 반응력과 판단력을 시험하는 새로운 감각의 탭 액션, 도파가키(DOPAGAKI).
+순간의 반응력과 판단력을 시험하는 새로운 감각의 탭 액션, DOPA GAME.
 
 화면에 나오는 지시를 보고 정확한 타이밍에 정확한 곳을 터치하세요! 단순한 반응 게임이라고
 생각했다면 오산입니다——밑줄로 지시가 반대로 바뀌거나, 색과 글자가 일치하지 않거나, 다른
@@ -97,7 +101,7 @@ BATTLE(월드 배틀·프렌드 배틀), 점수를 친구에게 도전장으로 
 **副标题**: 突破极限的反应力游戏
 
 **简介**:
-考验瞬间反应与判断力的全新点击动作游戏——DOPAGAKI。
+考验瞬间反应与判断力的全新点击动作游戏——DOPA GAME。
 
 看清屏幕上的指示，在正确的时间点击正确的位置！如果你以为这只是普通的反应游戏，那就大错
 特错了——下划线会让指示反转，颜色和文字可能互相矛盾，有时还要找出与众不同的那一个。随着
@@ -122,7 +126,7 @@ DOPA%不断上升,难度也会持续加速,突破LIMIT BREAK进入FINAL DOPA TRI
 **副標題**: 突破極限的反應力遊戲
 
 **簡介**:
-考驗瞬間反應與判斷力的全新點擊動作遊戲——DOPAGAKI。
+考驗瞬間反應與判斷力的全新點擊動作遊戲——DOPA GAME。
 
 看清螢幕上的指示,在正確的時間點擊正確的位置!如果你以為這只是普通的反應遊戲,那就大錯
 特錯了——底線會讓指示反轉,顏色和文字可能互相矛盾,有時還要找出與眾不同的那一個。隨著
@@ -147,7 +151,7 @@ DOPA%不斷上升,難度也會持續加速,突破LIMIT BREAK進入FINAL DOPA TRI
 **Subtítulo**: Reflejos al límite, acción táctil
 
 **Descripción**:
-Un juego de reacción instantánea como ningún otro: DOPAGAKI.
+Un juego de reacción instantánea como ningún otro: DOPA GAME.
 
 Lee la instrucción en pantalla y toca el lugar correcto en el momento justo, pero no te
 confíes: un subrayado puede invertir la instrucción, los colores pueden contradecir las
@@ -175,7 +179,7 @@ Gratis para jugar. ¿Hasta dónde pueden llegar tus reflejos?
 **Subtítulo**: Reflexos ao limite, ação de toque
 
 **Descrição**:
-Um jogo de reação instantânea como nenhum outro: DOPAGAKI.
+Um jogo de reação instantânea como nenhum outro: DOPA GAME.
 
 Leia a instrução na tela e toque no lugar certo no momento certo — mas não se acomode: um
 sublinhado pode inverter a instrução, as cores podem contradizer as palavras, e às vezes
@@ -201,7 +205,7 @@ Grátis para jogar. Até onde seus reflexos podem chegar?
 **Subjudul**: Game Ketuk Reaksi Tanpa Batas
 
 **Deskripsi**:
-Game aksi ketuk dengan reaksi sekejap yang berbeda dari yang lain: DOPAGAKI.
+Game aksi ketuk dengan reaksi sekejap yang berbeda dari yang lain: DOPA GAME.
 
 Baca instruksi di layar dan ketuk tempat yang tepat pada saat yang tepat — tapi jangan
 lengah: garis bawah bisa membalik instruksi, warna bisa bertentangan dengan kata, dan

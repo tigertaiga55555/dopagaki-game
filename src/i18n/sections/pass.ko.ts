@@ -8,6 +8,7 @@ export const passKo: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `정가 ${standardPriceText}에서 ${discountAmountText} 할인되는 출시 기념 캠페인 중입니다`,
     notSubscriptionNotice: '구독이 아닙니다. 한 번 결제하면 영구적으로 이용할 수 있습니다.',
+    priceShownAtPurchaseNotice: '가격은 App Store에서 사용자의 지역 통화로 표시됩니다.',
     foundersTitleNotice: '지금 구매하면 "초대 도파가키" Title이 영구적으로 지급됩니다',
     benefits: [
       {

@@ -64,7 +64,7 @@ export const challengeLetterZhHans: ChallengeLetterDict = {
     shareButton: '分享',
     copyButton: '复制链接',
     copiedButton: '已复制！',
-    shareDialogTitle: 'ドパガキゲーム 挑战书',
+    shareDialogTitle: 'DOPA GAME 挑战书',
     shareTextPercent: (nickname, modeLabel, score) => `来自${nickname}的挑战书！在${modeLabel}中记录了${score}%。有本事就超过这个记录！`,
     shareTextEndless: (nickname, difficultyLabel, score) => `来自${nickname}的挑战书！在ENDLESS ${difficultyLabel}中连续答对了${score}题。能突破吗？`,
   },

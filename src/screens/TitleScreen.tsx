@@ -5,12 +5,12 @@ import { LanguagePickerModal } from '../components/LanguagePickerModal'
 import { AD_START_SCREEN, ADS_ENABLED_V6 } from '../config/ads'
 import { DOPA_PASS_LAUNCH_CAMPAIGN_PRICE_YEN, daysRemainingInLaunchCampaign, getEffectiveReleaseAtMs, isLaunchCampaignActive } from '../config/dopaPassConfig'
 import { HOME_MODES, type HomeModeId } from '../config/homeConfig'
-import { TITLE_TEXT } from '../config/messagesV4'
 import { AchievementQaPanel } from '../dev/AchievementQaPanel'
 import { HeartQaPanel } from '../dev/HeartQaPanel'
 import { PassQaPanel } from '../dev/PassQaPanel'
 import { isHeartQaPanelRequested, isPassQaPanelRequested } from '../dev/overdrivePreview'
-import { useT } from '../i18n/LocaleContext'
+import { useLocale } from '../i18n/LocaleContext'
+import { gameDisplayName } from '../i18n/localeCodes'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { qaSetHeartCount } from '../utils/heartRepository'
 import { sfx } from '../utils/sound'
@@ -61,7 +61,7 @@ export function TitleScreen({
   friendsUnreadCount,
   onOpenPassPaywall,
 }: Props) {
-  const t = useT()
+  const { t, locale } = useLocale()
   const [showLanguagePicker, setShowLanguagePicker] = useState(false)
   const best = getBestPercent()
   // [第2回post-QA統合ラウンド P1-8] CEO指示: ホーム画面にも発売記念キャンペーンの
@@ -151,7 +151,7 @@ export function TitleScreen({
           ショットで判明したため、clamp()で画面幅に応じて縮小させる(375px幅でも1行に
           収まる下限2.25rem〜390px基準の上限3rem)。タイトル文言自体は一切変更していない。 */}
       <h1 className="font-black tracking-tight" style={{ fontSize: 'clamp(2.25rem, 10vw, 3rem)' }}>
-        {TITLE_TEXT.heading}
+        {gameDisplayName(locale)}
       </h1>
 
       <div className="space-y-2.5 text-lg font-bold leading-relaxed text-white/85">

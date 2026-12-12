@@ -1,4 +1,5 @@
 import { getBottomStatusLine, getResultCardVariant } from '../components/ResultCard'
+import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 import type { FinalResultV4 } from '../types'
 
 /**
@@ -247,7 +248,7 @@ interface CardContent {
   commentLines: string[]
 }
 
-function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4): CardContent {
+function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4, locale: LocaleCode): CardContent {
   const variant = getVariantId(result)
   const { isFinalTrial, isMax, isOverdrive, isChallenge500Progress, isChallenge500Clear, isPremium } = getResultCardVariant(result)
 
@@ -261,7 +262,7 @@ function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4): Car
           ? '⚡ FINAL DOPA TRIAL ⚡'
           : isOverdrive
             ? '⚡ DOPA OVERDRIVE ⚡'
-            : 'ドパガキゲーム'
+            : gameDisplayName(locale)
   const headerColor = isPremium ? '#ffffff' : isOverdrive ? '#fcd34d' : '#f0abfc'
   const headerSize = isPremium ? 14 : 12
 
@@ -570,14 +571,14 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
  * foreignObject）を一切経由しない。ライブ画面のResultScreen/ResultCardには一切触れない
  * （このファイルはそれらを読み込むが、描画は完全に独立している）。
  */
-export async function renderResultSharePng(result: FinalResultV4): Promise<Blob> {
+export async function renderResultSharePng(result: FinalResultV4, locale: LocaleCode = 'ja'): Promise<Blob> {
   const pixelRatio = typeof window !== 'undefined' ? Math.min(3, Math.max(2, window.devicePixelRatio || 1)) : 2
 
   const measureCanvas = document.createElement('canvas')
   const measureCtx = measureCanvas.getContext('2d')
   if (!measureCtx) throw new Error('Canvas 2D contextの取得に失敗しました')
 
-  const content = buildContent(measureCtx, result)
+  const content = buildContent(measureCtx, result, locale)
   const variant = getVariantId(result)
   const margin = getOuterMargin(variant)
   const { height: cardHeight, crimeBoxRange } = layoutCard(measureCtx, result, content, 'measure', 0, 0)

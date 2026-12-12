@@ -1,7 +1,7 @@
 import type { ShareLandingDict } from './shareLanding'
 
 export const shareLandingEs: ShareLandingDict = {
-  brandName: 'ドパガキゲーム',
+  brandName: 'DOPA GAME',
   downloadCtaButtonLabel: 'Jugar en la app',
   appOrWebChoice: {
     questionLine1: '¿Quieres abrirlo en la app?',

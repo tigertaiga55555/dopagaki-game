@@ -67,7 +67,7 @@ export const challengeLetterId: ChallengeLetterDict = {
     shareButton: 'Bagikan',
     copyButton: 'Salin URL',
     copiedButton: 'Tersalin!',
-    shareDialogTitle: 'ドパガキゲーム Tantangan',
+    shareDialogTitle: 'DOPA GAME Tantangan',
     shareTextPercent: (nickname, modeLabel, score) => `Tantangan dari ${nickname}! Mencetak ${score}% di ${modeLabel}. Berani mengalahkannya?`,
     shareTextEndless: (nickname, difficultyLabel, score) =>
       `Tantangan dari ${nickname}! Mencatat rentetan ${score} di ENDLESS ${difficultyLabel}. Bisa kamu tembus?`,

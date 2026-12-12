@@ -2,9 +2,11 @@ import type { FinalResultV4 } from '../types'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
 import { getDopaTypeName } from '../config/dopaType'
 import { FINAL_TRIAL_CONFIG } from '../config/finalTrialConfig'
+import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 
 interface Props {
   result: FinalResultV4
+  locale: LocaleCode
 }
 
 /** ゴールド結果カードの装飾パーティクル位置（画面端寄り、控えめな数に限定） */
@@ -83,7 +85,7 @@ export function getBottomStatusLine(percent: number): string {
   return '100％いける？'
 }
 
-export function ResultCard({ result }: Props) {
+export function ResultCard({ result, locale }: Props) {
   const { isOverdrive, isMax, isFinalTrial, isChallenge500Progress, isChallenge500Clear, isPremium } = getResultCardVariant(result)
   const percentColor = isOverdrive ? 'text-amber-300' : result.percent >= 100 ? 'text-amber-200' : 'text-white'
 
@@ -145,7 +147,7 @@ export function ResultCard({ result }: Props) {
       ) : isOverdrive ? (
         <p className="relative text-center text-xs font-black tracking-widest text-amber-300">⚡ DOPA OVERDRIVE ⚡</p>
       ) : (
-        <p className="relative text-center text-xs font-bold tracking-widest text-fuchsia-300">ドパガキゲーム</p>
+        <p className="relative text-center text-xs font-bold tracking-widest text-fuchsia-300">{gameDisplayName(locale)}</p>
       )}
 
       <p className="relative mt-2 text-center text-xs font-bold text-white/40">ドパガキ度</p>

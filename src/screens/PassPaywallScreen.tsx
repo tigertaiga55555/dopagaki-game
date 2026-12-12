@@ -14,7 +14,7 @@ import type { PassProduct } from '../payment/paymentAdapter'
 import { selectPaymentAdapter } from '../payment/selectPaymentAdapter'
 import { trackPassPaywallView, trackPassPurchaseCancel, trackPassPurchaseError, trackPassPurchaseStart, type PassPaywallSource } from '../utils/analytics'
 import { sfx } from '../utils/sound'
-import { useT } from '../i18n/LocaleContext'
+import { useLocale } from '../i18n/LocaleContext'
 
 interface Props {
   source: PassPaywallSource
@@ -99,7 +99,7 @@ function isRealPurchaseAvailable(): boolean {
 }
 
 export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props) {
-  const t = useT()
+  const { t, locale } = useLocale()
   const [adapter] = useState(() => selectPaymentAdapter())
   const [purchaseAvailable] = useState(isRealPurchaseAvailable)
   const appStoreUrl = getAppStoreUrl()
@@ -112,9 +112,15 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
   const fallbackPrice = getCurrentPassPrice(now, releaseAt)
   const campaignActive = isLaunchCampaignActive(now, releaseAt)
   const daysLeft = daysRemainingInLaunchCampaign(now, releaseAt)
-  // StoreKitの実価格が取れた場合は常にそれを最終表示とする（上のクラス doc参照）。取れなければ既存の目安表示。
-  const priceText = product?.displayPrice ?? `¥${fallbackPrice.toLocaleString()}`
   const isRealPrice = product?.displayPrice !== undefined
+  // [海外向け名称ラウンド] StoreKitの実価格(現地通貨)が取れなかった場合(Web/Preview)、
+  // 日本語設定時は既存どおり円建ての目安価格を出し続ける(CEO指示「日本語の...購入情報は
+  // 変更しないでください」)が、それ以外の言語では海外ユーザーに無関係な固定の円価格を
+  // 見せない——代わりにpriceShownAtPurchaseNotice(価格は購入時に現地通貨で表示される旨)
+  // を出す。iOS実機では常にisRealPrice=trueのStoreKit現地通貨価格になるため、この分岐の
+  // 対象は実質Web版のみ。
+  const showJpyFallback = isRealPrice || locale === 'ja'
+  const priceText = product?.displayPrice ?? `¥${fallbackPrice.toLocaleString()}`
   // [多言語対応ラウンド] 通常価格・割引額は常に¥建てでフォーマット済みの文字列として
   // 翻訳関数へ渡す(実際の課金額priceTextには一切触れない、上記コメント群と同じ方針)。
   const standardPriceText = `¥${DOPA_PASS_STANDARD_PRICE_YEN.toLocaleString()}`
@@ -200,11 +206,17 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
             フォールバック）だけ¥建ての取り消し線を出す——他のストアフロント(ドル/ユーロ等)
             では当地の「通常価格」をこちらが把握できないため、誤った数字を出さない。
           */}
-          {campaignActive && (!isRealPrice || product?.displayPrice?.includes('¥')) && (
+          {campaignActive && showJpyFallback && (!isRealPrice || product?.displayPrice?.includes('¥')) && (
             <span className="text-sm font-bold text-white/30 line-through">{t.pass.paywall.standardPriceStrike(standardPriceText)}</span>
           )}
-          <span className="text-4xl font-black text-white">{priceText}</span>
-          <span className="text-xs font-bold text-white/40">{t.pass.paywall.oneTimePriceSuffix}</span>
+          {showJpyFallback ? (
+            <>
+              <span className="text-4xl font-black text-white">{priceText}</span>
+              <span className="text-xs font-bold text-white/40">{t.pass.paywall.oneTimePriceSuffix}</span>
+            </>
+          ) : (
+            <span className="text-sm font-bold text-white/60">{t.pass.paywall.priceShownAtPurchaseNotice}</span>
+          )}
         </div>
 
         {/*
@@ -217,7 +229,7 @@ export function PassPaywallScreen({ source, onBack, onHome, onPurchased }: Props
           数字を一切主張しないため、StoreKit実価格の有無に関わらず安全に出せる。
           「非サブスクリプションの買い切り」も明示する(CEO指示)。
         */}
-        {campaignActive && (
+        {campaignActive && showJpyFallback && (
           <p className="text-[11px] font-bold text-amber-200/80">
             {t.pass.paywall.campaignDiscountLine(standardPriceText, discountAmountText)}
           </p>

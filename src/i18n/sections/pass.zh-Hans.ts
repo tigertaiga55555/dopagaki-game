@@ -8,6 +8,7 @@ export const passZhHans: PassDict = {
     campaignDiscountLine: (standardPriceText, discountAmountText) =>
       `上线纪念活动中，原价 ${standardPriceText} 立减 ${discountAmountText}`,
     notSubscriptionNotice: '这不是订阅服务。只需支付一次，即可永久使用。',
+    priceShownAtPurchaseNotice: '价格将在 App Store 内以您所在地区的货币显示。',
     foundersTitleNotice: '现在购买即可永久获得「初代Dopagaki」称号',
     benefits: [
       {
