@@ -11,6 +11,7 @@ import type { TitleTextDict } from './sections/titleText'
 import type { PassTitleTextDict } from './sections/passTitleText'
 import type { TitleRarityLabelDict } from './sections/titleRarity'
 import type { ChallengeLetterDict } from './sections/challengeLetter'
+import type { AchievementScreenDict } from './sections/achievementScreen'
 
 /**
  * [多言語対応ラウンド] 翻訳辞書の一元管理ポイント(CEO指示「翻訳辞書を一元管理」)。
@@ -70,4 +71,5 @@ export interface Dictionary {
   passTitleText: PassTitleTextDict
   titleRarity: TitleRarityLabelDict
   challengeLetter: ChallengeLetterDict
+  achievementScreen: AchievementScreenDict
 }

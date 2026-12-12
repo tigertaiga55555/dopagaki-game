@@ -2,6 +2,7 @@ import { getAchievementDefById } from '../config/achievements'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
+import type { Dictionary } from '../i18n/dictionary'
 import type { TitleDef } from '../types'
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
 export interface RankingTitleDetailContent {
   badgeLabel: string
   badgeClass: string
-  /** SECRETの場合は常に'？？？'(実績の達成条件は他プレイヤーには絶対に明かさない)。 */
+  /** SECRETの場合は常に'???'(実績の達成条件は他プレイヤーには絶対に明かさない)。 */
   description: string
 }
 
@@ -22,24 +23,32 @@ export interface RankingTitleDetailContent {
  * 称号名はそのまま記載でOK」をテストで確実に固定するため（JSXを描画せずに検証できるよう、
  * このプロジェクトの既存の慣習どおりロジックをコンポーネント外の純粋関数に分離する）。
  */
-export function resolveRankingTitleDetailContent(title: TitleDef): RankingTitleDetailContent {
+export function resolveRankingTitleDetailContent(title: TitleDef, t: Dictionary): RankingTitleDetailContent {
   const achievement = getAchievementDefById(title.id)
   const isSecret = achievement?.secret === true
 
   if (isSecret) {
     const secretTheme = getSecretTheme()
     return {
-      badgeLabel: secretTheme.label,
+      badgeLabel: t.titleRarity.secret,
       badgeClass: `${secretTheme.unlockedBorderClass} ${secretTheme.unlockedBackgroundClass} ${secretTheme.unlockedTextClass}`,
-      description: '？？？',
+      description: '???',
     }
   }
 
   const rarityTheme = getTitleRarityTheme(title.rarity)
+  // [多言語対応ラウンド] achievement/titleは「どのidの称号か」を特定するためだけに引き続き
+  // 使い、実際に表示する説明文はそのidをキーにt.achievementText（優先）→t.titleText
+  // （フォールバック）→title.description（defそのもの、最終フォールバック）から取る。
+  // title.idはTitleDef.idで、常にAchievementIdと同じ文字列値を使う1:1規約
+  // (achievements.test.ts)の対象だが型上はTitleId(=string)なので、既存の
+  // getAchievementDefByIdと同じ流儀でRecord<string, ...>へキャストする。
+  const achievementText = (t.achievementText as Record<string, { description: string } | undefined>)[title.id]
+  const titleText = (t.titleText as Record<string, { description: string } | undefined>)[title.id]
   return {
-    badgeLabel: rarityTheme.label,
+    badgeLabel: t.titleRarity[title.rarity],
     badgeClass: `${rarityTheme.badgeBorderClass} ${rarityTheme.badgeBackgroundClass} ${rarityTheme.badgeTextClass}`,
-    description: achievement?.description ?? title.description,
+    description: achievementText?.description ?? titleText?.description ?? title.description,
   }
 }
 
@@ -58,7 +67,10 @@ export function resolveRankingTitleDetailContent(title: TitleDef): RankingTitleD
  */
 export function RankingTitleDetailModal({ title, onClose }: Props) {
   const t = useT()
-  const { badgeLabel, badgeClass, description } = resolveRankingTitleDetailContent(title)
+  const { badgeLabel, badgeClass, description } = resolveRankingTitleDetailContent(title, t)
+  // [多言語対応ラウンド] 称号名自体もt.titleText（翻訳済み辞書）から取る。titleはidの特定
+  // にだけ使い、未翻訳のtitle.nameは辞書に見つからない場合の最終フォールバックに留める。
+  const titleName = (t.titleText as Record<string, { name: string } | undefined>)[title.id]?.name ?? title.name
 
   return (
     <div className="fixed inset-0 z-[97] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
@@ -69,7 +81,7 @@ export function RankingTitleDetailModal({ title, onClose }: Props) {
         <p className={`mx-auto mb-2 inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-widest ${badgeClass}`}>
           {badgeLabel}
         </p>
-        <h2 className="mb-1 text-lg font-black text-white">{title.name}</h2>
+        <h2 className="mb-1 text-lg font-black text-white">{titleName}</h2>
         {/* [称号レアリティ可視化ラウンド] SECRETは実績内容(達成条件)だけ???に隠す。称号名は常に表示する。 */}
         <p className="mb-5 text-xs leading-relaxed text-white/50">{description}</p>
 

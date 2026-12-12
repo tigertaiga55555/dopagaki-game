@@ -2,6 +2,7 @@ import { getAchievementDefById } from '../config/achievements'
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { TitleId } from '../types'
 
@@ -25,12 +26,20 @@ interface Props {
  * （getSecretTheme）を使う——メイン称号（TitleBadge.tsx）と同じ区別をサブ枠にも適用する。
  */
 export function SubTitleBadge({ titleId, slotLabel, onClick }: Props) {
+  const t = useT()
   const def = titleId ? TITLE_DEFS_BY_ID[titleId] : null
   const passDef = titleId ? PASS_TITLE_DEFS_BY_ID[titleId] : null
   const isSecret = def ? getAchievementDefById(def.id)?.secret === true : false
   const secretTheme = isSecret ? getSecretTheme() : null
   const theme = def && !isSecret ? getTitleRarityTheme(def.rarity) : null
   const filled = Boolean(def || passDef)
+  // [多言語対応ラウンド] def/passDefは「どのidの称号か」を特定するためだけに引き続き使い、
+  // 実際に表示する名称はそのidをキーにt.titleText/t.passTitleText（翻訳済み辞書）から取る。
+  const resolvedName = def
+    ? (t.titleText as Record<string, { name: string } | undefined>)[def.id]?.name
+    : passDef
+      ? (t.passTitleText as Record<string, { name: string } | undefined>)[passDef.id]?.name
+      : null
 
   function handleClick() {
     if (!filled) return
@@ -51,7 +60,7 @@ export function SubTitleBadge({ titleId, slotLabel, onClick }: Props) {
       }`}
     >
       <span className="text-[7px] font-black tracking-widest opacity-60">{slotLabel}</span>
-      <span>{def?.name ?? passDef?.name ?? '未装備'}</span>
+      <span>{resolvedName ?? '未装備'}</span>
     </button>
   )
 }

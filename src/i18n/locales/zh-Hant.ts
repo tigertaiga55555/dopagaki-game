@@ -11,6 +11,7 @@ import { titleTextZhHant } from '../sections/titleText.zh-Hant'
 import { passTitleTextZhHant } from '../sections/passTitleText.zh-Hant'
 import { titleRarityZhHant } from '../sections/titleRarity.zh-Hant'
 import { challengeLetterZhHant } from '../sections/challengeLetter.zh-Hant'
+import { achievementScreenZhHant } from '../sections/achievementScreen.zh-Hant'
 
 export const zhHant: Dictionary = {
   common: {
@@ -52,4 +53,5 @@ export const zhHant: Dictionary = {
   passTitleText: passTitleTextZhHant,
   titleRarity: titleRarityZhHant,
   challengeLetter: challengeLetterZhHant,
+  achievementScreen: achievementScreenZhHant,
 }

@@ -14,9 +14,11 @@ import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { getUnlockedAchievements, getUnseenUnlockedAchievementIds, markAllUnlockedAchievementsSeen } from '../utils/achievementStorage'
 import { trackTitleEquipped } from '../utils/analytics'
 import { equipTitleToSlot, findSlotForTitle, getProfile, unequipTitleFromSlot } from '../utils/profileStorage'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { AchievementCategory, AchievementId, TitleId } from '../types'
 import type { TitleSlot } from '../utils/profileStorage'
+import type { Dictionary } from '../i18n/dictionary'
 
 interface Props {
   onBack: () => void
@@ -43,18 +45,20 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
 
 const BATTLE_CATEGORIES: AchievementCategory[] = ['worldBattle', 'friendBattle']
 
-/** 次フェーズ（item 72-74）: カード上の「装備中（メイン）」等、短い枠ラベル。 */
-const SLOT_SHORT_LABEL: Record<TitleSlot, string> = { main: 'メイン', sub1: 'サブ1', sub2: 'サブ2' }
-
 function matchesFilter(category: AchievementCategory, filter: FilterTab): boolean {
   if (filter === 'all') return true
   if (filter === 'battle') return BATTLE_CATEGORIES.includes(category)
   return category === filter
 }
 
-const BATTLE_MODE_LABEL: Partial<Record<AchievementCategory, string>> = {
-  worldBattle: '世界対戦',
-  friendBattle: 'フレンド対戦',
+/**
+ * [多言語対応ラウンド] 旧BATTLE_MODE_LABEL（世界対戦/フレンド対戦の日本語固定文言）を
+ * t.achievementScreen.battleModeLabel（新設のachievementScreen.ts section）経由に置き換えた。
+ */
+function battleModeLabelFor(category: AchievementCategory, t: Dictionary): string | undefined {
+  if (category === 'worldBattle') return t.achievementScreen.battleModeLabel.worldBattle
+  if (category === 'friendBattle') return t.achievementScreen.battleModeLabel.friendBattle
+  return undefined
 }
 
 /**
@@ -76,6 +80,7 @@ const BATTLE_MODE_LABEL: Partial<Record<AchievementCategory, string>> = {
  * 「ユーザーが気づけること」を優先した方式にした。
  */
 export function AchievementScreen({ onBack, onHome }: Props) {
+  const t = useT()
   const [revision, setRevision] = useState(0)
   const [filter, setFilter] = useState<FilterTab>('all')
   // 次フェーズ（item 10）: 実績カードをタップした際に、ProfileScreen.tsxと共通の
@@ -175,7 +180,7 @@ export function AchievementScreen({ onBack, onHome }: Props) {
             const equippedSlot = findSlotForTitle(profile, def.id)
             const isEquipped = equippedSlot !== null
             const difficultyTheme = def.endlessDifficulty ? ENDLESS_THEME[def.endlessDifficulty] : null
-            const battleModeLabel = BATTLE_MODE_LABEL[def.category]
+            const battleModeLabel = battleModeLabelFor(def.category, t)
             const hidden = def.secret && !unlocked
             const isNew = unlocked && newIds.has(def.id)
 
@@ -190,7 +195,7 @@ export function AchievementScreen({ onBack, onHome }: Props) {
             const isSecret = def.secret === true
             const secretTheme = isSecret ? getSecretTheme() : null
             const rarityTheme = !isSecret && title ? getTitleRarityTheme(title.rarity) : null
-            const rarityLabel = isSecret ? 'SECRET' : rarityTheme?.label
+            const rarityLabel = isSecret ? t.titleRarity.secret : title ? t.titleRarity[title.rarity] : undefined
 
             let cardBorderClass: string
             let cardBackgroundClass: string
@@ -286,9 +291,9 @@ export function AchievementScreen({ onBack, onHome }: Props) {
                           : 'text-white/50'
                   }`}
                 >
-                  {hidden ? '？？？' : def.name}
+                  {hidden ? '???' : t.achievementText[def.id].name}
                 </p>
-                <p className="text-[10px] leading-snug text-white/40">{hidden ? '？？？' : def.description}</p>
+                <p className="text-[10px] leading-snug text-white/40">{hidden ? '???' : t.achievementText[def.id].description}</p>
                 {unlocked && title && (
                   <button
                     onClick={(event) => {
@@ -300,7 +305,9 @@ export function AchievementScreen({ onBack, onHome }: Props) {
                       isEquipped ? 'bg-fuchsia-500/30 text-fuchsia-200' : 'bg-white/10 text-white/70'
                     }`}
                   >
-                    {isEquipped ? `装備中（${SLOT_SHORT_LABEL[equippedSlot]}）` : '装備する'}
+                    {isEquipped
+                      ? t.achievementScreen.equippedInSlot(t.achievementScreen.slotShortLabel[equippedSlot])
+                      : t.achievementScreen.equipButton}
                   </button>
                 )}
               </div>
