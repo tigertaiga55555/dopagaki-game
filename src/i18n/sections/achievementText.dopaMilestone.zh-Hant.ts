@@ -1,4 +1,4 @@
-export const achievementTextDopaMilestoneZhHant: Record<string, { name: string; description: string; hint?: string }> = {
+export const achievementTextDopaMilestoneZhHant = {
   dopa50: {
     name: '多巴萌芽',
     description: '在官方DOPA RUSH中達到DOPA值50%',

@@ -1,4 +1,4 @@
-export const achievementTextDopaMilestoneId: Record<string, { name: string; description: string; hint?: string }> = {
+export const achievementTextDopaMilestoneId = {
   dopa50: {
     name: 'Tunas Dopa',
     description: 'Capai skor DOPA 50% di DOPA RUSH resmi',

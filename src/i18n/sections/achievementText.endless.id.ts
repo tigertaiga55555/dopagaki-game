@@ -1,6 +1,5 @@
-import type { AchievementTextEntry } from './achievementText'
 
-export const achievementTextEndlessId: Record<string, AchievementTextEntry> = {
+export const achievementTextEndlessId = {
   endlessBeginner10: { name: 'Pemanasan Selesai', description: 'Jawab benar 10 kali berturut-turut di ENDLESS pemula' },
   endlessBeginner25: { name: 'Jari yang Tak Terhentikan', description: 'Jawab benar 25 kali berturut-turut di ENDLESS pemula' },
   endlessBeginner50: { name: 'Menemukan Alurnya', description: 'Jawab benar 50 kali berturut-turut di ENDLESS pemula' },

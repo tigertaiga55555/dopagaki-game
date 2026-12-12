@@ -1,6 +1,5 @@
-import type { TitleTextEntry } from './titleText'
 
-export const titleTextEndlessZhHans: Record<string, TitleTextEntry> = {
+export const titleTextEndlessZhHans = {
   endlessBeginner10: { name: '热身完成', description: '在ENDLESS初级中连续答对10题的证明' },
   endlessBeginner25: { name: '停不下来的手指', description: '在ENDLESS初级中连续答对25题的证明' },
   endlessBeginner50: { name: '乘上节奏', description: '在ENDLESS初级中连续答对50题的证明' },

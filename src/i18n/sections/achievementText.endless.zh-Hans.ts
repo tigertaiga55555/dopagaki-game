@@ -1,6 +1,5 @@
-import type { AchievementTextEntry } from './achievementText'
 
-export const achievementTextEndlessZhHans: Record<string, AchievementTextEntry> = {
+export const achievementTextEndlessZhHans = {
   endlessBeginner10: { name: '热身完成', description: '在ENDLESS初级中连续答对10题' },
   endlessBeginner25: { name: '停不下来的手指', description: '在ENDLESS初级中连续答对25题' },
   endlessBeginner50: { name: '乘上节奏', description: '在ENDLESS初级中连续答对50题' },

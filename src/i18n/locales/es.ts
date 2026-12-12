@@ -6,6 +6,10 @@ import { navChromeEs } from '../sections/navChrome.es'
 import { passEs } from '../sections/pass.es'
 import { profileEs } from '../sections/profile.es'
 import { challengeGameEs } from '../sections/challengeGame.es'
+import { achievementTextEs } from '../sections/achievementText.es'
+import { titleTextEs } from '../sections/titleText.es'
+import { passTitleTextEs } from '../sections/passTitleText.es'
+import { titleRarityEs } from '../sections/titleRarity.es'
 
 export const es: Dictionary = {
   common: {
@@ -42,4 +46,8 @@ export const es: Dictionary = {
   pass: passEs,
   profile: profileEs,
   challengeGame: challengeGameEs,
+  achievementText: achievementTextEs,
+  titleText: titleTextEs,
+  passTitleText: passTitleTextEs,
+  titleRarity: titleRarityEs,
 }

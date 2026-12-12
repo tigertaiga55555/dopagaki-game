@@ -7,6 +7,8 @@ import { getCreatedChallengeIds } from '../challenge/createdChallengesStorage'
 import { trackChallengeSentListView } from '../utils/analytics'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
+import { useT } from '../i18n/LocaleContext'
+import type { Dictionary } from '../i18n/dictionary'
 import { checkChallengeDefenseAchievements, checkChallengeLastBossAchievement, checkChallengeWantedAchievement } from '../utils/achievementStorage'
 import { matchesChallengeModeFilter, type ChallengeModeFilter } from '../utils/challengeModeFilter'
 import { applyHistoryDisplayLimit } from '../utils/historyDisplay'
@@ -30,19 +32,12 @@ type LoadState =
   | { status: 'error'; error: ChallengeApiError }
   | { status: 'ready'; summaries: ChallengeSummary[] }
 
-const MODE_LABEL: Record<ChallengeSummary['mode'], string> = {
-  normal: '通常プレイ',
-  finalTrial: 'FINAL DOPA TRIAL',
-  challenge500: 'LIMIT BREAK',
-  endless: 'ENDLESS',
-}
-
 /** Ver.6 Phase 8（ENDLESS Challenge）: 一覧では「ENDLESS EASY/HARD/DANGER」のように難易度まで表示する。 */
-function describeMode(summary: ChallengeSummary): string {
+function describeMode(summary: ChallengeSummary, t: Dictionary): string {
   if (summary.mode === 'endless' && summary.endlessDifficulty) {
     return `ENDLESS ${ENDLESS_THEME[summary.endlessDifficulty].mood}`
   }
-  return MODE_LABEL[summary.mode]
+  return t.challengeLetter.modeLabel[summary.mode]
 }
 
 /**
@@ -52,6 +47,7 @@ function describeMode(summary: ChallengeSummary): string {
  * 保存しない方針を徹底する。
  */
 export function SentChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPassPaywall }: Props) {
+  const t = useT()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
@@ -109,7 +105,7 @@ export function SentChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPass
       <NavBar onBack={onBack} onHome={onHome} />
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
 
-      <p className="relative z-10 mt-2 text-center text-sm font-black tracking-widest text-white/80">作成したChallenge</p>
+      <p className="relative z-10 mt-2 text-center text-sm font-black tracking-widest text-white/80">{t.challengeLetter.sentList.title}</p>
 
       {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
           iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。リストを
@@ -118,13 +114,13 @@ export function SentChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPass
       <div className="flex flex-1 flex-col items-center gap-3 px-5 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         {state.status === 'ready' && <ChallengeModeFilterTabs value={modeFilter} onChange={setModeFilter} />}
 
-        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">読み込み中…</p>}
+        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">{t.challengeLetter.shared.listLoading}</p>}
 
         {state.status === 'empty' && (
-          <p className="mt-10 text-sm font-bold text-white/40">まだ作成したChallengeはありません</p>
+          <p className="mt-10 text-sm font-bold text-white/40">{t.challengeLetter.sentList.empty}</p>
         )}
 
-        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/60">一覧の読み込みに失敗しました。</p>}
+        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/60">{t.challengeLetter.shared.listLoadFailed}</p>}
 
         {state.status === 'ready' &&
           (() => {

@@ -6,6 +6,10 @@ import { navChromeId } from '../sections/navChrome.id'
 import { passId } from '../sections/pass.id'
 import { profileId } from '../sections/profile.id'
 import { challengeGameId } from '../sections/challengeGame.id'
+import { achievementTextId } from '../sections/achievementText.id'
+import { titleTextId } from '../sections/titleText.id'
+import { passTitleTextId } from '../sections/passTitleText.id'
+import { titleRarityId } from '../sections/titleRarity.id'
 
 export const id: Dictionary = {
   common: {
@@ -42,4 +46,8 @@ export const id: Dictionary = {
   pass: passId,
   profile: profileId,
   challengeGame: challengeGameId,
+  achievementText: achievementTextId,
+  titleText: titleTextId,
+  passTitleText: passTitleTextId,
+  titleRarity: titleRarityId,
 }

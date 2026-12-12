@@ -1,4 +1,4 @@
-export const achievementTextChallengeFriendEs: Record<string, { name: string; description: string; hint?: string }> = {
+export const achievementTextChallengeFriendEs = {
   challengeCreatedFirst: { name: 'Desafío enviado', description: 'Crea tu primer Desafío' },
   challengeParticipatedFirst: { name: 'Acepto el reto', description: 'Participa en un Desafío por primera vez' },
   challengeWin1: { name: 'Rompe récords', description: 'Gana tu primer Desafío como retador' },

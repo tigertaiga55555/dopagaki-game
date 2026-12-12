@@ -6,6 +6,10 @@ import { navChromeZhHant } from '../sections/navChrome.zh-Hant'
 import { passZhHant } from '../sections/pass.zh-Hant'
 import { profileZhHant } from '../sections/profile.zh-Hant'
 import { challengeGameZhHant } from '../sections/challengeGame.zh-Hant'
+import { achievementTextZhHant } from '../sections/achievementText.zh-Hant'
+import { titleTextZhHant } from '../sections/titleText.zh-Hant'
+import { passTitleTextZhHant } from '../sections/passTitleText.zh-Hant'
+import { titleRarityZhHant } from '../sections/titleRarity.zh-Hant'
 
 export const zhHant: Dictionary = {
   common: {
@@ -42,4 +46,8 @@ export const zhHant: Dictionary = {
   pass: passZhHant,
   profile: profileZhHant,
   challengeGame: challengeGameZhHant,
+  achievementText: achievementTextZhHant,
+  titleText: titleTextZhHant,
+  passTitleText: passTitleTextZhHant,
+  titleRarity: titleRarityZhHant,
 }

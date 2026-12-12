@@ -1,4 +1,4 @@
-export const titleTextChallengeFriendKo: Record<string, { name: string; description: string }> = {
+export const titleTextChallengeFriendKo = {
   challengeCreatedFirst: { name: '도전장, 발송', description: 'Challenge를 처음으로 만든 증거' },
   challengeParticipatedFirst: { name: '받아주마', description: 'Challenge에 처음으로 참가한 증거' },
   challengeWin1: { name: '기록 파괴자', description: 'Challenge에서 도전자로서 처음 승리한 증거' },

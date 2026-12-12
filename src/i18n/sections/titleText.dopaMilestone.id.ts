@@ -1,4 +1,4 @@
-export const titleTextDopaMilestoneId: Record<string, { name: string; description: string }> = {
+export const titleTextDopaMilestoneId = {
   dopa50: {
     name: 'Tunas Dopa',
     description: 'Bukti telah mencapai skor DOPA 50%',

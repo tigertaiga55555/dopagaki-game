@@ -1,6 +1,5 @@
-import type { AchievementTextEntry } from './achievementText'
 
-export const achievementTextEndlessKo: Record<string, AchievementTextEntry> = {
+export const achievementTextEndlessKo = {
   endlessBeginner10: { name: '몸풀기 완료', description: 'ENDLESS 초급에서 10연속 정답을 달성한다' },
   endlessBeginner25: { name: '멈추지 않는 손가락', description: 'ENDLESS 초급에서 25연속 정답을 달성한다' },
   endlessBeginner50: { name: '흐름에 올라탔다', description: 'ENDLESS 초급에서 50연속 정답을 달성한다' },

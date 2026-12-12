@@ -1,4 +1,4 @@
-export const titleTextWorldBattleJa: Record<string, { name: string; description: string }> = {
+export const titleTextWorldBattleJa = {
   worldBattleFirstPlay: {
     name: '世界デビュー',
     description: '世界対戦に初めて参加した証',

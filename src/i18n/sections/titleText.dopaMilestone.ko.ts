@@ -1,4 +1,4 @@
-export const titleTextDopaMilestoneKo: Record<string, { name: string; description: string }> = {
+export const titleTextDopaMilestoneKo = {
   dopa50: {
     name: '도파의 새싹',
     description: 'DOPA 지수 50%에 도달했다는 증거',

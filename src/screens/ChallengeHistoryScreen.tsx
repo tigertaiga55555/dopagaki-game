@@ -10,6 +10,7 @@ import {
   type ChallengeViewerPerspective,
 } from '../challenge/formatPerformance'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
+import { useT } from '../i18n/LocaleContext'
 import { trackChallengeHistoryView } from '../utils/analytics'
 import { checkChallengeZeroWallAchievement, checkEndlessChallengeDefenseAchievement } from '../utils/achievementStorage'
 import { getOrCreatePlayerId } from '../utils/profileStorage'
@@ -46,6 +47,7 @@ const RESULT_LABEL: Record<ChallengeAttemptRecord['result'], string> = { win: 'W
  * 外すだけでよい（utils/… 側の変更は不要）。
  */
 export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }: Props) {
+  const t = useT()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
   const viewerPlayerId = getOrCreatePlayerId()
@@ -91,7 +93,7 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
   if (state.status === 'loading') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-bold text-white/50">履歴を読み込み中…</p>
+        <p className="text-sm font-bold text-white/50">{t.challengeLetter.history.loadingHistory}</p>
       </div>
     )
   }
@@ -99,7 +101,7 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
   if (state.status === 'error') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
-        <p className="text-sm font-bold text-white/70">履歴の読み込みに失敗しました。</p>
+        <p className="text-sm font-bold text-white/70">{t.challengeLetter.history.loadFailed}</p>
         <button
           onClick={() => {
             sfx.navBack()
@@ -107,7 +109,7 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
           }}
           className="rounded-2xl bg-white/10 px-6 py-3 text-sm font-bold text-white active:scale-95"
         >
-          戻る
+          {t.challengeLetter.history.plainBackButton}
         </button>
       </div>
     )
@@ -154,9 +156,9 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
           }}
           className="rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-white/70 active:scale-95"
         >
-          ← 戻る
+          {t.challengeLetter.history.backButton}
         </button>
-        <p className="text-sm font-black tracking-widest text-white/80">挑戦の履歴</p>
+        <p className="text-sm font-black tracking-widest text-white/80">{t.challengeLetter.history.headerTitle}</p>
         <div className="w-14" />
       </div>
 
@@ -167,27 +169,27 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
       <div className="flex flex-1 flex-col items-center gap-3 px-5 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         {challenge.mode === 'endless' && (
           <div className="w-full max-w-sm rounded-2xl bg-white/5 px-4 py-3 text-center text-xs">
-            <p className="text-[10px] font-black tracking-widest text-white/40">TARGET</p>
-            <p className="text-lg font-black tabular-nums text-amber-300">{challenge.creatorScore}連続</p>
+            <p className="text-[10px] font-black tracking-widest text-white/40">{t.challengeLetter.history.targetLabel}</p>
+            <p className="text-lg font-black tabular-nums text-amber-300">{t.challengeLetter.shared.streakCount(challenge.creatorScore)}</p>
           </div>
         )}
 
         {challenge.performance && (
           <div className="w-full max-w-sm space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-xs">
             <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">
-              {isCreator ? 'あなたの基準記録' : 'ホストの基準記録'}
+              {isCreator ? t.challengeLetter.history.baselineTitleYou : t.challengeLetter.history.baselineTitleHost}
             </p>
             <div className="grid grid-cols-4 gap-1 text-center">
-              <BaselineStat label="最終%" value={`${challenge.performance.finalDopaPercent}`} />
-              <BaselineStat label="通常%" value={`${challenge.performance.baseDopaPercent}`} />
-              <BaselineStat label="正答率" value={formatAccuracyPercent(challenge.performance.accuracy)} />
-              <BaselineStat label="COMBO" value={`${challenge.performance.maxCombo}`} />
+              <BaselineStat label={t.challengeLetter.history.baselineLabelFinalPercent} value={`${challenge.performance.finalDopaPercent}`} />
+              <BaselineStat label={t.challengeLetter.history.baselineLabelBasePercent} value={`${challenge.performance.baseDopaPercent}`} />
+              <BaselineStat label={t.challengeLetter.history.baselineLabelAccuracy} value={formatAccuracyPercent(challenge.performance.accuracy)} />
+              <BaselineStat label={t.challengeLetter.history.baselineLabelCombo} value={`${challenge.performance.maxCombo}`} />
             </div>
             <p className="pt-0.5 text-center text-[9px] text-white/30">{BASE_DOPA_PERCENT_NOTE}</p>
           </div>
         )}
 
-        {attempts.length === 0 && <p className="mt-10 text-sm font-bold text-white/40">まだ挑戦記録がありません</p>}
+        {attempts.length === 0 && <p className="mt-10 text-sm font-bold text-white/40">{t.challengeLetter.history.emptyHistory}</p>}
 
         {isCreator && groups && (
           <div className="flex w-full max-w-sm flex-col gap-3">
@@ -208,12 +210,14 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
                             : 'bg-white/10 text-white/50'
                       }`}
                     >
-                      最新: {RESULT_LABEL[latestForHost]}
+                      {t.challengeLetter.shared.latestResultLabel(RESULT_LABEL[latestForHost])}
                     </span>
                   </div>
                   <p className="mt-1.5 text-[11px] text-white/40">
-                    挑戦{group.rows.length}回 ・{' '}
-                    {group.rows.map((r) => RESULT_LABEL[resultForViewer(r.result, perspective)]).join(' → ')}
+                    {t.challengeLetter.history.attemptChainSummary(
+                      group.rows.length,
+                      group.rows.map((r) => RESULT_LABEL[resultForViewer(r.result, perspective)]).join(' → '),
+                    )}
                   </p>
                   <div className="mt-2 flex flex-col gap-1.5 border-t border-white/5 pt-2">
                     {group.rows.map((r, i) => (
@@ -247,10 +251,10 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
               }}
               className="mt-2 text-[10px] font-bold text-amber-300/80 underline underline-offset-2"
             >
-              直近5件のみ表示しています（DOPA PASSで全履歴表示）
+              {t.challengeLetter.history.truncatedNoticeButton}
             </button>
           ) : (
-            <p className="mt-2 text-[10px] font-bold text-white/30">直近5件のみ表示しています（DOPA PASSで全履歴表示予定）</p>
+            <p className="mt-2 text-[10px] font-bold text-white/30">{t.challengeLetter.history.truncatedNoticeText}</p>
           ))}
       </div>
     </div>
@@ -290,14 +294,17 @@ function AttemptDetailRow({
   perspective: ChallengeViewerPerspective
   mode: ChallengeMode
 }) {
+  const t = useT()
   const viewerResult = resultForViewer(attempt.result, perspective)
   const resultClass = viewerResult === 'win' ? 'text-amber-300' : viewerResult === 'draw' ? 'text-white/70' : 'text-white/50'
 
   if (mode === 'endless' || !attempt.performance || !attempt.decidedBy) {
     return (
       <div className="flex items-center justify-between text-xs">
-        <span className="text-white/50">{index}回目</span>
-        <span className="font-bold tabular-nums text-white">{mode === 'endless' ? `${attempt.score}連続` : `${attempt.score}％`}</span>
+        <span className="text-white/50">{t.challengeLetter.history.attemptIndexLabel(index)}</span>
+        <span className="font-bold tabular-nums text-white">
+          {mode === 'endless' ? t.challengeLetter.shared.streakCount(attempt.score) : t.challengeLetter.shared.percentValue(attempt.score)}
+        </span>
         <span className={`font-black ${resultClass}`}>{RESULT_LABEL[viewerResult]}</span>
       </div>
     )
@@ -306,12 +313,16 @@ function AttemptDetailRow({
   return (
     <div className="text-xs">
       <div className="flex items-center justify-between">
-        <span className="text-white/50">{index}回目</span>
+        <span className="text-white/50">{t.challengeLetter.history.attemptIndexLabel(index)}</span>
         <span className={`font-black ${resultClass}`}>{RESULT_LABEL[viewerResult]}</span>
       </div>
       <p className="mt-0.5 text-[10px] text-white/40">
-        最終{attempt.performance.finalDopaPercent}% ・ 通常{attempt.performance.baseDopaPercent}% ・{' '}
-        {formatAccuracyPercent(attempt.performance.accuracy)} ・ COMBO{attempt.performance.maxCombo}
+        {t.challengeLetter.history.attemptDetailLine(
+          attempt.performance.finalDopaPercent,
+          attempt.performance.baseDopaPercent,
+          formatAccuracyPercent(attempt.performance.accuracy),
+          attempt.performance.maxCombo,
+        )}
       </p>
       <p className="mt-0.5 text-[10px] font-bold text-amber-200/80">
         {describeDecidedBy(attempt.decidedBy, attempt.result, perspective)}

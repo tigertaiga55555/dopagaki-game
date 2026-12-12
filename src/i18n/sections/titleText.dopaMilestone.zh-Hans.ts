@@ -1,4 +1,4 @@
-export const titleTextDopaMilestoneZhHans: Record<string, { name: string; description: string }> = {
+export const titleTextDopaMilestoneZhHans = {
   dopa50: {
     name: '多巴萌芽',
     description: '达到DOPA值50%的证明',

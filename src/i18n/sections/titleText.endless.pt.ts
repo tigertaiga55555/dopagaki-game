@@ -1,6 +1,5 @@
-import type { TitleTextEntry } from './titleText'
 
-export const titleTextEndlessPt: Record<string, TitleTextEntry> = {
+export const titleTextEndlessPt = {
   endlessBeginner10: { name: 'Aquecimento completo', description: 'Prova de ter acertado 10 respostas consecutivas no ENDLESS iniciante' },
   endlessBeginner25: { name: 'Dedos imparáveis', description: 'Prova de ter acertado 25 respostas consecutivas no ENDLESS iniciante' },
   endlessBeginner50: { name: 'Entrou no ritmo', description: 'Prova de ter acertado 50 respostas consecutivas no ENDLESS iniciante' },

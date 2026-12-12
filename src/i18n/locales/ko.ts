@@ -6,6 +6,10 @@ import { navChromeKo } from '../sections/navChrome.ko'
 import { passKo } from '../sections/pass.ko'
 import { profileKo } from '../sections/profile.ko'
 import { challengeGameKo } from '../sections/challengeGame.ko'
+import { achievementTextKo } from '../sections/achievementText.ko'
+import { titleTextKo } from '../sections/titleText.ko'
+import { passTitleTextKo } from '../sections/passTitleText.ko'
+import { titleRarityKo } from '../sections/titleRarity.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -42,4 +46,8 @@ export const ko: Dictionary = {
   pass: passKo,
   profile: profileKo,
   challengeGame: challengeGameKo,
+  achievementText: achievementTextKo,
+  titleText: titleTextKo,
+  passTitleText: passTitleTextKo,
+  titleRarity: titleRarityKo,
 }

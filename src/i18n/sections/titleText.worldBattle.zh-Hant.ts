@@ -1,4 +1,4 @@
-export const titleTextWorldBattleZhHant: Record<string, { name: string; description: string }> = {
+export const titleTextWorldBattleZhHant = {
   worldBattleFirstPlay: {
     name: '世界首秀',
     description: '首次參加世界對戰的證明',

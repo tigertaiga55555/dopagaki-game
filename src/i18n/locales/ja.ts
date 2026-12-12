@@ -6,6 +6,10 @@ import { navChromeJa } from '../sections/navChrome.ja'
 import { passJa } from '../sections/pass.ja'
 import { profileJa } from '../sections/profile.ja'
 import { challengeGameJa } from '../sections/challengeGame.ja'
+import { achievementTextJa } from '../sections/achievementText.ja'
+import { titleTextJa } from '../sections/titleText.ja'
+import { passTitleTextJa } from '../sections/passTitleText.ja'
+import { titleRarityJa } from '../sections/titleRarity.ja'
 
 /**
  * [多言語対応ラウンド] 日本語は基準言語(canonical locale)——既存ユーザーの表示を1文字も
@@ -47,4 +51,8 @@ export const ja: Dictionary = {
   pass: passJa,
   profile: profileJa,
   challengeGame: challengeGameJa,
+  achievementText: achievementTextJa,
+  titleText: titleTextJa,
+  passTitleText: passTitleTextJa,
+  titleRarity: titleRarityJa,
 }

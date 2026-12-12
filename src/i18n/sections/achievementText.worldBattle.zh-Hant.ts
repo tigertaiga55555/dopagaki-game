@@ -1,4 +1,4 @@
-export const achievementTextWorldBattleZhHant: Record<string, { name: string; description: string; hint?: string }> = {
+export const achievementTextWorldBattleZhHant = {
   worldBattleFirstPlay: {
     name: '世界首秀',
     description: '首次參加世界對戰',

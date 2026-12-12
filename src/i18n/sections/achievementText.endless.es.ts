@@ -1,6 +1,5 @@
-import type { AchievementTextEntry } from './achievementText'
 
-export const achievementTextEndlessEs: Record<string, AchievementTextEntry> = {
+export const achievementTextEndlessEs = {
   endlessBeginner10: { name: 'Calentamiento completado', description: 'Consigue 10 respuestas correctas consecutivas en ENDLESS principiante' },
   endlessBeginner25: { name: 'Dedos imparables', description: 'Consigue 25 respuestas correctas consecutivas en ENDLESS principiante' },
   endlessBeginner50: { name: 'En plena racha', description: 'Consigue 50 respuestas correctas consecutivas en ENDLESS principiante' },
