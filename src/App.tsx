@@ -79,7 +79,7 @@ import { MockInterstitialAd } from './components/MockInterstitialAd'
 import { RoomInviteBanner } from './components/RoomInviteBanner'
 
 function toBattleProfile(profile: ReturnType<typeof getProfile>): BattleOpponentProfile {
-  return { nickname: profile.nickname, avatar: profile.avatar, equippedTitleId: profile.equippedTitleId }
+  return { nickname: profile.nickname, avatar: profile.avatar, equippedTitleId: profile.equippedTitleId, countryCode: profile.countryCode }
 }
 
 /**

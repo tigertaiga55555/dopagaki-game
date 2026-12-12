@@ -22,8 +22,8 @@ import type { BattleAnswerEvent, BattleOpponentProfile } from './types'
 import type { ChallengeProblemSetItem } from '../types'
 import type { ChallengePerformance } from '../challenge/types'
 
-const PROFILE_A: BattleOpponentProfile = { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
-const PROFILE_B: BattleOpponentProfile = { nickname: 'B', avatar: { kind: 'preset', iconId: 'flame' }, equippedTitleId: null }
+const PROFILE_A: BattleOpponentProfile = { nickname: 'A', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null, countryCode: null }
+const PROFILE_B: BattleOpponentProfile = { nickname: 'B', avatar: { kind: 'preset', iconId: 'flame' }, equippedTitleId: null, countryCode: null }
 
 function sampleProblemSet(length = 5): ChallengeProblemSetItem[] {
   return Array.from({ length }, (_, i) => ({ type: i === 2 ? 'bonusTime' : 'color', targetTimeMs: 1000, data: {} }))

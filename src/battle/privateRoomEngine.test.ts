@@ -23,10 +23,10 @@ import {
 } from './privateRoomEngine'
 import type { BattleOpponentProfile } from './types'
 
-const HOST_PROFILE: BattleOpponentProfile = { nickname: 'Host', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
+const HOST_PROFILE: BattleOpponentProfile = { nickname: 'Host', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null, countryCode: null }
 
 function profileFor(id: string): BattleOpponentProfile {
-  return { nickname: id, avatar: { kind: 'preset', iconId: 'flame' }, equippedTitleId: null }
+  return { nickname: id, avatar: { kind: 'preset', iconId: 'flame' }, equippedTitleId: null, countryCode: null }
 }
 
 function freshRoom(): PrivateRoomState {

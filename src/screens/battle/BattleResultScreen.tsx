@@ -2,6 +2,7 @@ import { describeBattleDecidedBy } from '../../challenge/formatPerformance'
 import { AchievementUnlockBanner } from '../../components/AchievementUnlockBanner'
 import { PerformanceComparisonTable } from '../../components/PerformanceComparisonTable'
 import { resolveAvatarEmoji } from '../../config/profileConfig'
+import { countryFlagEmoji } from '../../i18n/countryCodes'
 import { sfx } from '../../utils/sound'
 import type { BattleFinishResult, BattleOpponentProfile } from '../../battle/types'
 import type { AchievementId } from '../../types'
@@ -57,9 +58,15 @@ export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponen
 
       <div className="flex items-center gap-3">
         <span className="text-2xl">{resolveAvatarEmoji(myProfile.avatar)}</span>
-        <span className="text-xs font-bold text-white/50">{myProfile.nickname}</span>
+        <span className="flex items-center gap-1 text-xs font-bold text-white/50">
+          {myProfile.countryCode && <span className="leading-none">{countryFlagEmoji(myProfile.countryCode)}</span>}
+          {myProfile.nickname}
+        </span>
         <span className="text-xs font-black text-rose-400">VS</span>
-        <span className="text-xs font-bold text-white/50">{opponent.nickname}</span>
+        <span className="flex items-center gap-1 text-xs font-bold text-white/50">
+          {opponent.countryCode && <span className="leading-none">{countryFlagEmoji(opponent.countryCode)}</span>}
+          {opponent.nickname}
+        </span>
         <span className="text-2xl">{resolveAvatarEmoji(opponent.avatar)}</span>
       </div>
 

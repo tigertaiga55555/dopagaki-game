@@ -7,6 +7,7 @@ import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { getFriendPublicProfile, getFriendRelationshipStatus, removeFriend, sendFriendRequestByPlayerId } from '../friends/friendsClient'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { FriendRelationshipStatus, PublicProfileSnapshot } from '../friends/types'
@@ -106,7 +107,10 @@ export function FriendProfileScreen({ onBack, onHome, playerId, viewerPlayerId }
               {resolveAvatarEmoji(state.profile.avatar)}
             </div>
             {state.profile.hasDopaPass && <DopaPassBadge />}
-            <p className="text-xl font-black text-white">{state.profile.nickname}</p>
+            <p className="flex items-center justify-center gap-1.5 text-xl font-black text-white">
+              {state.profile.countryCode && <span className="text-lg leading-none">{countryFlagEmoji(state.profile.countryCode)}</span>}
+              {state.profile.nickname}
+            </p>
             {equippedPassTitle ? (
               <p className="rounded-full bg-amber-400/15 px-3 py-1 text-xs font-black text-amber-300">{equippedPassTitle.name}</p>
             ) : equippedRegularTitle ? (

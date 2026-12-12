@@ -5,6 +5,7 @@ import { PassTitleDetailModal } from './PassTitleDetailModal'
 import { RankingTitleDetailModal } from './RankingTitleDetailModal'
 import { TitleBadge } from './TitleBadge'
 import { resolveTitleDef } from '../config/titleLabel'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchRankingProfile, type RankingProfileDto } from '../ranking/rankingClient'
@@ -16,6 +17,7 @@ interface Props {
   identityKey: string
   nickname: string
   avatarEmoji: string
+  countryCode: string | null
   hasDopaPass: boolean
   equippedTitleId: string | null
   rank: number
@@ -42,6 +44,7 @@ export function RankingPlayerProfileModal({
   identityKey,
   nickname,
   avatarEmoji,
+  countryCode,
   hasDopaPass,
   equippedTitleId,
   rank,
@@ -64,6 +67,7 @@ export function RankingPlayerProfileModal({
   const resolvedTitleId = profile ? profile.equippedTitleId : equippedTitleId
   const resolvedTitle = resolveTitleDef(resolvedTitleId)
   const resolvedHasDopaPass = profile ? profile.hasDopaPass : hasDopaPass
+  const resolvedCountryCode = profile ? profile.countryCode : countryCode
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
@@ -76,7 +80,10 @@ export function RankingPlayerProfileModal({
           {avatarEmoji}
         </span>
 
-        <p className="mt-3 truncate text-base font-black text-white">{nickname}</p>
+        <p className="mt-3 flex items-center justify-center gap-1.5 truncate text-base font-black text-white">
+          {resolvedCountryCode && <span className="text-base leading-none">{countryFlagEmoji(resolvedCountryCode)}</span>}
+          {nickname}
+        </p>
 
         {resolvedHasDopaPass && (
           <div className="mt-1.5 flex justify-center">

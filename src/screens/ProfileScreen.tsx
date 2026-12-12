@@ -13,6 +13,7 @@ import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { composeCardFlourish, getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { getOwnedPassTitleIds, isPassTitleOwned } from '../payment/passTitleGrants'
@@ -177,7 +178,10 @@ export function ProfileScreen({
             {resolveAvatarEmoji(profile.avatar)}
           </div>
 
-          <p className="text-xl font-black text-white">{profile.nickname}</p>
+          <p className="flex items-center gap-1.5 text-xl font-black text-white">
+            {profile.countryCode && <span className="text-lg leading-none">{countryFlagEmoji(profile.countryCode)}</span>}
+            {profile.nickname}
+          </p>
 
           {equippedPassTitle ? (
             <PassTitleBadge title={equippedPassTitle} onClick={() => setDetailTitleId(profile.equippedTitleId)} />

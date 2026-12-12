@@ -4,6 +4,7 @@ import { NavBar } from '../components/NavBar'
 import { RankingPlayerProfileModal } from '../components/RankingPlayerProfileModal'
 import { getAchievementDefById } from '../config/achievements'
 import { resolveAvatarEmoji } from '../config/profileConfig'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
 import { resolveTitleDef } from '../config/titleLabel'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
@@ -180,7 +181,10 @@ export function RankingScreen({ onBack, onHome }: Props) {
                         {resolveAvatarEmoji(parseAvatar(entry.avatarJson))}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-white">{entry.nickname}</span>
+                        <span className="flex items-center gap-1 truncate text-sm font-bold text-white">
+                          {entry.countryCode && <span className="shrink-0 text-xs leading-none">{countryFlagEmoji(entry.countryCode)}</span>}
+                          <span className="truncate">{entry.nickname}</span>
+                        </span>
                         {titleDisplay && <span className={`block truncate text-[10px] font-bold ${titleDisplay.colorClass}`}>{titleDisplay.label}</span>}
                       </span>
                       <span className="shrink-0 text-sm font-black tabular-nums text-white">
@@ -201,6 +205,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
           identityKey={profileEntry.identityKey}
           nickname={profileEntry.nickname}
           avatarEmoji={resolveAvatarEmoji(parseAvatar(profileEntry.avatarJson))}
+          countryCode={profileEntry.countryCode}
           hasDopaPass={profileEntry.hasDopaPass}
           equippedTitleId={profileEntry.equippedTitleId}
           rank={profileEntry.rank}

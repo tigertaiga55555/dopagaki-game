@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMatchmakerState, dequeue, endBattle, enqueue, findTimedOut, isQueued, pruneStaleInBattle, startBattle, tryMatch } from './matchmakerEngine'
 import type { BattleOpponentProfile } from './types'
 
-const PROFILE: BattleOpponentProfile = { nickname: 'テスト太郎', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null }
+const PROFILE: BattleOpponentProfile = { nickname: 'テスト太郎', avatar: { kind: 'preset', iconId: 'star' }, equippedTitleId: null, countryCode: null }
 
 describe('matchmakerEngine (Ver.6 Phase 6: 世界対戦マッチング)', () => {
   it('2人未満ではtryMatchがnullを返す', () => {
