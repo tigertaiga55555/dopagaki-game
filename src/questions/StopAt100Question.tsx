@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randFloat, randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -39,8 +41,9 @@ function judgeStop(value: number): { tier: 'PERFECT' | 'GREAT' | 'GOOD' | 'MISS'
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { startValue, rate } = spec.data as { startValue: number; rate: number }
+  const t = useT()
   const [display, setDisplay] = useState(startValue)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
   const rafRef = useRef<number | undefined>(undefined)
 
@@ -80,7 +83,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${100 - SUCCESS_RANGE}〜${100 + SUCCESS_RANGE}でSTOP！`}>
+    <QuestionShell instruction={t.questionTextTop.stopAt100.stopRange(100 - SUCCESS_RANGE, 100 + SUCCESS_RANGE)}>
       <button
         onPointerDown={handleStop}
         className="flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-b from-cyan-400 to-blue-600 text-3xl font-black tabular-nums text-white active:scale-95"

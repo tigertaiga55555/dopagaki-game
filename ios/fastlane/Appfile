@@ -1,0 +1,6 @@
+# CEO確認事項: Apple Developer Portal（developer.apple.com/account/#/membership）で
+# 確認できる10桁のTeam IDを、GitHub Secrets の APPLE_TEAM_ID として設定する。
+# Bundle IDは既にCEOがApp Store Connectへ登録済みのものと一致させている（変更不要）。
+app_identifier("com.yugonakai.dopagakigame")
+team_id(ENV["APPLE_TEAM_ID"])
+itc_team_id(ENV["APPLE_TEAM_ID"])

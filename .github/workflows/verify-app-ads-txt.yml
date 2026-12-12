@@ -1,0 +1,24 @@
+name: Verify app-ads.txt on production (read-only)
+
+# [app-ads.txt修正ラウンド] AdMobの認証エラー調査用。dopagakigame.com/app-ads.txtの
+# 実際のレスポンス(HTTPステータス・Content-Type・本文)を確認する。一切の変更は行わない。
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: GET https://dopagakigame.com/app-ads.txt
+        run: |
+          echo "== headers =="
+          curl -sS -D - https://dopagakigame.com/app-ads.txt -o /tmp/app-ads.txt
+          echo ""
+          echo "== body (raw bytes via od, to catch BOM/hidden chars) =="
+          head -c 300 /tmp/app-ads.txt | od -c | head -20
+          echo ""
+          echo "== body (plain) =="
+          cat /tmp/app-ads.txt

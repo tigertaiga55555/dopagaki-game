@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick, pickExcluding, randInt, shuffle } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -23,7 +25,8 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { items, oddIndex } = spec.data as { items: string[]; oddIndex: number }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
   useEffect(() => {
@@ -39,7 +42,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="仲間外れを押せ！">
+    <QuestionShell instruction={t.questionTextTop.oddOneOut.instruction}>
       <div className="grid grid-cols-2 gap-4">
         {items.map((item, i) => (
           <button

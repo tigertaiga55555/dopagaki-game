@@ -1,7 +1,10 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { pick } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
+import { useInputGateReady } from '../useInputGateReady'
+import { useQuestionStartRef } from '../useQuestionStartRef'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const DIRECTIONS = [
@@ -34,11 +37,13 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { arrowDir, textDir, target } = spec.data as { arrowDir: DirId; textDir: DirId; target: DirId }
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
+  const ready = useInputGateReady()
 
   useEffect(() => {
     const timer = setTimeout(() => finish(false), spec.targetTimeMs)
@@ -51,11 +56,12 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   function handlePointerDown(e: ReactPointerEvent) {
+    if (!ready) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragStartRef.current = { x: e.clientX, y: e.clientY }
   }
   function handlePointerUp(e: ReactPointerEvent) {
-    if (!dragStartRef.current || guardRef.current!.isResolved) return
+    if (!ready || !dragStartRef.current || guardRef.current!.isResolved) return
     const dx = e.clientX - dragStartRef.current.x
     const dy = e.clientY - dragStartRef.current.y
     dragStartRef.current = null
@@ -74,10 +80,10 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-5 px-6 text-center"
     >
       <p className="whitespace-pre-line text-2xl font-black leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
-        矢印は無視！{'\n'}文字の方向へスワイプ！
+        {t.questionTextFinalA.ignoreArrowSwipe.instruction}
       </p>
       <div className="flex flex-col items-center gap-2">
-        <p className="text-xl font-black text-white/50">{dirById(textDir).word}</p>
+        <p className="text-xl font-black text-white/50">{t.questionTextFinalA.ignoreArrowSwipe.directionWord(textDir)}</p>
         <p className="text-8xl font-black text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.4)]">{dirById(arrowDir).arrow}</p>
       </div>
     </div>

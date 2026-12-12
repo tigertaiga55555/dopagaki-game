@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pickExcluding, randInt, shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -30,7 +32,8 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { target, icons } = spec.data as { target: string; icons: Icon[] }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
   useEffect(() => {
@@ -47,7 +50,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${target}を探せ！`}>
+    <QuestionShell instruction={t.questionTextTop.findTarget.findEmoji(target)}>
       <div className="grid grid-cols-4 gap-3">
         {icons.map((icon) => (
           <button

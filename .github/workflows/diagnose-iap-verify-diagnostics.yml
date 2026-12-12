@@ -1,0 +1,82 @@
+name: Diagnose DOPA PASS purchase/restore failure (read-only)
+
+# [DOPA PASS購入/復元 不具合調査] CEOがTestFlight 1.0(9)の実機で新規購入・復元の両方に
+# 失敗したと報告。原因を仮説だけで決めつけず、worker/appleIap.ts自身が検証失敗のたびに
+# 秘密情報を含まない形で書き込んでいるiap_verify_diagnostics（migrations/0017）を
+# 直接読み、実際にどの分岐（新規購入時のappAccountToken不一致／復元救済が
+# このWorker自身の過去の検証記録に無くて失敗／等）に当たったのかを確認するだけ。
+# 書き込みは一切行わない。
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "どちらの環境を確認するか"
+        required: true
+        type: choice
+        options:
+          - production
+          - preview
+        default: production
+      limit:
+        description: "直近何件分を表示するか"
+        required: false
+        default: "20"
+
+jobs:
+  read-diagnostics:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Query iap_verify_diagnostics (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ "${{ inputs.target_environment }}" == "production" ]; then
+            DB_NAME="dopagaki-challenges-production"
+          else
+            DB_NAME="dopagaki-challenges-preview"
+          fi
+
+          echo "## iap_verify_diagnostics (${DB_NAME}, 直近${{ inputs.limit }}件)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          npx wrangler d1 execute "$DB_NAME" --remote --json --command \
+            "SELECT created_at, stage, environment, identity_kind, token_present, token_length, purchase_date_ms, transaction_age_ms FROM iap_verify_diagnostics ORDER BY created_at DESC LIMIT ${{ inputs.limit }};" \
+            | tee diagnostics-output.json
+          {
+            echo '```json'
+            cat diagnostics-output.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Count iap_transactions rows (no row contents, just whether any exist)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ "${{ inputs.target_environment }}" == "production" ]; then
+            DB_NAME="dopagaki-challenges-production"
+          else
+            DB_NAME="dopagaki-challenges-preview"
+          fi
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## iap_transactions件数 (${DB_NAME})" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          npx wrangler d1 execute "$DB_NAME" --remote --json --command \
+            "SELECT COUNT(*) as total, SUM(CASE WHEN transaction_id LIKE '%:restored:%' THEN 1 ELSE 0 END) as restore_rows FROM iap_transactions;" \
+            > transactions-count.json
+          {
+            echo '```json'
+            cat transactions-count.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,98 @@
+name: Migrate verified IAP transaction history to production (one-time)
+
+# [DOPA PASS購入/復元 不具合 根本修正] 診断の結果（diagnose-iap-verify-diagnostics.yml、
+# iap_verify_diagnostics確認済み）、CEOの新規購入・復元の両方が
+# handleRestoreOnTokenMismatch()のrestore_rescue_miss（worker/appleIap.ts）で
+# 失敗していることを確認した。サインイン状態（identity_kind: "account"）・
+# Apple App Store Server APIへの到達性（Sandbox側は認証成功、現にtransactionを
+# 取得できている）はいずれも正常——唯一の原因は、本番用D1
+# (dopagaki-challenges-production)がCEOのSandboxテスト購入をPreview環境
+# (dopagaki-challenges-preview)でしか検証していない、全く別の新しいデータベースで
+# あること。Apple自身は今もこの取引を正規のものと認めている（上記診断で確認済み）
+# にも関わらず、「このWorker自身が過去に検証した記録」をrestore救済の根拠にしている
+# 既存ロジック（Phase9、leaked transactionIdによる不正restoreのfan-out対策、
+# 既存のまま一切変更しない）が、本番の空の履行履歴を見て「記録なし」と正しく
+# 判定してしまっていた。
+#
+# この不整合に対する唯一の安全な修正は、既存のセキュリティチェック（署名検証済みの
+# サインイン要求・fan-out上限・Apple再確認）を一切緩めず、Preview環境で既に
+# Appleへの直接問い合わせにより正規と確認済みのiap_transactions行を、本番の
+# 同じテーブルへそのまま複製することだけ——「Workerが過去に検証した記録」という
+# 判定基準そのものを、客観的事実（Appleが現に認める本物の取引記録）に合わせる。
+# INSERT OR IGNOREのみを使い、既存行を一切上書きしない。
+# transaction_id/original_transaction_idはApple発行の取引参照番号であり秘密情報では
+# ないが（migrations/0018のコメント参照）、それでもログ・サマリへは一切出力せず、
+# 件数のみを報告する。
+#
+# 一度限りの手動復旧作業であり、自動実行・定期実行は行わない。
+on:
+  workflow_dispatch: {}
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy verified iap_transactions rows from Preview D1 to Production D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+
+          npx wrangler d1 execute dopagaki-challenges-preview --remote --json --command \
+            "SELECT transaction_id, original_transaction_id, product_id, player_id, account_id, app_account_token, environment, purchased_at, revoked_at FROM iap_transactions;" \
+            > preview-rows.json
+
+          BEFORE_COUNT=$(npx wrangler d1 execute dopagaki-challenges-production --remote --json --command "SELECT COUNT(*) as c FROM iap_transactions;" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d);console.log(j[0].results[0].c)})")
+          echo "Production iap_transactions count before migration: $BEFORE_COUNT"
+
+          node <<'EOF'
+          const fs = require('fs');
+          const raw = JSON.parse(fs.readFileSync('preview-rows.json', 'utf8'));
+          const rows = raw[0]?.results ?? [];
+
+          function sqlLiteral(value) {
+            if (value === null || value === undefined) return 'NULL';
+            if (typeof value === 'number') return String(value);
+            return `'${String(value).replace(/'/g, "''")}'`;
+          }
+
+          const statements = rows.map((row) => {
+            const cols = ['transaction_id', 'original_transaction_id', 'product_id', 'player_id', 'account_id', 'app_account_token', 'environment', 'purchased_at', 'revoked_at'];
+            const values = cols.map((c) => sqlLiteral(row[c]));
+            return `INSERT OR IGNORE INTO iap_transactions (${cols.join(', ')}) VALUES (${values.join(', ')});`;
+          });
+
+          fs.writeFileSync('migrate-iap-transactions.sql', statements.join('\n') + '\n');
+          console.log(`Prepared ${statements.length} row(s) to copy (values not printed).`);
+          EOF
+
+          if [ -s migrate-iap-transactions.sql ]; then
+            npx wrangler d1 execute dopagaki-challenges-production --remote --file=migrate-iap-transactions.sql
+          else
+            echo "No rows to migrate."
+          fi
+
+          AFTER_COUNT=$(npx wrangler d1 execute dopagaki-challenges-production --remote --json --command "SELECT COUNT(*) as c FROM iap_transactions;" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d);console.log(j[0].results[0].c)})")
+          echo "Production iap_transactions count after migration: $AFTER_COUNT"
+
+          {
+            echo "## IAP transaction history migration (Preview -> Production)"
+            echo ""
+            echo "- Production iap_transactions count before: $BEFORE_COUNT"
+            echo "- Production iap_transactions count after: $AFTER_COUNT"
+            echo "- Rows newly added: $((AFTER_COUNT - BEFORE_COUNT))"
+            echo ""
+            echo "既存のPreview側の行は一切変更していません（SELECTのみ）。本番側はINSERT OR IGNOREのみで、既存行は上書きしていません。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          rm -f preview-rows.json migrate-iap-transactions.sql

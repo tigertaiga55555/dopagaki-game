@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -41,9 +43,10 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { numbers } = spec.data as { numbers: NumberSlot[] }
+  const t = useT()
   const [nextExpected, setNextExpected] = useState(1)
   const nextExpectedRef = useRef(1)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -89,7 +92,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'1 → 2 → 3 → 4\nの順に押せ！'}>
+    <QuestionShell instruction={t.questionTextTop.sequenceTap.instruction}>
       <div className="relative h-64 w-full max-w-xs">
         {numbers.map((n) => (
           <button

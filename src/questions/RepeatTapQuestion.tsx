@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { judgeByRatio } from '../config/scoreConfigV4'
 import { randInt } from '../engine/random'
@@ -38,11 +40,12 @@ type Phase = 'INPUT' | 'CONFIRM_STOP'
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { required, stopConfirmMs } = spec.data as { required: number; stopConfirmMs: number }
+  const t = useT()
   const [count, setCount] = useState(0)
   const [uiPhase, setUiPhase] = useState<Phase>('INPUT')
   const phaseRef = useRef<Phase>('INPUT')
   const countRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const reachedAtRef = useRef<number | null>(null)
   const lastTapAtRef = useRef(0)
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -114,8 +117,8 @@ function Component({ spec, onResult }: QuestionComponentProps) {
 
   return (
     <QuestionShell
-      sub={uiPhase === 'CONFIRM_STOP' ? '指を触れずに待て' : '規定回数で止まれ'}
-      instruction={uiPhase === 'CONFIRM_STOP' ? '止まれ！' : `${required}回タップせよ！`}
+      sub={uiPhase === 'CONFIRM_STOP' ? t.questionTextTop.repeatTap.confirmStopSub : t.questionTextTop.repeatTap.countingSub}
+      instruction={uiPhase === 'CONFIRM_STOP' ? t.questionTextTop.repeatTap.stopNow : t.questionTextTop.repeatTap.tapCount(required)}
     >
       <button
         onPointerDown={handleTap}

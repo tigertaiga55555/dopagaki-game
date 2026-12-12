@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { randInt } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
@@ -30,12 +32,13 @@ function computeTargetTimeMs(data: Record<string, unknown>) {
 type Phase = 'INPUT' | 'CONFIRM_STOP'
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { a, b, required, stopConfirmMs } = spec.data as { a: number; b: number; required: number; stopConfirmMs: number }
   const [count, setCount] = useState(0)
   const [uiPhase, setUiPhase] = useState<Phase>('INPUT')
   const phaseRef = useRef<Phase>('INPUT')
   const countRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const lastTapAtRef = useRef(0)
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -87,8 +90,8 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
 
   return (
     <QuestionShell
-      sub={uiPhase === 'CONFIRM_STOP' ? '指を触れずに待て' : `${a} ＋ ${b} ＝ ？ 回タップせよ`}
-      instruction={uiPhase === 'CONFIRM_STOP' ? '止まれ！' : '計算の答えの回数だけタップ！'}
+      sub={uiPhase === 'CONFIRM_STOP' ? t.questionTextFinalA.mathRepeatTap.waitSub : t.questionTextFinalA.mathRepeatTap.promptSub(a, b)}
+      instruction={uiPhase === 'CONFIRM_STOP' ? t.questionTextFinalA.mathRepeatTap.stopInstruction : t.questionTextFinalA.mathRepeatTap.tapInstruction}
     >
       <button
         onPointerDown={handleTap}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pickExcluding, randInt } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -27,8 +29,9 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     changeIndex: number
     preDelayMs: number
   }
+  const t = useT()
   const [changed, setChanged] = useState(false)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const changedAtRef = useRef<number | null>(null)
   const doneRef = useRef(false)
 
@@ -68,7 +71,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={changed ? '変わった絵を押せ！' : '絵が変わったら押せ！'}>
+    <QuestionShell instruction={changed ? t.questionTextTop.spotChange.afterChange : t.questionTextTop.spotChange.beforeChange}>
       <div className="grid grid-cols-2 gap-4">
         {[0, 1, 2, 3].map((i) => (
           <button

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { randInt } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
 import { computeBonusGain } from '../config/scoreConfigV4'
 import { sfx } from '../utils/sound'
+import { useInputGateReady } from './useInputGateReady'
 import type { QuestionComponentProps, QuestionModule, QuestionResult } from '../types'
 
 /**
@@ -29,6 +31,7 @@ type Phase = 'intro' | 'tapping' | 'outro'
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { tapWindowMs } = spec.data as { tapWindowMs: number }
+  const t = useT()
   const [phase, setPhase] = useState<Phase>('intro')
   const [hitCount, setHitCount] = useState(0)
   const phaseRef = useRef<Phase>('intro')
@@ -37,6 +40,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
+  const ready = useInputGateReady()
 
   useEffect(() => {
     const t1 = setTimeout(() => {
@@ -65,7 +69,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }, [])
 
   function handleTap() {
-    if (guardRef.current!.isResolved || phaseRef.current !== 'tapping') return
+    if (!ready || guardRef.current!.isResolved || phaseRef.current !== 'tapping') return
     const now = performance.now()
     if (now - lastTapAtRef.current < MIN_TAP_INTERVAL_MS) return
     lastTapAtRef.current = now
@@ -84,7 +88,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       )}
       {phase === 'tapping' && (
         <>
-          <p className="text-3xl font-black text-amber-200">連打しろ！！！！</p>
+          <p className="text-3xl font-black text-amber-200">{t.questionTextTop.bonusTime.tapNow}</p>
           <button
             onPointerDown={handleTap}
             className="flex h-40 w-40 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-orange-500 text-4xl font-black text-white shadow-[0_0_40px_rgba(251,191,36,0.6)] active:scale-95"

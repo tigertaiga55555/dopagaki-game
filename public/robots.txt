@@ -1,0 +1,8 @@
+# [app-ads.txt再調査ラウンド] /robots.txtが存在しなかったため、wrangler.tomlの
+# not_found_handling = "single-page-application" によりSPA本体(index.html)が
+# 200で返っていた(本物のrobots.txtではない)。これはGoogle等すべてのクローラーに
+# 影響しうる不整合のため、全クローラーを明示的に許可する最小のrobots.txtを追加する。
+# ゲーム・共有ページ・app-ads.txtのいずれも非公開にする理由が無い公開サイトのため、
+# Disallowは一切設けない。
+User-agent: *
+Allow: /

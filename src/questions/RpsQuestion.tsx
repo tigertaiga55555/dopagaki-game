@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
@@ -14,12 +16,6 @@ type HandId = (typeof HANDS)[number]['id']
 
 const INSTRUCTIONS = ['win', 'lose', 'tie'] as const
 type Instruction = (typeof INSTRUCTIONS)[number]
-
-const INSTRUCTION_LABEL: Record<Instruction, string> = {
-  win: '勝て！',
-  lose: '負けろ！',
-  tie: 'あいこにしろ！',
-}
 
 function handById(id: HandId) {
   return HANDS.find((h) => h.id === id)!
@@ -53,7 +49,8 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { opponent, instruction, correct } = spec.data as { opponent: HandId; instruction: Instruction; correct: HandId }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
@@ -68,7 +65,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="相手の手に正しく応じろ" instruction={INSTRUCTION_LABEL[instruction]}>
+    <QuestionShell sub={t.questionTextTop.rps.sub} instruction={t.questionTextTop.rps.instructionLabel[instruction]}>
       <p className="text-7xl">{handById(opponent).glyph}</p>
       <div className="mt-4 grid grid-cols-3 gap-3">
         {HANDS.map((h) => (

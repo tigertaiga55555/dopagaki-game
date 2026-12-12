@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { shuffle } from '../../engine/random'
@@ -6,10 +7,10 @@ import { QuestionShell } from '../QuestionShell'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const SLOTS = [
-  { id: 0, label: '左上' },
-  { id: 1, label: '右上' },
-  { id: 2, label: '左下' },
-  { id: 3, label: '右下' },
+  { id: 0, labelKey: 'slotTopLeft' },
+  { id: 1, labelKey: 'slotTopRight' },
+  { id: 2, labelKey: 'slotBottomLeft' },
+  { id: 3, labelKey: 'slotBottomRight' },
 ] as const
 
 const LIGHT_STEP_MS = 550
@@ -32,6 +33,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { sequence, answerOrder } = spec.data as { sequence: number[]; answerOrder: number[] }
+  const t = useT()
   const [litIndex, setLitIndex] = useState(-1)
   const [revealDone, setRevealDone] = useState(false)
   const [answeredCount, setAnsweredCount] = useState(0)
@@ -86,7 +88,9 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={revealDone ? '光った順番を\n逆から全て押せ！' : '順番を覚えろ！'}>
+    <QuestionShell
+      instruction={revealDone ? t.questionTextFinalB.reverseSequence.instructionAnswer : t.questionTextFinalB.reverseSequence.instructionMemorize}
+    >
       <div className="grid grid-cols-2 gap-4">
         {SLOTS.map((s) => (
           <button
@@ -97,7 +101,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
               litIndex === s.id ? 'bg-amber-300' : 'bg-white/10 text-white/50'
             }`}
           >
-            {revealDone ? '' : s.label}
+            {revealDone ? '' : t.questionTextFinalB.reverseSequence[s.labelKey]}
           </button>
         ))}
       </div>
