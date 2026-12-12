@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { NavBar } from '../components/NavBar'
 import { resolveAvatarEmoji } from '../config/profileConfig'
+import { countryFlagEmoji } from '../i18n/countryCodes'
 import { getActiveRoomForHost } from '../battle/privateRoomClient'
 import { getOrCreateFriendCode, listFriends, listIncomingFriendRequests, respondToFriendRequest, sendFriendRequest } from '../friends/friendsClient'
 import { sfx } from '../utils/sound'
@@ -233,9 +234,10 @@ export function FriendsHomeScreen({
                       sfx.uiTap()
                       onOpenFriendProfile(friend.playerId)
                     }}
-                    className="block truncate text-sm font-black text-white active:opacity-70"
+                    className="flex items-center gap-1 truncate text-sm font-black text-white active:opacity-70"
                   >
-                    {friend.profile.nickname}
+                    {friend.profile.countryCode && <span className="shrink-0 text-xs leading-none">{countryFlagEmoji(friend.profile.countryCode)}</span>}
+                    <span className="truncate">{friend.profile.nickname}</span>
                   </button>
                   <p className={`text-[10px] font-bold ${PRESENCE_CLASS[presence]}`}>{PRESENCE_LABEL[presence]}</p>
                 </div>

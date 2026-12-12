@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -31,6 +32,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { sequence, answerOrder } = spec.data as { sequence: number[]; answerOrder: number[] }
   const [revealIndex, setRevealIndex] = useState(-1)
   const [revealDone, setRevealDone] = useState(false)
@@ -87,7 +89,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={revealDone ? '奇数だけ\n大きい順に全て押せ！' : '数字を覚えろ！'}>
+    <QuestionShell instruction={revealDone ? t.questionTextFinalA.flashOddDescending.answer : t.questionTextFinalA.flashOddDescending.memorize}>
       {!revealDone ? (
         <p className="text-6xl font-black text-white">{revealIndex >= 0 ? sequence[revealIndex] : '？'}</p>
       ) : (

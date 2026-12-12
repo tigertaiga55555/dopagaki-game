@@ -1,18 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { ShapeIcon, SHAPE_IDS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick, pickExcluding, shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import type { QuestionComponentProps, QuestionModule } from '../types'
-
-const SHAPE_WORDS: Record<ShapeId, string> = {
-  circle: 'まる',
-  triangle: 'さんかく',
-  square: 'しかく',
-  cross: 'ばつ',
-}
 
 /**
  * Ver.6 Phase 1: 旧「文字の色！」（ストループ課題、色の識別が正解条件だった）を、
@@ -33,6 +27,7 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { wordShape, displayShape, options } = spec.data as { wordShape: ShapeId; displayShape: ShapeId; options: ShapeId[] }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
@@ -55,8 +50,8 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="文字の意味は無視する" instruction={'表示されている\n図形を押せ！'}>
-      <p className="text-4xl font-black text-white/90">{SHAPE_WORDS[wordShape]}</p>
+    <QuestionShell sub={t.questionTextTop.colorWord.sub} instruction={t.questionTextTop.colorWord.instruction}>
+      <p className="text-4xl font-black text-white/90">{t.questionTextTop.colorWord.shapeWord(wordShape)}</p>
       <ShapeIcon shape={displayShape} size={64} />
       <div className="grid grid-cols-2 gap-4">
         {options.map((s) => (

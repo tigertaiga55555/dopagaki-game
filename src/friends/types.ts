@@ -11,6 +11,8 @@ export interface PublicProfileSnapshot {
   nickname: string
   avatar: AvatarRef
   equippedTitleId: TitleId | null
+  /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定可(CEO指示)。 */
+  countryCode: string | null
   hasDopaPass: boolean
   bestDopaPercent: number
   endlessBeginnerBest: number

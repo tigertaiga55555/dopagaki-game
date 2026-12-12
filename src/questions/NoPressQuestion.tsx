@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { randInt } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
 import type { QuestionComponentProps, QuestionModule } from '../types'
@@ -9,6 +10,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { waitMs } = spec.data as { waitMs: number }
+  const t = useT()
   const doneRef = useRef(false)
 
   useEffect(() => {
@@ -30,7 +32,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
 
   return (
     <div onPointerDown={() => finish(false, true)} className="h-full w-full touch-none select-none">
-      <QuestionShell instruction="押すな！">
+      <QuestionShell instruction={t.questionTextTop.noPress.instruction}>
         <div className="h-20 w-20 rounded-full border-4 border-red-400/60" />
       </QuestionShell>
     </div>

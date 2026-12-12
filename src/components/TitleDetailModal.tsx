@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ACHIEVEMENT_DEFS_BY_ID } from '../config/achievements'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { AchievementId } from '../types'
 
@@ -33,6 +34,7 @@ interface Props {
  * （「？？？」が完全に無くなる）。
  */
 export function TitleDetailModal({ achievementId, unlocked, onClose }: Props) {
+  const t = useT()
   const achievement = ACHIEVEMENT_DEFS_BY_ID[achievementId]
   const title = TITLE_DEFS_BY_ID[achievementId]
   const [showHint, setShowHint] = useState(false)
@@ -43,7 +45,7 @@ export function TitleDetailModal({ achievementId, unlocked, onClose }: Props) {
   const secretTheme = isSecret ? getSecretTheme() : null
   const rarityTheme = !isSecret ? getTitleRarityTheme(title.rarity) : null
 
-  const badgeLabel = isSecret ? 'SECRET' : rarityTheme!.label
+  const badgeLabel = isSecret ? t.titleRarity.secret : t.titleRarity[title.rarity]
   const badgeClass = isSecret
     ? unlocked
       ? `${secretTheme!.unlockedBorderClass} ${secretTheme!.unlockedBackgroundClass} ${secretTheme!.unlockedTextClass}`
@@ -61,14 +63,14 @@ export function TitleDetailModal({ achievementId, unlocked, onClose }: Props) {
         <p className={`mx-auto mb-2 inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-widest ${badgeClass}`}>
           {badgeLabel}
         </p>
-        <h2 className="mb-1 text-lg font-black text-white">{hidden ? '？？？' : title.name}</h2>
-        <p className="mb-2 text-xs leading-relaxed text-white/50">{hidden ? '？？？' : achievement.description}</p>
+        <h2 className="mb-1 text-lg font-black text-white">{hidden ? '???' : t.titleText[achievementId].name}</h2>
+        <p className="mb-2 text-xs leading-relaxed text-white/50">{hidden ? '???' : t.achievementText[achievementId].description}</p>
 
         {hidden && achievement.hint && (
           <div className="mb-2">
             {showHint ? (
               <p className="rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-3 py-2 text-[11px] leading-relaxed text-indigo-200">
-                {achievement.hint}
+                {t.achievementText[achievementId].hint}
               </p>
             ) : (
               <button

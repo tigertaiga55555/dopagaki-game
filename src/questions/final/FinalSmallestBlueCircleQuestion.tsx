@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -43,6 +44,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { items, targetShape, target } = spec.data as { items: Item[]; targetShape: ShapeId; target: number }
+  const t = useT()
   const startRef = useRef(performance.now())
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
@@ -58,7 +60,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[targetShape]}の中で\n一番小さいものを押せ！`}>
+    <QuestionShell instruction={t.questionTextFinalB.smallestBlueCircle.instruction(SHAPE_LABELS[targetShape])}>
       <div className="grid grid-cols-3 gap-3">
         {items.map((it) => (
           <button

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
@@ -18,6 +19,7 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { waitMs } = spec.data as { waitMs: number }
+  const t = useT()
   const [countLabel, setCountLabel] = useState('2')
   const [isSkip, setIsSkip] = useState(false)
   const startRef = useQuestionStartRef()
@@ -64,12 +66,16 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="SKIPが出たら押せ！">
+    <QuestionShell instruction={t.questionTextTop.skipWait.instruction}>
       <button
         onPointerDown={handlePress}
         className="flex h-24 w-full max-w-xs items-center justify-center rounded-xl border border-white/20 bg-black/40 text-lg font-bold text-white/80 active:scale-95"
       >
-        {isSkip ? <span className="text-2xl font-black tracking-widest text-amber-300">SKIP ▶</span> : <span>SKIPまで {countLabel}</span>}
+        {isSkip ? (
+          <span className="text-2xl font-black tracking-widest text-amber-300">SKIP ▶</span>
+        ) : (
+          <span>{t.questionTextTop.skipWait.countdown(countLabel)}</span>
+        )}
       </button>
     </QuestionShell>
   )

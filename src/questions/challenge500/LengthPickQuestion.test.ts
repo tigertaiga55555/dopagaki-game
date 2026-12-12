@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { LengthPickChallenge500Module } from './LengthPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 
 interface Item {
   id: number
@@ -9,22 +8,27 @@ interface Item {
   side: 'left' | 'right'
 }
 
-type Data = { items: Item[]; targetId: number; segments: PromptSegment[]; thickIds: number[] }
+type Data = {
+  items: Item[]
+  targetId: number
+  thickIds: number[]
+  lengthShownSlot: AxisSlot
+  lengthInverted: boolean
+  sideShownSlot: AxisSlot | null
+  sideInverted: boolean
+}
 
 const RUNS = 600
 
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveEffective(data: Data) {
-  const lenSeg = data.segments.find((s) => s.text.includes('長い') || s.text.includes('短い'))!
-  const lenWordShown = lenSeg.text.includes('長い') ? '長い' : '短い'
-  const lenWordEffective = lenSeg.inverted ? opposite('longShort', lenWordShown) : lenWordShown
-  const wantLongest = lenWordEffective === '長い'
+  const lengthEffectiveSlot = data.lengthInverted ? oppositeSlot(data.lengthShownSlot) : data.lengthShownSlot
+  const wantLongest = lengthEffectiveSlot === 'a' // 'a' = longShort軸の「長い」側
 
-  const sideSeg = data.segments.find((s) => s.text === '左' || s.text === '右')
   let effectiveSide: 'left' | 'right' | null = null
-  if (sideSeg) {
-    const sideWordShown = sideSeg.text as '左' | '右'
-    const sideWordEffective = sideSeg.inverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+  if (data.sideShownSlot) {
+    const sideEffectiveSlot = data.sideInverted ? oppositeSlot(data.sideShownSlot) : data.sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right' // 'a' = leftRight軸の「左」側
   }
   return { wantLongest, effectiveSide }
 }
@@ -35,8 +39,8 @@ describe('LengthPickQuestion (longShort-axis bar-length inversion template)', ()
     for (let i = 0; i < RUNS; i++) {
       const data = LengthPickChallenge500Module.generate(1) as Data
       expect(data.items).toHaveLength(5)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.sideShownSlot).toBeNull()
+      const invertedCount = data.lengthInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const widths = data.items.map((it) => it.widthPx)
@@ -56,8 +60,7 @@ describe('LengthPickQuestion (longShort-axis bar-length inversion template)', ()
     for (let i = 0; i < RUNS; i++) {
       const data = LengthPickChallenge500Module.generate(2) as Data
       expect(data.items).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.lengthInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantLongest, effectiveSide } = deriveEffective(data)
@@ -82,11 +85,9 @@ describe('LengthPickQuestion (longShort-axis bar-length inversion template)', ()
     for (let i = 0; i < RUNS; i++) {
       const data = LengthPickChallenge500Module.generate(3) as Data
       expect(data.items).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.lengthInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('太い枠'))).toBe(true)
-      expect(data.thickIds.length).toBe(4) // 2 per side
+      expect(data.thickIds.length).toBe(4) // 2 per side、非反転の通常条件が必ず含まれる
 
       const { wantLongest, effectiveSide } = deriveEffective(data)
       expect(effectiveSide).not.toBeNull()

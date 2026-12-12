@@ -34,6 +34,8 @@ export interface BattleOpponentProfile {
   nickname: string
   avatar: AvatarRef
   equippedTitleId: TitleId | null
+  /** [国・地域設定ラウンド] 自己申告のISO 3166-1 alpha-2コード。未設定はnull。 */
+  countryCode: string | null
 }
 
 export type BattleFinishReason = 'completed' | 'forfeit' | 'disconnect' | 'invalid'

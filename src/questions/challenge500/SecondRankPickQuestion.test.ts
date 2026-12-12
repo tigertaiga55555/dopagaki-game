@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { SecondRankPickChallenge500Module } from './SecondRankPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 
 interface Item {
   id: number
@@ -9,22 +8,27 @@ interface Item {
   side: 'left' | 'right'
 }
 
-type Data = { items: Item[]; targetId: number; segments: PromptSegment[] }
+type Data = {
+  items: Item[]
+  targetId: number
+  hasEvenOnlyCondition: boolean
+  sizeShownSlot: AxisSlot
+  sizeInverted: boolean
+  sideShownSlot: AxisSlot | null
+  sideInverted: boolean
+}
 
 const RUNS = 600
 
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveEffective(data: Data) {
-  const sizeSeg = data.segments.find((s) => s.text.includes('大きい') || s.text.includes('小さい'))!
-  const sizeWordShown = sizeSeg.text.includes('大きい') ? '大きい' : '小さい'
-  const sizeWordEffective = sizeSeg.inverted ? opposite('bigSmall', sizeWordShown) : sizeWordShown
-  const wantSecondLargest = sizeWordEffective === '大きい'
+  const sizeEffectiveSlot = data.sizeInverted ? oppositeSlot(data.sizeShownSlot) : data.sizeShownSlot
+  const wantSecondLargest = sizeEffectiveSlot === 'a' // 'a' = bigSmall軸の「大きい」側
 
-  const sideSeg = data.segments.find((s) => s.text === '左' || s.text === '右')
   let effectiveSide: 'left' | 'right' | null = null
-  if (sideSeg) {
-    const sideWordShown = sideSeg.text as '左' | '右'
-    const sideWordEffective = sideSeg.inverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+  if (data.sideShownSlot) {
+    const sideEffectiveSlot = data.sideInverted ? oppositeSlot(data.sideShownSlot) : data.sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right' // 'a' = leftRight軸の「左」側
   }
   return { wantSecondLargest, effectiveSide }
 }
@@ -40,8 +44,8 @@ describe('SecondRankPickQuestion (2nd-rank inversion template, FINAL-derived)', 
     for (let i = 0; i < RUNS; i++) {
       const data = SecondRankPickChallenge500Module.generate(1) as Data
       expect(data.items).toHaveLength(5)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.sideShownSlot).toBeNull()
+      const invertedCount = data.sizeInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const values = data.items.map((it) => it.value)
@@ -61,8 +65,7 @@ describe('SecondRankPickQuestion (2nd-rank inversion template, FINAL-derived)', 
     for (let i = 0; i < RUNS; i++) {
       const data = SecondRankPickChallenge500Module.generate(2) as Data
       expect(data.items).toHaveLength(8)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.sizeInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantSecondLargest, effectiveSide } = deriveEffective(data)
@@ -87,10 +90,9 @@ describe('SecondRankPickQuestion (2nd-rank inversion template, FINAL-derived)', 
     for (let i = 0; i < RUNS; i++) {
       const data = SecondRankPickChallenge500Module.generate(3) as Data
       expect(data.items).toHaveLength(12)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.sizeInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('偶数'))).toBe(true)
+      expect(data.hasEvenOnlyCondition).toBe(true)
 
       const { wantSecondLargest, effectiveSide } = deriveEffective(data)
       expect(effectiveSide).not.toBeNull()

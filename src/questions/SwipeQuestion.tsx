@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick } from '../engine/random'
 import { useInputGateReady } from './useInputGateReady'
@@ -6,11 +7,11 @@ import { useQuestionStartRef } from './useQuestionStartRef'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 const DIRECTIONS = [
-  { id: 'up', label: '上にスワイプ！', arrow: '↑' },
-  { id: 'down', label: '下にスワイプ！', arrow: '↓' },
-  { id: 'left', label: '左にスワイプ！', arrow: '←' },
-  { id: 'right', label: '右にスワイプ！', arrow: '→' },
-]
+  { id: 'up', arrow: '↑' },
+  { id: 'down', arrow: '↓' },
+  { id: 'left', arrow: '←' },
+  { id: 'right', arrow: '→' },
+] as const
 
 function generate() {
   return { direction: pick(DIRECTIONS) }
@@ -19,7 +20,8 @@ function generate() {
 const SWIPE_THRESHOLD_PX = 40
 
 function Component({ spec, onResult }: QuestionComponentProps) {
-  const { direction } = spec.data as { direction: (typeof DIRECTIONS)[0] }
+  const { direction } = spec.data as { direction: (typeof DIRECTIONS)[number] }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -57,7 +59,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       onPointerUp={handlePointerUp}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-6"
     >
-      <p className="text-3xl font-black text-white">{direction.label}</p>
+      <p className="text-3xl font-black text-white">{t.questionTextTop.swipe.direction(direction.id)}</p>
       <p className="text-7xl">{direction.arrow}</p>
     </div>
   )

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { PositionPickChallenge500Module } from './PositionPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 
 interface Item {
   id: number
@@ -10,22 +9,27 @@ interface Item {
   order: number
 }
 
-type Data = { items: Item[]; targetId: number; segments: PromptSegment[] }
+type Data = {
+  items: Item[]
+  targetId: number
+  hasEvenOnlyCondition: boolean
+  posShownSlot: AxisSlot
+  posInverted: boolean
+  rowShownSlot: AxisSlot | null
+  rowInverted: boolean
+}
 
 const RUNS = 600
 
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveEffective(data: Data) {
-  const posSeg = data.segments.find((s) => s.text.includes('一番左') || s.text.includes('一番右'))!
-  const posWordShown = posSeg.text.includes('一番左') ? '一番左' : '一番右'
-  const posWordEffective = posSeg.inverted ? opposite('leftmostRightmost', posWordShown) : posWordShown
-  const wantFirst = posWordEffective === '一番左'
+  const posEffectiveSlot = data.posInverted ? oppositeSlot(data.posShownSlot) : data.posShownSlot
+  const wantFirst = posEffectiveSlot === 'a' // 'a' = leftmostRightmost軸の「一番左」側
 
-  const rowSeg = data.segments.find((s) => s.text === '上' || s.text === '下')
   let effectiveRow: 'top' | 'bottom' | null = null
-  if (rowSeg) {
-    const rowWordShown = rowSeg.text as '上' | '下'
-    const rowWordEffective = rowSeg.inverted ? opposite('upDown', rowWordShown) : rowWordShown
-    effectiveRow = rowWordEffective === '上' ? 'top' : 'bottom'
+  if (data.rowShownSlot) {
+    const rowEffectiveSlot = data.rowInverted ? oppositeSlot(data.rowShownSlot) : data.rowShownSlot
+    effectiveRow = rowEffectiveSlot === 'a' ? 'top' : 'bottom' // 'a' = upDown軸の「上」側
   }
   return { wantFirst, effectiveRow }
 }
@@ -36,8 +40,8 @@ describe('PositionPickQuestion (ordinal-position inversion template)', () => {
     for (let i = 0; i < RUNS; i++) {
       const data = PositionPickChallenge500Module.generate(1) as Data
       expect(data.items).toHaveLength(5)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.rowShownSlot).toBeNull()
+      const invertedCount = data.posInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const { wantFirst } = deriveEffective(data)
@@ -54,8 +58,7 @@ describe('PositionPickQuestion (ordinal-position inversion template)', () => {
     for (let i = 0; i < RUNS; i++) {
       const data = PositionPickChallenge500Module.generate(2) as Data
       expect(data.items).toHaveLength(10)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.posInverted ? 1 : 0) + (data.rowInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantFirst, effectiveRow } = deriveEffective(data)
@@ -75,10 +78,9 @@ describe('PositionPickQuestion (ordinal-position inversion template)', () => {
     for (let i = 0; i < RUNS; i++) {
       const data = PositionPickChallenge500Module.generate(3) as Data
       expect(data.items).toHaveLength(12)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.posInverted ? 1 : 0) + (data.rowInverted ? 1 : 0)
       seenCounts.add(invertedCount)
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('偶数'))).toBe(true)
+      expect(data.hasEvenOnlyCondition).toBe(true)
 
       const { wantFirst, effectiveRow } = deriveEffective(data)
       expect(effectiveRow).not.toBeNull()

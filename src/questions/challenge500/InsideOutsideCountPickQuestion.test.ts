@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { InsideOutsideCountPickChallenge500Module } from './InsideOutsideCountPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 import type { ShapeId } from '../../components/ShapeIcon'
 
 interface Group {
@@ -11,22 +10,27 @@ interface Group {
   targetCount?: number
 }
 
-type Data = { groups: Group[]; targetId: number; segments: PromptSegment[] }
+type Data = {
+  groups: Group[]
+  targetId: number
+  targetShape?: ShapeId
+  countShownSlot: AxisSlot
+  countInverted: boolean
+  zoneShownSlot: AxisSlot | null
+  zoneInverted: boolean
+}
 
 const RUNS = 600
 
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveEffective(data: Data) {
-  const countSeg = data.segments.find((s) => s.text.includes('多い') || s.text.includes('少ない'))!
-  const countWordShown = countSeg.text.includes('多い') ? '多い' : '少ない'
-  const countWordEffective = countSeg.inverted ? opposite('manyFew', countWordShown) : countWordShown
-  const wantMost = countWordEffective === '多い'
+  const countEffectiveSlot = data.countInverted ? oppositeSlot(data.countShownSlot) : data.countShownSlot
+  const wantMost = countEffectiveSlot === 'a' // 'a' = manyFew軸の「多い」側
 
-  const zoneSeg = data.segments.find((s) => s.text === '内側' || s.text === '外側')
   let effectiveZone: 'inside' | 'outside' | null = null
-  if (zoneSeg) {
-    const zoneWordShown = zoneSeg.text as '内側' | '外側'
-    const zoneWordEffective = zoneSeg.inverted ? opposite('insideOutside', zoneWordShown) : zoneWordShown
-    effectiveZone = zoneWordEffective === '内側' ? 'inside' : 'outside'
+  if (data.zoneShownSlot) {
+    const zoneEffectiveSlot = data.zoneInverted ? oppositeSlot(data.zoneShownSlot) : data.zoneShownSlot
+    effectiveZone = zoneEffectiveSlot === 'a' ? 'inside' : 'outside' // 'a' = insideOutside軸の「内側」側
   }
   return { wantMost, effectiveZone }
 }
@@ -38,8 +42,8 @@ describe('InsideOutsideCountPickQuestion (insideOutside-axis inversion template)
       const data = InsideOutsideCountPickChallenge500Module.generate(1) as Data
       expect(data.groups).toHaveLength(4)
       expect(data.groups.every((g) => g.zone === 'inside')).toBe(true)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.zoneShownSlot).toBeNull()
+      const invertedCount = data.countInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const counts = data.groups.map((g) => g.icons.length)
@@ -59,8 +63,7 @@ describe('InsideOutsideCountPickQuestion (insideOutside-axis inversion template)
     for (let i = 0; i < RUNS; i++) {
       const data = InsideOutsideCountPickChallenge500Module.generate(2) as Data
       expect(data.groups).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.countInverted ? 1 : 0) + (data.zoneInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantMost, effectiveZone } = deriveEffective(data)
@@ -85,10 +88,9 @@ describe('InsideOutsideCountPickQuestion (insideOutside-axis inversion template)
     for (let i = 0; i < RUNS; i++) {
       const data = InsideOutsideCountPickChallenge500Module.generate(3) as Data
       expect(data.groups).toHaveLength(6)
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.countInverted ? 1 : 0) + (data.zoneInverted ? 1 : 0)
       seenCounts.add(invertedCount)
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('だけを数えて'))).toBe(true)
+      expect(data.targetShape).toBeDefined() // 非反転の通常条件（対象図形の指定）が必ず含まれる
 
       const { wantMost, effectiveZone } = deriveEffective(data)
       expect(effectiveZone).not.toBeNull()

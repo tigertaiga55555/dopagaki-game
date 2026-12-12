@@ -22,7 +22,7 @@ function accountAuth(playerId: string, accountId: string): AuthContext {
   return { playerId, accountId }
 }
 
-const SNAPSHOT = { nickname: 'テストプレイヤー', avatarJson: '{"kind":"preset","iconId":"neon1"}', equippedTitleId: null }
+const SNAPSHOT = { nickname: 'テストプレイヤー', avatarJson: '{"kind":"preset","iconId":"neon1"}', equippedTitleId: null, countryCode: null }
 
 describe('issueRunToken', () => {
   it('ソロカテゴリならトークンを発行する', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { generateRpsHandSequence } from '../../engine/rpsSequence'
@@ -40,6 +41,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { sequence, answerSequence } = spec.data as { sequence: HandId[]; answerSequence: HandId[] }
+  const t = useT()
   const [answeredCount, setAnsweredCount] = useState(0)
   const startRef = useRef<number | null>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -86,7 +88,10 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub={revealDone ? '覚えた順番の逆から勝て' : '相手の手を覚えろ'} instruction="逆順に全部勝て！">
+    <QuestionShell
+      sub={revealDone ? t.questionTextFinalB.rpsReverseSequence.subAnswer : t.questionTextFinalB.rpsReverseSequence.subMemorize}
+      instruction={t.questionTextFinalB.rpsReverseSequence.instruction}
+    >
       {!revealDone && (
         <p className="text-6xl" style={{ minHeight: '1em' }}>
           {visibleIndex !== null ? HANDS.find((h) => h.id === sequence[visibleIndex])!.glyph : ' '}

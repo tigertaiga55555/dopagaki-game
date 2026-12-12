@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -37,6 +38,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { isFood, icon } = spec.data as { isFood: boolean; icon: string }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
   const ready = useInputGateReady()
@@ -118,8 +120,8 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       </div>
 
       <div className="relative z-10 flex w-full max-w-xs items-center justify-between px-1 text-xs font-black">
-        <span className="text-emerald-300">食べ物 → 左へスワイプ</span>
-        <span className="text-sky-300">その他 → 右へスワイプ</span>
+        <span className="text-emerald-300">{t.questionTextTop.foodSort.foodHint}</span>
+        <span className="text-sky-300">{t.questionTextTop.foodSort.otherHint}</span>
       </div>
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-3">
@@ -138,7 +140,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
         <p
           className={`text-sm font-black text-amber-200 transition-opacity ${showNudge ? 'opacity-100' : 'opacity-0'}`}
         >
-          ← → にスワイプ！
+          {t.questionTextTop.foodSort.nudge}
         </p>
       </div>
     </div>

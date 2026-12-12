@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt, shuffle } from '../engine/random'
@@ -20,6 +21,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { a, b, answer, options } = spec.data as { a: number; b: number; answer: number; options: number[] }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
@@ -36,7 +38,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="計算した答えを押せ" instruction={`${a} ＋ ${b} ＝ ？`}>
+    <QuestionShell sub={t.questionTextTop.math.sub} instruction={t.questionTextTop.math.equation(a, b)}>
       <div className="grid grid-cols-2 gap-4">
         {options.map((n) => (
           <button

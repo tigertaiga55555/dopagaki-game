@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ACHIEVEMENT_DEFS_BY_ID } from '../config/achievements'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
+import { useT } from '../i18n/LocaleContext'
 import { trackAchievementUnlock } from '../utils/analytics'
 import { sfx } from '../utils/sound'
 import type { AchievementId, TitleRarity } from '../types'
@@ -58,6 +59,7 @@ export function AchievementUnlockBanner({ newlyUnlocked }: Props) {
 }
 
 function SequentialCards({ ids }: { ids: AchievementId[] }) {
+  const t = useT()
   const [index, setIndex] = useState(0)
   const current = ids[index]
   const def = current ? ACHIEVEMENT_DEFS_BY_ID[current] : null
@@ -77,7 +79,7 @@ function SequentialCards({ ids }: { ids: AchievementId[] }) {
   }, [index])
 
   if (!def) return null
-  return <UnlockCard key={current} name={def.name} rarity={rarity} isSecret={isSecret} />
+  return <UnlockCard key={current} name={t.achievementText[def.id].name} rarity={rarity} isSecret={isSecret} />
 }
 
 function SummaryCard({ count }: { count: number }) {
@@ -104,13 +106,14 @@ function SummaryCard({ count }: { count: number }) {
 const PARTICLE_POSITIONS = [8, 24, 50, 76, 92]
 
 function UnlockCard({ name, rarity, isSecret }: { name: string; rarity: TitleRarity | undefined; isSecret: boolean }) {
+  const t = useT()
   if (isSecret) {
     const theme = getSecretTheme()
     return (
       <div
         className={`anim-pop relative flex w-full max-w-xs flex-col items-center gap-0.5 overflow-hidden rounded-2xl border px-4 py-3 text-center ${theme.unlockedBorderClass} ${theme.unlockedBackgroundClass} ${theme.unlockedGlowClass} ${theme.unlockedPulseClass}`}
       >
-        <p className="relative text-[10px] font-black tracking-[0.2em] text-indigo-200">？？？ SECRET UNLOCKED ？？？</p>
+        <p className="relative text-[10px] font-black tracking-[0.2em] text-indigo-200">??? SECRET UNLOCKED ???</p>
         <p className="relative text-base font-black text-white">{name}</p>
         <p className="relative text-[10px] font-bold text-indigo-200/70">隠された称号を獲得！</p>
       </div>
@@ -148,7 +151,7 @@ function UnlockCard({ name, rarity, isSecret }: { name: string; rarity: TitleRar
             ✦
           </span>
         ))}
-      <p className={`relative text-[10px] font-black tracking-[0.2em] ${theme.badgeTextClass}`}>{theme.label} ACHIEVEMENT</p>
+      <p className={`relative text-[10px] font-black tracking-[0.2em] ${theme.badgeTextClass}`}>{t.titleRarity[rarity]} ACHIEVEMENT</p>
       <p className="relative text-base font-black text-white">{name}</p>
       <p className="relative text-[10px] font-bold text-white/60">称号を獲得！</p>
     </div>

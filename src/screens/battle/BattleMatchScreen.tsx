@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { resolveAvatarEmoji } from '../../config/profileConfig'
+import { countryFlagEmoji } from '../../i18n/countryCodes'
 import { connectToBattleRoom, type BattleSocket } from '../../battle/battleClient'
 import { buildBattleRoomUrl } from '../../battle/battleUrl'
 import {
@@ -343,7 +344,10 @@ function PlayerVsCard({ profile, label }: { profile: BattleOpponentProfile | nul
       <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-rose-400/50 bg-rose-500/10 text-3xl">
         {profile ? resolveAvatarEmoji(profile.avatar) : '❔'}
       </div>
-      <p className="text-sm font-black text-white">{profile?.nickname ?? label}</p>
+      <p className="flex items-center gap-1 text-sm font-black text-white">
+        {profile?.countryCode && <span className="text-sm leading-none">{countryFlagEmoji(profile.countryCode)}</span>}
+        {profile?.nickname ?? label}
+      </p>
       <p className="text-[10px] font-bold text-white/40">{label}</p>
     </div>
   )

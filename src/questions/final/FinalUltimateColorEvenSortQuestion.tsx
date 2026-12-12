@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick, randInt, shuffle } from '../../engine/random'
@@ -57,6 +58,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { items, excludeShape, order } = spec.data as { items: Item[]; excludeShape: ShapeId; order: number[] }
+  const t = useT()
   const [clearedCount, setClearedCount] = useState(0)
   const startRef = useRef(performance.now())
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -99,7 +101,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[excludeShape]}以外の偶数を\n小さい順に全て押せ！`}>
+    <QuestionShell instruction={t.questionTextFinalB.ultimateColorEvenSort.instruction(SHAPE_LABELS[excludeShape])}>
       <div className="grid grid-cols-4 gap-3">
         {items.map((it) => {
           const orderLabel = sequenceOrderOf(it.id, order, clearedCount)

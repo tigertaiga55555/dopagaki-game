@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick, shuffle } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -17,6 +18,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { target, options } = spec.data as { target: ShapeId; options: ShapeId[] }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
@@ -33,7 +35,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={`${SHAPE_LABELS[target]}を押せ！`}>
+    <QuestionShell instruction={t.questionTextTop.color.pressSymbol(SHAPE_LABELS[target])}>
       <div className="grid grid-cols-2 gap-5">
         {options.map((s) => (
           <button

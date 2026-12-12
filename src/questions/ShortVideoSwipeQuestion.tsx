@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -34,6 +35,7 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { cards } = spec.data as { cards: string[] }
+  const t = useT()
   const [cardIndex, setCardIndex] = useState(0)
   const [flying, setFlying] = useState(false)
   const cardIndexRef = useRef(0)
@@ -107,7 +109,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       }}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-5"
     >
-      <p className="text-2xl font-black text-white">↑ 上に3回スワイプ！</p>
+      <p className="text-2xl font-black text-white">{t.questionTextTop.shortVideoSwipe.instruction}</p>
       <div
         className="flex h-52 w-36 flex-col items-center justify-center gap-2 rounded-2xl bg-white/10 text-7xl"
         style={{
@@ -118,7 +120,9 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       >
         {cards[cardIndex]}
       </div>
-      <p className="text-lg font-black text-amber-200/90">{remaining > 0 ? `あと${remaining}回` : '完了！'}</p>
+      <p className="text-lg font-black text-amber-200/90">
+        {remaining > 0 ? t.questionTextTop.shortVideoSwipe.remainingCount(remaining) : t.questionTextTop.shortVideoSwipe.done}
+      </p>
     </div>
   )
 }

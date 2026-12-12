@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ShapeIcon, SHAPE_IDS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pickExcluding, randInt } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -21,6 +22,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { shapes, oddIndex } = spec.data as { shapes: ShapeId[]; oddIndex: number }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
@@ -37,7 +39,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="仲間と違う形を押せ！">
+    <QuestionShell instruction={t.questionTextTop.differentOne.instruction}>
       <div className="grid grid-cols-2 gap-4">
         {shapes.map((s, i) => (
           <button

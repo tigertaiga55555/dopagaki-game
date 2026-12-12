@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { getCurrentStageIndex } from '../engine/difficultyStage'
 import { randInt } from '../engine/random'
@@ -55,6 +56,7 @@ function tierFromInterval(avgIntervalMs: number): 'PERFECT' | 'GREAT' | 'GOOD' {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { phases } = spec.data as { phases: Phase[] }
+  const t = useT()
   const [phaseIndex, setPhaseIndex] = useState(0)
   const [tapCount, setTapCount] = useState(0)
   const phaseIndexRef = useRef(0)
@@ -146,11 +148,11 @@ function Component({ spec, onResult }: QuestionComponentProps) {
           isRed ? 'border-red-400/70 bg-red-500/10' : 'border-emerald-300/70 bg-emerald-500/10'
         }`}
       >
-        <span className={isRed ? 'opacity-40' : 'text-emerald-300'}>🟢 連打</span>
+        <span className={isRed ? 'opacity-40' : 'text-emerald-300'}>{t.questionTextTop.rapidStop.tapBadge}</span>
         <span className="text-white/30">｜</span>
         <span className={isRed ? 'text-red-300' : 'opacity-40'}>🔴 STOP</span>
       </div>
-      <p className={`text-4xl font-black ${isRed ? 'text-red-400' : 'text-emerald-300'}`}>{isRed ? 'STOP！' : '連打！'}</p>
+      <p className={`text-4xl font-black ${isRed ? 'text-red-400' : 'text-emerald-300'}`}>{isRed ? 'STOP！' : t.questionTextTop.rapidStop.bigTap}</p>
       <button
         onPointerDown={handleTap}
         className={`signal-pulse flex h-32 w-32 items-center justify-center rounded-full text-3xl font-black text-white active:scale-95 ${

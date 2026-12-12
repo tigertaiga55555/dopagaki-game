@@ -7,6 +7,7 @@ import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
 import { NavBar } from '../components/NavBar'
+import { useT } from '../i18n/LocaleContext'
 import { checkChallengeCreatedAchievement } from '../utils/achievementStorage'
 import { sfx } from '../utils/sound'
 import type { ChallengeRecord } from '../challenge/types'
@@ -25,13 +26,6 @@ interface Props {
   onBack: () => void
 }
 
-const MODE_LABEL: Record<ChallengeRecord['mode'], string> = {
-  normal: '通常プレイ',
-  finalTrial: 'FINAL DOPA TRIAL',
-  challenge500: 'LIMIT BREAK',
-  endless: 'ENDLESS',
-}
-
 /**
  * Ver.6 Phase 5.2（Challenge機能完成）: 「挑戦状が完成！」画面。
  * Challenge URLのコピー・共有（Web Share APIがあれば共有シート、無ければコピーへ
@@ -39,6 +33,7 @@ const MODE_LABEL: Record<ChallengeRecord['mode'], string> = {
  * ダーク＋フクシアのトーンに揃え、ここだけ派手にしすぎない。
  */
 export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
+  const t = useT()
   const [copied, setCopied] = useState(false)
   const url = buildChallengeUrl(challenge.id)
   // Ver.6 Phase 10（実績拡張ラウンド）: このRPC画面に到達した時点で、サーバーへの
@@ -55,15 +50,15 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
     // 文面の末尾に必ずSHARE_HASHTAGを1個だけ付与する（DOPA RUSH系・ENDLESS系いずれも）。
     const text =
       isEndless && endlessDifficulty
-        ? `${challenge.creatorNickname}からの挑戦状！ENDLESS ${ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]}で${challenge.creatorScore}連続を記録した。これ抜ける？\n${SHARE_HASHTAG}`
-        : `${challenge.creatorNickname}からの挑戦状！${MODE_LABEL[challenge.mode]}で${challenge.creatorScore}％を記録した。この記録を超えてみろ！\n${SHARE_HASHTAG}`
+        ? `${t.challengeLetter.sent.shareTextEndless(challenge.creatorNickname, ENDLESS_DIFFICULTY_LABEL[endlessDifficulty], challenge.creatorScore)}\n${SHARE_HASHTAG}`
+        : `${t.challengeLetter.sent.shareTextPercent(challenge.creatorNickname, t.challengeLetter.modeLabel[challenge.mode], challenge.creatorScore)}\n${SHARE_HASHTAG}`
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         // 次フェーズ: iOSのWeb Share APIは、textと別にurlも渡すと共有先アプリ（X等）が
         // urlだけを採用してtextを丸ごと無視することがある既知の不安定な挙動がある
         // （utils/share.tsのshareImageOnIOS等、既存コードの知見と同じ）。urlをtextへ
         // 直接埋め込み、urlフィールドは渡さないことで、どの共有先でも文面が欠落しないようにする。
-        await navigator.share({ title: 'ドパガキゲーム 挑戦状', text: `${text}\n${url}` })
+        await navigator.share({ title: t.challengeLetter.sent.shareDialogTitle, text: `${text}\n${url}` })
         return
       } catch (e) {
         if ((e as Error)?.name === 'AbortError') return
@@ -90,7 +85,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
           問題への対応: 余白を縮小(情報は一切削らない)。 */}
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-5 text-center">
         <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
-        <p className="anim-pop text-2xl font-black tracking-widest text-amber-300">⚔️ 挑戦状が完成！</p>
+        <p className="anim-pop text-2xl font-black tracking-widest text-amber-300">{t.challengeLetter.sent.heading}</p>
 
       <div className="flex w-full max-w-xs flex-col items-center gap-1.5 rounded-3xl border border-amber-300/25 bg-amber-400/10 px-6 py-4">
         <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-amber-300/50 bg-amber-500/10 text-3xl">
@@ -102,12 +97,12 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
             <p className="text-xs font-bold tracking-widest text-amber-200/80">
               ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]} ・ {endlessTheme.mood}
             </p>
-            <p className={`text-3xl font-black tabular-nums ${endlessTheme.textClass}`}>{challenge.creatorScore}連続</p>
+            <p className={`text-3xl font-black tabular-nums ${endlessTheme.textClass}`}>{t.challengeLetter.shared.streakCount(challenge.creatorScore)}</p>
           </>
         ) : (
           <>
-            <p className="text-xs font-bold tracking-widest text-amber-200/80">{MODE_LABEL[challenge.mode]}</p>
-            <p className="text-3xl font-black tabular-nums text-amber-300">{challenge.creatorScore}％</p>
+            <p className="text-xs font-bold tracking-widest text-amber-200/80">{t.challengeLetter.modeLabel[challenge.mode]}</p>
+            <p className="text-3xl font-black tabular-nums text-amber-300">{t.challengeLetter.shared.percentValue(challenge.creatorScore)}</p>
           </>
         )}
       </div>
@@ -115,12 +110,12 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
       {challenge.performance && (
         <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-sm">
           <p className="mb-1 text-center text-[10px] font-black tracking-widest text-amber-200/80">
-            この記録が挑戦者の比較対象になります
+            {t.challengeLetter.sent.performanceCaption}
           </p>
-          <PerformanceRow label="最終DOPA%" value={`${challenge.performance.finalDopaPercent}%`} />
-          <PerformanceRow label="通常獲得DOPA%" value={`${challenge.performance.baseDopaPercent}%`} />
-          <PerformanceRow label="正答率" value={formatAccuracyPercent(challenge.performance.accuracy)} />
-          <PerformanceRow label="最大COMBO" value={`${challenge.performance.maxCombo}`} />
+          <PerformanceRow label={t.challengeLetter.sent.perfLabelFinalDopaPercent} value={`${challenge.performance.finalDopaPercent}%`} />
+          <PerformanceRow label={t.challengeLetter.sent.perfLabelBaseDopaPercent} value={`${challenge.performance.baseDopaPercent}%`} />
+          <PerformanceRow label={t.challengeLetter.sent.perfLabelAccuracy} value={formatAccuracyPercent(challenge.performance.accuracy)} />
+          <PerformanceRow label={t.challengeLetter.sent.perfLabelMaxCombo} value={`${challenge.performance.maxCombo}`} />
           <p className="pt-0.5 text-center text-[9px] text-white/30">{BASE_DOPA_PERCENT_NOTE}</p>
         </div>
       )}
@@ -135,7 +130,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
           }}
           className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-base font-black text-[#2a1200] shadow-[0_6px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(154,52,18,0.8)]"
         >
-          共有する
+          {t.challengeLetter.sent.shareButton}
         </button>
         <button
           onClick={() => {
@@ -144,7 +139,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
           }}
           className="w-full rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
-          {copied ? 'コピーしました！' : 'URLをコピー'}
+          {copied ? t.challengeLetter.sent.copiedButton : t.challengeLetter.sent.copyButton}
         </button>
         <button
           onClick={() => {
@@ -153,7 +148,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
           }}
           className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
         >
-          ホームへ戻る
+          {t.challengeLetter.shared.backToHomeButton}
         </button>
       </div>
       </div>

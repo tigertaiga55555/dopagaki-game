@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { QuitButton } from '../components/QuitButton'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
+import { useT } from '../i18n/LocaleContext'
+import type { Dictionary } from '../i18n/dictionary'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -24,6 +26,7 @@ const PAGE_COUNT = 3
  * 場合のみ開始し、この説明画面を自動で通過することはない。
  */
 export function Challenge500IntroScreen({ onStart, onQuit }: Props) {
+  const t = useT()
   const [page, setPage] = useState(0)
 
   return (
@@ -31,9 +34,9 @@ export function Challenge500IntroScreen({ onStart, onQuit }: Props) {
       <QuitButton onQuit={onQuit} />
 
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-4 text-center">
-        {page === 0 && <Page1 />}
-        {page === 1 && <Page2 />}
-        {page === 2 && <Page3 />}
+        {page === 0 && <Page1 t={t} />}
+        {page === 1 && <Page2 t={t} />}
+        {page === 2 && <Page3 t={t} />}
       </div>
 
       <div className="flex flex-col items-center gap-4 px-6 pb-8">
@@ -52,7 +55,7 @@ export function Challenge500IntroScreen({ onStart, onQuit }: Props) {
             }}
             className="w-full max-w-xs rounded-2xl bg-white/10 py-4 text-base font-black text-white active:scale-95"
           >
-            次へ
+            {t.challengeGame.intro.nextButton}
           </button>
         ) : (
           <button
@@ -62,7 +65,7 @@ export function Challenge500IntroScreen({ onStart, onQuit }: Props) {
             }}
             className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-5 text-lg font-black text-white shadow-[0_8px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
           >
-            500%に挑戦する
+            {t.challengeGame.intro.startButton}
           </button>
         )}
       </div>
@@ -70,50 +73,53 @@ export function Challenge500IntroScreen({ onStart, onQuit }: Props) {
   )
 }
 
-function Page1() {
+function Page1({ t }: { t: Dictionary }) {
   return (
     <div className="anim-pop flex flex-col items-center gap-5">
       <p className="text-sm font-black tracking-widest text-amber-300">200% PERFECT CLEAR</p>
       <h1 className="text-3xl font-black leading-tight tracking-tight text-white">
         LIMIT BREAK
         <br />
-        <span className="text-xl text-white/70">200%の先へ</span>
+        <span className="text-xl text-white/70">{t.challengeGame.intro.page1.beyondTagline}</span>
       </h1>
       <p className="max-w-xs text-base font-black leading-relaxed text-white">
-        下線が引かれた言葉は
+        {t.challengeGame.intro.page1.coreRuleLine1}
         <br />
-        反対の意味で読め
+        {t.challengeGame.intro.page1.coreRuleLine2}
       </p>
 
       <div className="w-full max-w-xs rounded-2xl border border-white/15 bg-white/5 p-4">
-        <p className="mb-2 text-[10px] font-bold tracking-widest text-white/40">問題文の例</p>
+        <p className="mb-2 text-[10px] font-bold tracking-widest text-white/40">{t.challengeGame.intro.page1.exampleLabel}</p>
         <p className="mb-3 text-lg font-black text-white">
-          一番 <span className="underline decoration-4 underline-offset-4">大きい</span> 数字を押せ
+          {t.challengeGame.intro.page1.exampleBefore}
+          <span className="underline decoration-4 underline-offset-4">{t.challengeGame.intro.page1.exampleHighlighted}</span>
+          {t.challengeGame.intro.page1.exampleAfter}
         </p>
         <div className="flex items-center justify-center gap-2 text-xl font-black text-white/30">
           <span>↓</span>
         </div>
-        <p className="mt-3 text-sm font-bold text-emerald-300">実際は「一番小さい数字」を押すのが正解</p>
+        <p className="mt-3 text-sm font-bold text-emerald-300">{t.challengeGame.intro.page1.exampleAnswer}</p>
       </div>
 
       <p className="max-w-xs text-xs font-bold leading-relaxed text-white/40">
-        下線がない言葉は、そのまま文章どおりに読む。
+        {t.challengeGame.intro.page1.noUnderlineRule}
         <br />
-        毎回、下線があるかどうかを見極めるのがこのチャレンジの核心。
+        {t.challengeGame.intro.page1.judgeEachTime}
       </p>
     </div>
   )
 }
 
-function Page2() {
+function Page2({ t }: { t: Dictionary }) {
+  const { tier1, tier2, tier3, tier4 } = t.challengeGame.intro.page2
   return (
     <div className="anim-pop flex w-full max-w-xs flex-col items-center gap-5">
-      <h2 className="text-2xl font-black text-white">段階別ルール</h2>
+      <h2 className="text-2xl font-black text-white">{t.challengeGame.intro.page2.heading}</h2>
       <div className="w-full space-y-2.5 text-left">
-        <TierRow range="200〜299%" title="下線反転 1箇所" detail="問題文のどこか1箇所だけが反転する（反転なしも混在）" />
-        <TierRow range="300〜399%" title="下線反転 最大2箇所" detail="CHECKPOINT 300% — 以後300%を二度と下回らない" highlight />
-        <TierRow range="400〜499%" title="複数条件＋下線反転" detail="CHECKPOINT 400% — 以後400%を二度と下回らない" highlight />
-        <TierRow range="500%" title="ABSOLUTE CLEAR" detail="完全クリア。ゲーム最高到達点" gold />
+        <TierRow range={tier1.range} title={tier1.title} detail={tier1.detail} />
+        <TierRow range={tier2.range} title={tier2.title} detail={tier2.detail} highlight />
+        <TierRow range={tier3.range} title={tier3.title} detail={tier3.detail} highlight />
+        <TierRow range={tier4.range} title={tier4.title} detail={tier4.detail} gold />
       </div>
     </div>
   )
@@ -131,26 +137,27 @@ function TierRow({ range, title, detail, highlight, gold }: { range: string; tit
   )
 }
 
-function Page3() {
+function Page3({ t }: { t: Dictionary }) {
+  const { tier1, tier2, tier3 } = t.challengeGame.intro.page2
   return (
     <div className="anim-pop flex w-full max-w-xs flex-col items-center gap-5">
-      <h2 className="text-2xl font-black text-white">MISSのルール</h2>
+      <h2 className="text-2xl font-black text-white">{t.challengeGame.intro.page3.heading}</h2>
       <div className="w-full space-y-2.5 text-left text-sm font-bold">
         <div className="flex items-center justify-between rounded-2xl bg-white/5 px-4 py-3">
-          <span className="text-white">200〜299%</span>
-          <span className="text-red-300">MISS −{CHALLENGE500_CONFIG.missPenaltyTier1}%</span>
+          <span className="text-white">{tier1.range}</span>
+          <span className="text-red-300">{t.challengeGame.intro.page3.missPenalty(CHALLENGE500_CONFIG.missPenaltyTier1)}</span>
         </div>
         <div className="flex items-center justify-between rounded-2xl bg-white/5 px-4 py-3">
-          <span className="text-white">300〜399%</span>
-          <span className="text-red-300">MISS −{CHALLENGE500_CONFIG.missPenaltyTier2}%</span>
+          <span className="text-white">{tier2.range}</span>
+          <span className="text-red-300">{t.challengeGame.intro.page3.missPenalty(CHALLENGE500_CONFIG.missPenaltyTier2)}</span>
         </div>
         <div className="flex items-center justify-between rounded-2xl bg-red-500/15 px-4 py-3">
-          <span className="text-white">400〜499%</span>
-          <span className="text-red-300">1 MISSで終了・400%へ</span>
+          <span className="text-white">{tier3.range}</span>
+          <span className="text-red-300">{t.challengeGame.intro.page3.tier3Rule}</span>
         </div>
       </div>
       <p className="max-w-xs text-xs font-bold leading-relaxed text-white/40">
-        正解するたびに+{CHALLENGE500_CONFIG.correctGain}%。一度確保したチェックポイントを下回ることは絶対にない。
+        {t.challengeGame.intro.page3.footer(CHALLENGE500_CONFIG.correctGain)}
       </p>
     </div>
   )

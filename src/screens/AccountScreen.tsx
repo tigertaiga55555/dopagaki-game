@@ -8,6 +8,7 @@ import { isAppleNativeSignInConfigured, isAppleWebSignInConfigured, isGoogleNati
 import { ConfirmAccountDeletionModal } from '../components/ConfirmAccountDeletionModal'
 import { NavBar } from '../components/NavBar'
 import { isNativePlatform } from '../config/apiOrigin'
+import { useT } from '../i18n/LocaleContext'
 import { getAccountDisplayState } from '../utils/accountStorage'
 import { sfx } from '../utils/sound'
 
@@ -28,6 +29,7 @@ const PROVIDER_LABEL: Record<AuthProviderId, string> = { google: 'Google', apple
  * 説明文だけが表示される。
  */
 export function AccountScreen({ onBack, onHome }: Props) {
+  const t = useT()
   const [display, setDisplay] = useState(() => getAccountDisplayState())
   const [message, setMessage] = useState<string | null>(null)
   const [confirmingDeletion, setConfirmingDeletion] = useState<'device' | 'account' | null>(null)
@@ -45,7 +47,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
     setConfirmingDeletion(null)
     if (result.ok) {
       setDisplay(null)
-      setMessage('削除が完了しました。ホームに戻ります')
+      setMessage(t.profile.account.deletionCompleteMessage)
       // [第2回post-QA統合ラウンド P0-4、#223横断監査で発見・修正] ローカルキャッシュ
       // 一括削除(clearAllDopagakiLocalState)の直後にこの画面に留まり続けると、画面内の
       // まだ古い値を保持したstate(profile等、マウント時に一度だけ読み込んだもの)が
@@ -58,7 +60,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
       // 遷移する必要があるため、一拍置いてから呼ぶ。
       setTimeout(onHome, 1200)
     } else {
-      setMessage('削除に失敗しました。通信状態を確認し、もう一度お試しください')
+      setMessage(t.profile.account.deletionFailedMessage)
     }
   }
 
@@ -69,9 +71,13 @@ export function AccountScreen({ onBack, onHome }: Props) {
       const result = await linkProvider(provider, idToken, display.accountId)
       if (result.ok) {
         setDisplay(getAccountDisplayState())
-        setMessage(`${PROVIDER_LABEL[provider]}を連携しました`)
+        setMessage(t.profile.account.linkedMessage(PROVIDER_LABEL[provider]))
       } else {
-        setMessage(result.reason === 'already_linked_elsewhere' ? 'このアカウントは既に別のプレイヤーで使われています' : '連携に失敗しました。もう一度お試しください')
+        setMessage(
+          result.reason === 'already_linked_elsewhere'
+            ? t.profile.account.alreadyLinkedElsewhereMessage
+            : t.profile.account.linkFailedMessage,
+        )
       }
       return
     }
@@ -79,9 +85,9 @@ export function AccountScreen({ onBack, onHome }: Props) {
     const result = await completeSignIn(provider, idToken)
     if (result.ok) {
       setDisplay(getAccountDisplayState())
-      setMessage(`${PROVIDER_LABEL[provider]}でサインインしました`)
+      setMessage(t.profile.account.signedInMessage(PROVIDER_LABEL[provider]))
     } else {
-      setMessage('サインインに失敗しました。もう一度お試しください')
+      setMessage(t.profile.account.signInFailedGeneric)
     }
   }
 
@@ -98,33 +104,31 @@ export function AccountScreen({ onBack, onHome }: Props) {
           iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。削除ボタン等が
           バナーの裏に隠れないよう、バナー分の余白を確保する(ads/bannerAdSpace.ts参照)。 */}
       <div className="flex flex-1 flex-col items-center gap-6 px-6 py-6 pb-10" style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}>
-        <h1 className="text-lg font-black tracking-widest text-white">アカウント</h1>
+        <h1 className="text-lg font-black tracking-widest text-white">{t.profile.account.heading}</h1>
 
         {isSignedIn ? (
           <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
-            <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">連携済みのサインイン方法</p>
+            <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">{t.profile.account.linkedProvidersHeading}</p>
             {display.providers.map((p) => (
               <div key={p.provider} className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2">
                 <span className="text-sm font-bold text-white">{PROVIDER_LABEL[p.provider]}</span>
-                <span className="text-xs text-white/50">{p.email ?? '連携済み'}</span>
+                <span className="text-xs text-white/50">{p.email ?? t.profile.account.linkedStatusFallback}</span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="max-w-xs text-center text-xs leading-relaxed text-white/50">
-            ゲストとしてプレイ中です。サインインすると、機種変更後もデータを引き継げるようになります（ゲストのままでも全ての機能を引き続き利用できます）。
-          </p>
+          <p className="max-w-xs text-center text-xs leading-relaxed text-white/50">{t.profile.account.guestExplanation}</p>
         )}
 
         {noProviderConfigured ? (
-          <p className="text-xs text-white/40">サインインは近日公開予定です</p>
+          <p className="text-xs text-white/40">{t.profile.account.signInComingSoon}</p>
         ) : isNative ? (
           <div className="flex w-full max-w-xs flex-col items-center gap-3">
             <NativeSignInButtons
               onCredential={(provider, idToken) => {
                 if (!linkedProviders.has(provider)) void handleCredential(provider, idToken)
               }}
-              onError={(provider) => setMessage(`${PROVIDER_LABEL[provider]}サインインに失敗しました。もう一度お試しください`)}
+              onError={(provider) => setMessage(t.profile.account.signInFailedWithProvider(PROVIDER_LABEL[provider]))}
             />
           </div>
         ) : (
@@ -143,7 +147,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
           とってはこれが実質的な「アカウント削除」そのもののため）。
         */}
         <div className="mt-4 w-full max-w-xs space-y-2 border-t border-white/10 pt-5">
-          <p className="mb-1 text-[10px] font-black tracking-widest text-white/30">データの削除</p>
+          <p className="mb-1 text-[10px] font-black tracking-widest text-white/30">{t.profile.account.dataDeletionHeading}</p>
           <button
             onClick={() => {
               sfx.uiTap()
@@ -152,7 +156,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
             }}
             className="w-full rounded-xl bg-white/5 py-2.5 text-xs font-bold text-white/50 active:scale-95"
           >
-            この端末のデータを削除
+            {t.profile.account.deleteDeviceButton}
           </button>
           {isSignedIn && (
             <button
@@ -163,7 +167,7 @@ export function AccountScreen({ onBack, onHome }: Props) {
               }}
               className="w-full rounded-xl bg-white/5 py-2.5 text-xs font-bold text-white/50 active:scale-95"
             >
-              アカウントを完全に削除
+              {t.profile.account.deleteAccountButton}
             </button>
           )}
         </div>
@@ -171,11 +175,11 @@ export function AccountScreen({ onBack, onHome }: Props) {
 
       {confirmingDeletion && (
         <ConfirmAccountDeletionModal
-          title={confirmingDeletion === 'account' ? 'アカウントを完全に削除しますか？' : 'この端末のデータを削除しますか？'}
+          title={confirmingDeletion === 'account' ? t.profile.account.deleteAccountConfirmTitle : t.profile.account.deleteDeviceConfirmTitle}
           body={
             confirmingDeletion === 'account'
-              ? '連携している全ての端末のプレイ記録・実績・Heart・フレンド関係・購入情報の紐付けがサーバーとこの端末の両方から削除され、この端末はサインアウトされます。元に戻せません。(※Apple/Googleでの購入履行記録自体は、Apple/Googleの規約により削除できません。DOPA PASS等の利用権は失われます)'
-              : 'この端末のプレイ記録・実績・Heart・フレンド関係がサーバーとこの端末の両方から削除されます。他の端末やアカウント本体には影響しません。元に戻せません。'
+              ? t.profile.account.deleteAccountConfirmBody
+              : t.profile.account.deleteDeviceConfirmBody
           }
           busy={deleting}
           onConfirm={() => void handleConfirmDeletion()}

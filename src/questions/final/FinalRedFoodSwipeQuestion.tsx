@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick, pickExcluding } from '../../engine/random'
@@ -36,6 +37,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { icon, badgeShape, isRightAnswer } = spec.data as { icon: string; badgeShape: ShapeId; isRightAnswer: boolean }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
@@ -77,8 +79,8 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       className="relative flex h-full w-full touch-none select-none flex-col items-center gap-4 pt-3"
     >
       <div className="relative z-10 flex w-full max-w-xs items-center justify-between px-1 text-xs font-black">
-        <span className="text-sky-300">← それ以外は左へ</span>
-        <span className="text-amber-300">{SHAPE_LABELS[BADGE_SHAPE]}の食べ物は右へ →</span>
+        <span className="text-sky-300">{t.questionTextFinalB.redFoodSwipe.leftLabel}</span>
+        <span className="text-amber-300">{t.questionTextFinalB.redFoodSwipe.rightLabel(SHAPE_LABELS[BADGE_SHAPE])}</span>
       </div>
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-2">
         <div className="relative">

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { LocaleProvider } from './i18n/LocaleContext.tsx'
 import './index.css'
 import App from './App.tsx'
 
@@ -21,10 +22,15 @@ function CrashTestTrigger() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary>
-      <CrashTestTrigger />
-      <App />
-    </ErrorBoundary>
+    {/* [多言語対応ラウンド] LocaleProviderをErrorBoundaryの外側に置く。ErrorBoundaryの
+        フォールバックUI(CrashFallback)はuseT()で翻訳済みのクラッシュ文言を表示するため、
+        クラッシュがApp側のどこで起きてもLocaleProviderのツリーが保たれている必要がある。 */}
+    <LocaleProvider>
+      <ErrorBoundary>
+        <CrashTestTrigger />
+        <App />
+      </ErrorBoundary>
+    </LocaleProvider>
   </StrictMode>,
 )
 

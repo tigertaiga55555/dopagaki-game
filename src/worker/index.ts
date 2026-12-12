@@ -55,6 +55,7 @@ import {
 import type { BattleOpponentProfile, CreateRoomResponse, RoomStatusResponse } from '../battle/types'
 import type { CreatePrivateRoomResponse, PrivateRoomStatusResponse } from '../battle/privateRoomTypes'
 import type { FriendSummary, PublicProfileSnapshot } from '../friends/types'
+import { isValidCountryCode } from '../i18n/countryCodes'
 import type {
   ChallengeApiResult,
   ChallengeAttemptListResult,
@@ -346,6 +347,7 @@ async function handleGetParticipatedSummaries(request: Request, env: Env): Promi
           creatorNickname: challenge.creatorNickname,
           creatorIcon: challenge.creatorIcon,
           creatorEquippedTitle: challenge.creatorEquippedTitle,
+          creatorCountryCode: challenge.creatorCountryCode,
           creatorScore: challenge.creatorScore,
           hostPerformance: challenge.performance,
           myAttemptCount: aggregate.attemptCount,
@@ -826,7 +828,15 @@ async function handleUpsertPublicProfile(request: Request, env: Env): Promise<Re
   const body = (await request.json().catch(() => null)) as Partial<{ profile: PublicProfileSnapshot }> | null
   if (!body || !body.profile) return errorResponse({ ok: false, error: 'invalid_input', message: 'profile is required' })
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
-  await repo.upsertPublicProfile(auth.playerId, body.profile)
+  // [国・地域設定ラウンド] countryCodeは自己申告だが、ISO 3166-1 alpha-2の既知コードでない
+  // 値はnull(未設定)へ正規化する——他のスナップショット列(nickname等)と同じく偽装の実害が
+  // 無いため検証自体は不要だが、無効な文字列がそのままDBに入りIntl.DisplayNames等の
+  // 表示側で予期しない値を扱わされることだけは避ける。
+  const sanitizedProfile: PublicProfileSnapshot = {
+    ...body.profile,
+    countryCode: isValidCountryCode(body.profile.countryCode) ? body.profile.countryCode : null,
+  }
+  await repo.upsertPublicProfile(auth.playerId, sanitizedProfile)
   return json({ ok: true }, 200)
 }
 
@@ -1114,7 +1124,15 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
   } catch {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
   }
-  const body = raw as { token?: unknown; category?: unknown; value?: unknown; nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown } | null
+  const body = raw as {
+    token?: unknown
+    category?: unknown
+    value?: unknown
+    nickname?: unknown
+    avatar?: unknown
+    equippedTitleId?: unknown
+    countryCode?: unknown
+  } | null
   if (typeof body?.token !== 'string' || typeof body.category !== 'string' || typeof body.value !== 'number') {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'token, category, value are required' })
   }
@@ -1134,6 +1152,7 @@ async function handleRankingSubmit(request: Request, env: Env): Promise<Response
       nickname: fields.value.nickname,
       avatarJson: fields.value.avatarJson,
       equippedTitleId: fields.value.equippedTitleId,
+      countryCode: fields.value.countryCode,
     },
     Date.now(),
   )
@@ -1160,7 +1179,14 @@ async function handleRankingMigrateLegacy(request: Request, env: Env): Promise<R
   } catch {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'request body must be valid JSON' })
   }
-  const body = raw as { category?: unknown; value?: unknown; nickname?: unknown; avatar?: unknown; equippedTitleId?: unknown } | null
+  const body = raw as {
+    category?: unknown
+    value?: unknown
+    nickname?: unknown
+    avatar?: unknown
+    equippedTitleId?: unknown
+    countryCode?: unknown
+  } | null
   if (typeof body?.category !== 'string' || typeof body.value !== 'number') {
     return errorResponse({ ok: false, error: 'invalid_input', message: 'category, value are required' })
   }
@@ -1179,6 +1205,7 @@ async function handleRankingMigrateLegacy(request: Request, env: Env): Promise<R
       nickname: fields.value.nickname,
       avatarJson: fields.value.avatarJson,
       equippedTitleId: fields.value.equippedTitleId,
+      countryCode: fields.value.countryCode,
     },
     Date.now(),
   )

@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
 import { ShapeIcon, SHAPE_IDS, type ShapeId } from '../../components/ShapeIcon'
 import { ShapeOptionsGrid } from '../../components/ShapeOptionsLayout'
-import { opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot } from '../../engine/inversion/words'
 import { pick, pickExcluding, shuffle } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { SelectionProgress } from '../SelectionProgress'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
@@ -31,6 +32,11 @@ interface Item {
  * ・tier2（300〜399%）：main5個＋odd1個（6択、タップすべき個数が増えて難化）。
  * ・tier3（400〜499%）：main5個＋odd1個のまま、タップ数の多さそのものが引き続き難度を担う
  *   （他テンプレートのような追加フィルタ条件はこのメカニクスには設けない）。
+ *
+ * [多言語対応ラウンド] sameDifferent軸の実際の単語(「同じ」「異なる」等)はWorld Battle等での
+ * 対戦同期のため、generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する
+ * (a=同じ側, b=異なる側 — src/engine/inversion/words.tsのINVERSION_PAIRS_*参照)。
+ * 実際の表示語・文言はComponent側でuseLocale()のlocaleを使って解決する。
  */
 function buildItems(tier: Challenge500Tier): Item[] {
   const mainShape = pick(SHAPE_IDS)
@@ -43,24 +49,30 @@ function buildItems(tier: Challenge500Tier): Item[] {
 
 function generate(tier: Challenge500Tier) {
   const items = buildItems(tier)
-  const sameWordShown = pickAxisWord('sameDifferent')
-  const inverted = pickInversionCount(tier, 1) === 1
-  const sameWordEffective = inverted ? opposite('sameDifferent', sameWordShown) : sameWordShown
-  const wantSame = sameWordEffective === '同じ'
+  const sameShownSlot = pickAxisSlot()
+  const sameInverted = pickInversionCount(tier, 1) === 1
+  const sameEffectiveSlot = sameInverted ? oppositeSlot(sameShownSlot) : sameShownSlot
+  const wantSame = sameEffectiveSlot === 'a'
 
   const correctIds = new Set(wantSame ? items.filter((it) => !it.isOdd).map((it) => it.id) : items.filter((it) => it.isOdd).map((it) => it.id))
 
-  const segments: PromptSegment[] = [
-    { text: '形が ', inverted: false },
-    { text: sameWordShown, inverted },
-    { text: ' ものを全部押せ！', inverted: false },
-  ]
-
-  return { items, correctIds: [...correctIds], segments }
+  return { items, correctIds: [...correctIds], sameShownSlot, sameInverted }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { items, correctIds, segments } = spec.data as { items: Item[]; correctIds: number[]; segments: PromptSegment[] }
+  const { items, correctIds, sameShownSlot, sameInverted } = spec.data as {
+    items: Item[]
+    correctIds: number[]
+    sameShownSlot: AxisSlot
+    sameInverted: boolean
+  }
+  const { t, locale } = useLocale()
+  const sameWord = axisWordForSlot('sameDifferent', sameShownSlot, locale)
+  const segments: PromptSegment[] = [
+    { text: t.questionTextC500.excludePick.prefix, inverted: false },
+    { text: sameWord, inverted: sameInverted },
+    { text: t.questionTextC500.excludePick.suffix, inverted: false },
+  ]
   const correctSet = new Set(correctIds)
   const doneRef = useRef(false)
   const ready = useInputGateReady()

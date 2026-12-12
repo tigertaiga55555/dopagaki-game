@@ -9,6 +9,9 @@ import { getParticipatedChallengeIds } from '../challenge/participatedChallenges
 import { trackChallengeParticipatedListView } from '../utils/analytics'
 import { getOrCreatePlayerId } from '../utils/profileStorage'
 import { ENDLESS_THEME } from '../config/endlessTheme'
+import { countryFlagEmoji } from '../i18n/countryCodes'
+import { useT } from '../i18n/LocaleContext'
+import type { Dictionary } from '../i18n/dictionary'
 import { matchesChallengeModeFilter, type ChallengeModeFilter } from '../utils/challengeModeFilter'
 import { applyHistoryDisplayLimit } from '../utils/historyDisplay'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
@@ -30,19 +33,12 @@ type LoadState =
   | { status: 'error'; error: ChallengeApiError }
   | { status: 'ready'; summaries: ParticipatedChallengeSummary[] }
 
-const MODE_LABEL: Record<ParticipatedChallengeSummary['mode'], string> = {
-  normal: '通常プレイ',
-  finalTrial: 'FINAL DOPA TRIAL',
-  challenge500: 'LIMIT BREAK',
-  endless: 'ENDLESS',
-}
-
 /** Ver.6 Phase 8（ENDLESS Challenge）: 一覧では「ENDLESS EASY/HARD/DANGER」のように難易度まで表示する。 */
-function describeMode(summary: ParticipatedChallengeSummary): string {
+function describeMode(summary: ParticipatedChallengeSummary, t: Dictionary): string {
   if (summary.mode === 'endless' && summary.endlessDifficulty) {
     return `ENDLESS ${ENDLESS_THEME[summary.endlessDifficulty].mood}`
   }
-  return MODE_LABEL[summary.mode]
+  return t.challengeLetter.modeLabel[summary.mode]
 }
 
 /**
@@ -57,6 +53,7 @@ function describeMode(summary: ParticipatedChallengeSummary): string {
  * 自分の送ったChallengeの履歴を見る場合だけ（ChallengeHistoryScreen参照）。
  */
 export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, onOpenPassPaywall }: Props) {
+  const t = useT()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [modeFilter, setModeFilter] = useState<ChallengeModeFilter>('all')
@@ -97,7 +94,7 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <NavBar onBack={onBack} onHome={onHome} />
 
-      <p className="relative z-10 mt-2 text-center text-sm font-black tracking-widest text-white/80">参加したChallenge</p>
+      <p className="relative z-10 mt-2 text-center text-sm font-black tracking-widest text-white/80">{t.challengeLetter.participatedList.title}</p>
 
       {/* [第2回post-QA統合ラウンド P0-3] この画面はApp.tsxのAD_SAFE_SCREENSに含まれ、
           iOSで広告非表示(AD_FREE)を持たない間は常設バナーが表示される。リストを
@@ -106,13 +103,13 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
       <div className="flex flex-1 flex-col items-center gap-3 px-5 py-4" style={{ paddingBottom: `calc(1rem + ${getBannerAdBottomSpace()})` }}>
         {state.status === 'ready' && <ChallengeModeFilterTabs value={modeFilter} onChange={setModeFilter} />}
 
-        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">読み込み中…</p>}
+        {state.status === 'loading' && <p className="mt-10 text-sm font-bold text-white/50">{t.challengeLetter.shared.listLoading}</p>}
 
         {state.status === 'empty' && (
-          <p className="mt-10 text-sm font-bold text-white/40">まだ参加したChallengeはありません</p>
+          <p className="mt-10 text-sm font-bold text-white/40">{t.challengeLetter.participatedList.empty}</p>
         )}
 
-        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/60">一覧の読み込みに失敗しました。</p>}
+        {state.status === 'error' && <p className="mt-10 text-sm font-bold text-white/60">{t.challengeLetter.shared.listLoadFailed}</p>}
 
         {state.status === 'ready' &&
           (() => {
@@ -134,15 +131,15 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
                       }}
                       className="w-full rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300 underline underline-offset-2"
                     >
-                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                      {t.challengeLetter.shared.freeUserHistoryLimitNotice}
                     </button>
                   ) : (
                     <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[11px] font-bold text-amber-300">
-                      無料ユーザーは直近5件のみ表示されます。DOPA PASSで全履歴を表示できます。
+                      {t.challengeLetter.shared.freeUserHistoryLimitNotice}
                     </p>
                   ))}
                 {filtered.length === 0 && (
-                  <p className="mt-6 text-center text-sm font-bold text-white/40">このフィルターに該当するChallengeはありません</p>
+                  <p className="mt-6 text-center text-sm font-bold text-white/40">{t.challengeLetter.shared.filterEmpty}</p>
                 )}
                 {filtered.map((summary) => {
                   const title = summary.creatorEquippedTitle ? TITLE_DEFS_BY_ID[summary.creatorEquippedTitle] : null
@@ -156,10 +153,15 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
                       <div className="flex items-center gap-2">
                         <span className="text-lg">{resolveAvatarEmoji(summary.creatorIcon)}</span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-black text-white">{summary.creatorNickname}への挑戦</p>
+                          <p className="flex items-center gap-1 truncate text-sm font-black text-white">
+                            {summary.creatorCountryCode && (
+                              <span className="text-xs leading-none">{countryFlagEmoji(summary.creatorCountryCode)}</span>
+                            )}
+                            <span className="truncate">{t.challengeLetter.participatedList.rowTitle(summary.creatorNickname)}</span>
+                          </p>
                           {title && <p className="truncate text-[10px] font-bold text-fuchsia-300/80">{title.name}</p>}
                         </div>
-                        <span className="text-[10px] font-bold tracking-widest text-white/40">{describeMode(summary)}</span>
+                        <span className="text-[10px] font-bold tracking-widest text-white/40">{describeMode(summary, t)}</span>
                       </div>
                       <p className="mt-1.5 flex items-center gap-2 text-[11px] text-white/40">
                         <span
@@ -171,9 +173,9 @@ export function ParticipatedChallengesScreen({ onBack, onHome, onOpenHistory, on
                                 : 'bg-white/10 text-white/50'
                           }`}
                         >
-                          最新: {summary.myLatestResult === 'win' ? 'WIN' : summary.myLatestResult === 'draw' ? 'DRAW' : 'LOSE'}
+                          {t.challengeLetter.shared.latestResultLabel(summary.myLatestResult === 'win' ? 'WIN' : summary.myLatestResult === 'draw' ? 'DRAW' : 'LOSE')}
                         </span>
-                        <span>{summary.myAttemptCount}回挑戦</span>
+                        <span>{t.challengeLetter.participatedList.rowStatsLine(summary.myAttemptCount)}</span>
                       </p>
                     </button>
                   )

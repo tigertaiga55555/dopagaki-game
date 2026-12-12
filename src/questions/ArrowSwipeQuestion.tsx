@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick } from '../engine/random'
@@ -31,6 +32,7 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { direction } = spec.data as { direction: (typeof DIRECTIONS)[number] }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
@@ -74,7 +76,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       }}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-6"
     >
-      <QuestionShell instruction={'矢印の方向へ\nスワイプ！'}>
+      <QuestionShell instruction={t.questionTextTop.arrowSwipe.instruction}>
         <p className="text-8xl font-black text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.4)]">{direction.arrow}</p>
       </QuestionShell>
     </div>

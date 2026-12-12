@@ -1,5 +1,6 @@
 import { getAchievementDefById } from '../config/achievements'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { TitleDef } from '../types'
 
@@ -37,7 +38,14 @@ interface Props {
  * メインに対し、サブはpx-2 py-0.5・text-[9px]）だけになった。
  */
 export function TitleBadge({ title, onClick }: Props) {
+  const t = useT()
   const isSecret = getAchievementDefById(title.id)?.secret === true
+  // [多言語対応ラウンド] titleはTITLE_DEFS_BY_ID由来の未翻訳defだが、どのidの称号かの特定
+  // には引き続き使う——表示する名称だけt.titleText（翻訳済み辞書）から取る。title.idは
+  // TitleDef.idで、常にAchievementIdと同じ文字列値を使う1:1規約(achievements.test.ts)の
+  // 対象だが型上はTitleId(=string)なので、既存のgetAchievementDefByIdと同じ流儀で
+  // Record<string, ...>へキャストする。
+  const titleName = (t.titleText as Record<string, { name: string } | undefined>)[title.id]?.name ?? title.name
 
   function handleClick() {
     sfx.uiTap()
@@ -51,8 +59,8 @@ export function TitleBadge({ title, onClick }: Props) {
         onClick={handleClick}
         className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 active:scale-95 ${secretTheme.unlockedBorderClass} ${secretTheme.unlockedBackgroundClass} ${secretTheme.unlockedGlowClass} ${secretTheme.unlockedPulseClass}`}
       >
-        <span className="text-[9px] font-black tracking-widest text-indigo-300/70">{secretTheme.label}</span>
-        <span className={`text-sm font-black ${secretTheme.unlockedTextClass}`}>{title.name}</span>
+        <span className="text-[9px] font-black tracking-widest text-indigo-300/70">{t.titleRarity.secret}</span>
+        <span className={`text-sm font-black ${secretTheme.unlockedTextClass}`}>{titleName}</span>
       </button>
     )
   }
@@ -64,8 +72,8 @@ export function TitleBadge({ title, onClick }: Props) {
       onClick={handleClick}
       className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 active:scale-95 ${theme.badgeBorderClass} ${theme.badgeBackgroundClass} ${theme.badgeGlowClass} ${theme.badgePulseClass}`}
     >
-      <span className="text-[9px] font-black tracking-widest text-white/40">{theme.label}</span>
-      <span className={`text-sm font-black ${theme.badgeTextClass}`}>{title.name}</span>
+      <span className="text-[9px] font-black tracking-widest text-white/40">{t.titleRarity[title.rarity]}</span>
+      <span className={`text-sm font-black ${theme.badgeTextClass}`}>{titleName}</span>
     </button>
   )
 }

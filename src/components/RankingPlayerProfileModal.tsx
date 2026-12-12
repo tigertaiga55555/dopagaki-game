@@ -5,6 +5,8 @@ import { PassTitleDetailModal } from './PassTitleDetailModal'
 import { RankingTitleDetailModal } from './RankingTitleDetailModal'
 import { TitleBadge } from './TitleBadge'
 import { resolveTitleDef } from '../config/titleLabel'
+import { countryFlagEmoji } from '../i18n/countryCodes'
+import { useT } from '../i18n/LocaleContext'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchRankingProfile, type RankingProfileDto } from '../ranking/rankingClient'
 import { RANKING_CATEGORIES } from '../utils/rankingRepository'
@@ -15,6 +17,7 @@ interface Props {
   identityKey: string
   nickname: string
   avatarEmoji: string
+  countryCode: string | null
   hasDopaPass: boolean
   equippedTitleId: string | null
   rank: number
@@ -41,6 +44,7 @@ export function RankingPlayerProfileModal({
   identityKey,
   nickname,
   avatarEmoji,
+  countryCode,
   hasDopaPass,
   equippedTitleId,
   rank,
@@ -50,6 +54,7 @@ export function RankingPlayerProfileModal({
   categoryLabel,
   onClose,
 }: Props) {
+  const t = useT()
   const [profile, setProfile] = useState<RankingProfileDto | null>(null)
   const [tier, setTier] = useState<1 | 2>(1)
   // [称号レアリティ可視化ラウンド] レアリティバッジをタップした際の詳細表示トグル。
@@ -62,6 +67,7 @@ export function RankingPlayerProfileModal({
   const resolvedTitleId = profile ? profile.equippedTitleId : equippedTitleId
   const resolvedTitle = resolveTitleDef(resolvedTitleId)
   const resolvedHasDopaPass = profile ? profile.hasDopaPass : hasDopaPass
+  const resolvedCountryCode = profile ? profile.countryCode : countryCode
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
@@ -74,7 +80,10 @@ export function RankingPlayerProfileModal({
           {avatarEmoji}
         </span>
 
-        <p className="mt-3 truncate text-base font-black text-white">{nickname}</p>
+        <p className="mt-3 flex items-center justify-center gap-1.5 truncate text-base font-black text-white">
+          {resolvedCountryCode && <span className="text-base leading-none">{countryFlagEmoji(resolvedCountryCode)}</span>}
+          {nickname}
+        </p>
 
         {resolvedHasDopaPass && (
           <div className="mt-1.5 flex justify-center">
@@ -95,7 +104,7 @@ export function RankingPlayerProfileModal({
             )}
           </div>
         ) : (
-          <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">称号未設定</p>
+          <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">{t.ranking.noTitleSet}</p>
         )}
 
         {tier === 1 && (
@@ -106,7 +115,7 @@ export function RankingPlayerProfileModal({
                   タップされた行の値のため、常に100位以内——ただし表示ルールは他箇所と同じ
                   formatRankLabelを通して統一する。 */}
               <p className="mt-1 flex items-baseline justify-center gap-2">
-                <span className="text-xl font-black tabular-nums text-amber-300">{formatRankLabel(rank)}</span>
+                <span className="text-xl font-black tabular-nums text-amber-300">{formatRankLabel(rank, t.ranking.rankLabelWords)}</span>
                 <span className="text-lg font-black tabular-nums text-white">
                   {value}
                   <span className="ml-1 text-sm text-white/50">{unit}</span>
@@ -122,7 +131,7 @@ export function RankingPlayerProfileModal({
                 }}
                 className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-white/70 active:scale-95"
               >
-                その他の記録を見る
+                {t.ranking.viewOtherRecords}
               </button>
             )}
           </>
@@ -141,18 +150,18 @@ export function RankingPlayerProfileModal({
                       isSelected ? 'border-fuchsia-400/40 bg-fuchsia-500/10' : 'border-white/10 bg-white/5'
                     }`}
                   >
-                    <span className="text-[11px] font-bold text-white/60">{c.label}</span>
+                    <span className="text-[11px] font-bold text-white/60">{t.ranking.categoryLabels[c.id]}</span>
                     {entry && entry.value !== null && entry.rank !== null ? (
                       <span className="flex items-baseline gap-1.5">
                         {/* [順位表示統一ラウンド] 101位以下は「ランク外」。自己ベストの記録自体は表示を続ける。 */}
-                        <span className="text-xs font-black tabular-nums text-amber-300">{formatRankLabel(entry.rank)}</span>
+                        <span className="text-xs font-black tabular-nums text-amber-300">{formatRankLabel(entry.rank, t.ranking.rankLabelWords)}</span>
                         <span className="text-xs font-black tabular-nums text-white">
                           {entry.value}
-                          <span className="ml-0.5 text-[10px] text-white/40">{c.unit}</span>
+                          <span className="ml-0.5 text-[10px] text-white/40">{t.ranking.categoryUnits[c.id]}</span>
                         </span>
                       </span>
                     ) : (
-                      <span className="text-[11px] font-bold text-white/30">未プレイ</span>
+                      <span className="text-[11px] font-bold text-white/30">{t.ranking.rankLabelWords.unplayed}</span>
                     )}
                   </div>
                 )
@@ -166,7 +175,7 @@ export function RankingPlayerProfileModal({
               }}
               className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-white/70 active:scale-95"
             >
-              ← 戻る
+              ← {t.common.back}
             </button>
           </>
         )}
@@ -178,7 +187,7 @@ export function RankingPlayerProfileModal({
           }}
           className="mt-3 w-full rounded-xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
-          閉じる
+          {t.common.close}
         </button>
       </div>
 

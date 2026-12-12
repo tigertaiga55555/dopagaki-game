@@ -17,6 +17,8 @@ export interface RankingEntryDto {
   equippedTitleId: string | null
   /** [ランキング×プロフィール連携ラウンド] DOPA PASS所有者のアイコンを金枠で囲むためのフラグ。 */
   hasDopaPass: boolean
+  /** [国・地域設定ラウンド] 自己申告のISO 3166-1 alpha-2コード。未設定はnull。 */
+  countryCode: string | null
   achievedAt: number
 }
 
@@ -46,6 +48,8 @@ export interface RankingProfileDto {
   avatarJson: string | null
   equippedTitleId: string | null
   hasDopaPass: boolean
+  /** [国・地域設定ラウンド] 自己申告のISO 3166-1 alpha-2コード。未設定はnull。 */
+  countryCode: string | null
   categories: Record<RankingCategoryId, MyRankingDto>
 }
 
@@ -118,6 +122,7 @@ export async function submitRankingRun(category: RankingCategoryId, token: strin
         nickname: profile.nickname,
         avatar: profile.avatar,
         equippedTitleId: profile.equippedTitleId,
+        countryCode: profile.countryCode,
       }),
     })
   } catch {
@@ -148,6 +153,7 @@ export async function migrateLegacyRankingBest(
         nickname: profile.nickname,
         avatar: profile.avatar,
         equippedTitleId: profile.equippedTitleId,
+        countryCode: profile.countryCode,
       }),
     })
     if (!res.ok && res.status !== 400) return { handled: false }

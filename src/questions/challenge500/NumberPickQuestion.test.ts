@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { NumberPickChallenge500Module } from './NumberPickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 
 interface Item {
   id: number
@@ -9,23 +8,27 @@ interface Item {
   side: 'left' | 'right'
 }
 
-type Data = { items: Item[]; targetId: number; segments: PromptSegment[] }
+type Data = {
+  items: Item[]
+  targetId: number
+  hasEvenOnlyCondition: boolean
+  sizeShownSlot: AxisSlot
+  sizeInverted: boolean
+  sideShownSlot: AxisSlot | null
+  sideInverted: boolean
+}
 
 const RUNS = 600
 
-/** segmentsから独立に「実際に使うべき意味」を再計算する。表示語の反転有無に関わらず正しいこと。 */
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。表示語の反転有無に関わらず正しいこと。 */
 function deriveEffective(data: Data) {
-  const sizeSeg = data.segments.find((s) => s.text.includes('大きい') || s.text.includes('小さい'))!
-  const sizeWordShown = sizeSeg.text.includes('大きい') ? '大きい' : '小さい'
-  const sizeWordEffective = sizeSeg.inverted ? opposite('bigSmall', sizeWordShown) : sizeWordShown
-  const wantMax = sizeWordEffective === '大きい'
+  const sizeEffectiveSlot = data.sizeInverted ? oppositeSlot(data.sizeShownSlot) : data.sizeShownSlot
+  const wantMax = sizeEffectiveSlot === 'a' // 'a' = bigSmall軸の「大きい」側
 
-  const sideSeg = data.segments.find((s) => s.text === '左' || s.text === '右')
   let effectiveSide: 'left' | 'right' | null = null
-  if (sideSeg) {
-    const sideWordShown = sideSeg.text as '左' | '右'
-    const sideWordEffective = sideSeg.inverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+  if (data.sideShownSlot) {
+    const sideEffectiveSlot = data.sideInverted ? oppositeSlot(data.sideShownSlot) : data.sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right' // 'a' = leftRight軸の「左」側
   }
   return { wantMax, effectiveSide }
 }
@@ -35,8 +38,8 @@ describe('NumberPickQuestion (inversion template, with 0/1/2-inversion mixing)',
     const seenCounts = new Set<number>()
     for (let i = 0; i < RUNS; i++) {
       const data = NumberPickChallenge500Module.generate(1) as Data
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(1)
+      expect(data.sideShownSlot).toBeNull()
+      const invertedCount = data.sizeInverted ? 1 : 0
       seenCounts.add(invertedCount)
 
       const { wantMax } = deriveEffective(data)
@@ -56,8 +59,7 @@ describe('NumberPickQuestion (inversion template, with 0/1/2-inversion mixing)',
     const seenCounts = new Set<number>()
     for (let i = 0; i < RUNS; i++) {
       const data = NumberPickChallenge500Module.generate(2) as Data
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.sizeInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
 
       const { wantMax, effectiveSide } = deriveEffective(data)
@@ -81,11 +83,10 @@ describe('NumberPickQuestion (inversion template, with 0/1/2-inversion mixing)',
     const seenCounts = new Set<number>()
     for (let i = 0; i < RUNS; i++) {
       const data = NumberPickChallenge500Module.generate(3) as Data
-      const invertedCount = data.segments.filter((s) => s.inverted).length
-      expect(invertedCount).toBeLessThanOrEqual(2)
+      const invertedCount = (data.sizeInverted ? 1 : 0) + (data.sideInverted ? 1 : 0)
       seenCounts.add(invertedCount)
       // 非反転の通常条件（偶数指定）が必ず含まれる。
-      expect(data.segments.some((s) => !s.inverted && s.text.includes('偶数'))).toBe(true)
+      expect(data.hasEvenOnlyCondition).toBe(true)
 
       const { wantMax, effectiveSide } = deriveEffective(data)
       expect(effectiveSide).not.toBeNull()

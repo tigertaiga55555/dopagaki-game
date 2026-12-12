@@ -1,9 +1,11 @@
 import { PASS_TITLE_DEFS_BY_ID } from '../config/passTitles'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { getTitleRarityTheme } from '../config/titleRarityTheme'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { PlayerProfile, TitleId } from '../types'
 import type { TitleSlot } from '../utils/profileStorage'
+import type { Dictionary } from '../i18n/dictionary'
 
 interface Props {
   profile: PlayerProfile
@@ -24,9 +26,20 @@ interface Props {
 const SLOT_LABEL: Record<TitleSlot, string> = { main: 'メイン', sub1: 'サブ1', sub2: 'サブ2' }
 const SLOT_EQUIP_LABEL: Record<TitleSlot, string> = { main: 'メインに装備', sub1: 'サブ1に装備', sub2: 'サブ2に装備' }
 
-function resolveTitleName(titleId: TitleId | null): string | null {
+/**
+ * [多言語対応ラウンド] TITLE_DEFS_BY_ID/PASS_TITLE_DEFS_BY_ID（未翻訳の日本語defソース）は
+ * 「どのidの称号か」を特定するためだけに引き続き使い、実際に表示する文字列はそのidを
+ * キーにt.titleText/t.passTitleText（翻訳済み辞書）から取得する。TitleId（types.tsで
+ * string）はAchievementId/PassTitleIdという厳密なリテラルUnionより緩い型のため、
+ * ここだけ既存のgetAchievementDefById等と同じ流儀でRecord<string, ...>へキャストする。
+ */
+function resolveTitleName(t: Dictionary, titleId: TitleId | null): string | null {
   if (!titleId) return null
-  return TITLE_DEFS_BY_ID[titleId]?.name ?? PASS_TITLE_DEFS_BY_ID[titleId]?.name ?? null
+  const def = TITLE_DEFS_BY_ID[titleId]
+  if (def) return (t.titleText as Record<string, { name: string } | undefined>)[def.id]?.name ?? null
+  const passDef = PASS_TITLE_DEFS_BY_ID[titleId]
+  if (passDef) return (t.passTitleText as Record<string, { name: string } | undefined>)[passDef.id]?.name ?? null
+  return null
 }
 
 /**
@@ -39,7 +52,8 @@ function resolveTitleName(titleId: TitleId | null): string | null {
  * 『メインに装備』だけが見える」というユーザー指示の文言どおり）。
  */
 export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip, onUnequip, onClose }: Props) {
-  const pendingName = pendingTitleId ? resolveTitleName(pendingTitleId) : null
+  const t = useT()
+  const pendingName = pendingTitleId ? resolveTitleName(t, pendingTitleId) : null
   const slots: TitleSlot[] = hasPass ? ['main', 'sub1', 'sub2'] : ['main']
 
   return (
@@ -55,7 +69,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
         <div className="space-y-2">
           {slots.map((slot) => {
             const currentId = slot === 'main' ? profile.equippedTitleId : profile.subTitleIds[slot === 'sub1' ? 0 : 1]
-            const currentName = resolveTitleName(currentId)
+            const currentName = resolveTitleName(t, currentId)
             const currentDef = currentId ? TITLE_DEFS_BY_ID[currentId] : null
             const theme = currentDef ? getTitleRarityTheme(currentDef.rarity) : null
             const holdsPending = pendingTitleId !== undefined && currentId === pendingTitleId

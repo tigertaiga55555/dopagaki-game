@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -36,6 +37,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { numbers, order } = spec.data as { numbers: number[]; order: number[] }
   const [clearedCount, setClearedCount] = useState(0)
   const startRef = useQuestionStartRef()
@@ -74,7 +76,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'奇数だけ\n小さい順に全て押せ！'}>
+    <QuestionShell instruction={t.questionTextFinalA.ascendingOdds.instruction}>
       <div className="grid grid-cols-3 gap-3">
         {numbers.map((n, i) => {
           const orderLabel = sequenceOrderOf(n, order, clearedCount)

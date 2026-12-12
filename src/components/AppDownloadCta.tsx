@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { getAppStoreUrl } from '../share/resultShareLanding'
 import { trackAppDownloadClick } from '../utils/analytics'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { ScreenName } from '../types'
 
@@ -31,6 +32,7 @@ interface Props {
 }
 
 export function AppDownloadCta({ screen }: Props) {
+  const t = useT()
   // iOSネイティブアプリ内では一切表示しない（Capacitor.isNativePlatform()は
   // config/apiOrigin.tsのisNativePlatform()と同じ判定——Web/PWAではfalse）。
   if (Capacitor.isNativePlatform()) return null
@@ -58,7 +60,7 @@ export function AppDownloadCta({ screen }: Props) {
           className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-xs font-black text-[#2a1200] shadow-[0_4px_14px_rgba(0,0,0,0.45)] active:scale-95"
         >
           <span aria-hidden="true">📱</span>
-          <span>アプリで遊ぶ</span>
+          <span>{t.shareLanding.downloadCtaButtonLabel}</span>
         </a>
       </div>
     </div>

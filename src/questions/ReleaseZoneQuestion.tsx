@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -34,6 +35,7 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { cycleMs, zoneStartPct, zoneEndPct } = spec.data as { cycleMs: number; zoneStartPct: number; zoneEndPct: number }
+  const t = useT()
   const [fill, setFill] = useState(0)
   const [holding, setHolding] = useState(false)
   const holdStartRef = useRef<number | null>(null)
@@ -118,7 +120,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="枠の中で離せ！">
+    <QuestionShell instruction={t.questionTextTop.releaseZone.instruction}>
       <div className="flex flex-col items-center gap-4">
         {/* HoldPressQuestionと同じ根本原因（指のわずかな動きをブラウザがジェスチャーと
             誤認しpointercancelを誤発火させる）に対する修正。touch-action:noneで

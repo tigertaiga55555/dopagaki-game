@@ -1,3 +1,4 @@
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -17,7 +18,9 @@ interface Props {
  * 右上のQuitButtonとは逆の左上に置くことで、ゲーム中の「やめる」とメニューの「戻る」が
  * 視覚的にも混同されないようにしている。
  */
-export function BackButton({ onBack, label = '戻る' }: Props) {
+export function BackButton({ onBack, label }: Props) {
+  const t = useT()
+  const resolvedLabel = label ?? t.common.back
   return (
     <div
       className="relative z-[70] flex w-full justify-start px-4"
@@ -32,10 +35,10 @@ export function BackButton({ onBack, label = '戻る' }: Props) {
           onBack()
         }}
         className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold leading-none text-white/75 active:scale-90"
-        aria-label={`${label}へ戻る`}
+        aria-label={t.navChrome.backAriaLabel(resolvedLabel)}
       >
         <span aria-hidden="true">←</span>
-        <span>{label}</span>
+        <span>{resolvedLabel}</span>
       </button>
     </div>
   )

@@ -1,3 +1,4 @@
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -23,13 +24,14 @@ interface Props {
  * 決めるだけ）。
  */
 export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb, onAppClick }: Props) {
+  const t = useT()
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
-      <p className="text-xs font-black tracking-[0.3em] text-fuchsia-300/90">ドパガキゲーム</p>
+      <p className="text-xs font-black tracking-[0.3em] text-fuchsia-300/90">{t.shareLanding.brandName}</p>
       <p className="text-sm font-bold text-white/70">
-        アプリで開きますか？
+        {t.shareLanding.appOrWebChoice.questionLine1}
         <br />
-        それともこのままWebで見ますか？
+        {t.shareLanding.appOrWebChoice.questionLine2}
       </p>
       <div className="flex w-full max-w-xs flex-col gap-3">
         <a
@@ -40,7 +42,7 @@ export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb, onAppClick }: Pro
           }}
           className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
         >
-          アプリで開く
+          {t.shareLanding.appOrWebChoice.openAppButton}
         </a>
         <button
           onClick={() => {
@@ -49,7 +51,7 @@ export function AppOrWebChoice({ appStoreUrl, onContinueOnWeb, onAppClick }: Pro
           }}
           className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-white/80 active:scale-95"
         >
-          このままWebで見る
+          {t.shareLanding.appOrWebChoice.continueOnWebButton}
         </button>
       </div>
     </div>

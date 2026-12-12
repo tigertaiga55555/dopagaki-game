@@ -1,0 +1,104 @@
+name: Verify Web production cutover (dopagakigame.com, read-only)
+
+# [本番公開ラウンド] Claude Codeのサンドボックスはdopagakigame.com/*.workers.devへの
+# 直接アクセスがネットワーク制限で一切できない(DNS解決自体が失敗する)ため、実際に
+# 公開された本番サイトの動作確認はGitHub Actionsランナー(通常のインターネットアクセスを
+# 持つ)経由で行う。読み取り専用のcurlのみで、一切の書き込み/状態変更は行わない。
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: SPA shell + title
+        run: |
+          set -e
+          echo "== GET https://dopagakigame.com/ =="
+          curl -sS -D - https://dopagakigame.com/ -o /tmp/index.html | head -20
+          echo "---- <title> ----"
+          grep -o '<title>[^<]*</title>' /tmp/index.html || echo "(no <title> found)"
+          echo "---- has /assets/ script reference? ----"
+          grep -c '/assets/' /tmp/index.html || true
+
+      - name: API route (should be JSON 401, not SPA HTML fallback — proves Worker backend code is live)
+        run: |
+          echo "== GET https://dopagakigame.com/api/me/state (no auth) =="
+          curl -sS -D - https://dopagakigame.com/api/me/state -o /tmp/me-state.json
+          echo "---- body ----"
+          cat /tmp/me-state.json
+
+      - name: AASA (Universal Links)
+        run: |
+          echo "== GET https://dopagakigame.com/.well-known/apple-app-site-association =="
+          curl -sS -D - https://dopagakigame.com/.well-known/apple-app-site-association -o /tmp/aasa.json
+          echo "---- body ----"
+          cat /tmp/aasa.json
+
+      - name: Legal pages (Ver.6 feature, did not exist on Ver.5)
+        run: |
+          for path in /legal/privacy /legal/terms /support; do
+            echo "== GET https://dopagakigame.com${path} =="
+            curl -sS -o /dev/null -w "HTTP %{http_code}\n" "https://dopagakigame.com${path}"
+          done
+
+      - name: CORS preflight for the Web origin itself
+        run: |
+          echo "== OPTIONS https://dopagakigame.com/api/auth/device (Origin: https://dopagakigame.com) =="
+          curl -sS -D - -X OPTIONS https://dopagakigame.com/api/auth/device \
+            -H "Origin: https://dopagakigame.com" \
+            -H "Access-Control-Request-Method: POST" \
+            -o /dev/null
+
+      - name: Device auth issuance (real end-to-end auth check, creates a throwaway device — harmless)
+        run: |
+          echo "== POST https://dopagakigame.com/api/auth/device =="
+          curl -sS -D - -X POST https://dopagakigame.com/api/auth/device \
+            -H "Origin: https://dopagakigame.com" \
+            -H "Content-Type: application/json" \
+            -d '{}' -o /tmp/device-auth.json
+          echo "---- body (token itself is not echoed by this check beyond what the API returns) ----"
+          cat /tmp/device-auth.json
+
+      - name: World battle live participant count (世界対戦リアルタイム参加人数ラウンド)
+        run: |
+          echo "== GET https://dopagakigame.com/api/battles/world-count =="
+          RESP=$(curl -sS -w '\n%{http_code}' https://dopagakigame.com/api/battles/world-count)
+          STATUS=$(echo "$RESP" | tail -1)
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP $STATUS: $BODY"
+          if [ "$STATUS" != "200" ] || ! echo "$BODY" | jq -e '.ok == true and (.total|type) == "number" and (.matching|type) == "number" and (.inBattle|type) == "number"' >/dev/null; then
+            echo "::error::GET /api/battles/world-countの疎通確認に失敗しました: $BODY"
+            exit 1
+          fi
+
+      - name: Ranking profile endpoint (ランキング×プロフィール連携ラウンド2)
+        run: |
+          echo "== GET https://dopagakigame.com/api/ranking/profile?identityKey=device:smoke-test-nonexistent-player =="
+          RESP=$(curl -sS -w '\n%{http_code}' "https://dopagakigame.com/api/ranking/profile?identityKey=device:smoke-test-nonexistent-player")
+          STATUS=$(echo "$RESP" | tail -1)
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP $STATUS: $BODY"
+          if [ "$STATUS" != "200" ] || ! echo "$BODY" | jq -e '.ok == true and (.value.categories|type) == "object" and (.value.hasDopaPass|type) == "boolean"' >/dev/null; then
+            echo "::error::GET /api/ranking/profileの疎通確認に失敗しました: $BODY"
+            exit 1
+          fi
+
+      - name: Static asset OGP / share route sanity (Challenge/result share pages)
+        run: |
+          echo "== GET https://dopagakigame.com/s/this-id-does-not-exist (should not 500) =="
+          curl -sS -o /dev/null -w "HTTP %{http_code}\n" https://dopagakigame.com/s/this-id-does-not-exist
+
+      - name: App Store redirect wiring sanity (VITE_APP_STORE_URL baked into the bundle)
+        run: |
+          echo "== grep built bundle reference for the App Store URL =="
+          curl -sS https://dopagakigame.com/ -o /tmp/index2.html
+          ASSET=$(grep -o '/assets/index-[A-Za-z0-9]*\.js' /tmp/index2.html | head -1)
+          echo "Main bundle: $ASSET"
+          if [ -n "$ASSET" ]; then
+            curl -sS "https://dopagakigame.com${ASSET}" -o /tmp/bundle.js
+            grep -c "apps.apple.com/jp/app/id6838747996" /tmp/bundle.js || echo "::warning::App Store URLがバンドル内に見つかりませんでした"
+          fi

@@ -40,6 +40,8 @@ interface ChallengeRow {
   creator_sub_title_2: string | null
   /** 次フェーズ（item 157-159）: このmigration以前の既存行は0（migration自体のDEFAULT 0）。 */
   creator_has_pass: number
+  /** [国・地域設定ラウンド拡張] このmigration（0024）以前の既存行はNULL。 */
+  creator_country_code: string | null
   mode: string
   problem_set: string
   conditions: string
@@ -83,6 +85,7 @@ function rowToRecord(row: ChallengeRow): ChallengeRecord {
     // NULLのまま＝[null, null]。推測で埋めない。
     creatorSubTitleIds: [row.creator_sub_title_1 ?? null, row.creator_sub_title_2 ?? null],
     creatorHasPass: row.creator_has_pass === 1,
+    creatorCountryCode: row.creator_country_code ?? null,
     mode: row.mode as ChallengeRecord['mode'],
     problemSet: JSON.parse(row.problem_set),
     conditions: JSON.parse(row.conditions),
@@ -100,10 +103,11 @@ export function createD1ChallengeRepository(db: D1Database): ChallengeRepository
           `INSERT INTO challenges
             (id, creator_player_id, creator_nickname, creator_icon_kind, creator_icon_value,
              creator_equipped_title, creator_sub_title_1, creator_sub_title_2, creator_has_pass,
+             creator_country_code,
              mode, problem_set, conditions, creator_score, created_at,
              performance_final_dopa_percent, performance_base_dopa_percent, performance_accuracy,
              performance_max_combo, performance_median_reaction_ms)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -115,6 +119,7 @@ export function createD1ChallengeRepository(db: D1Database): ChallengeRepository
           input.creatorSubTitleIds[0],
           input.creatorSubTitleIds[1],
           input.creatorHasPass ? 1 : 0,
+          input.creatorCountryCode,
           input.mode,
           JSON.stringify(input.problemSet),
           JSON.stringify(input.conditions),
@@ -204,6 +209,8 @@ interface ChallengeAttemptRow {
   icon_kind: string
   icon_value: string
   equipped_title: string | null
+  /** [国・地域設定ラウンド拡張] このmigration（0024）以前の既存行はNULL。 */
+  country_code: string | null
   score: number
   result: string
   attempt_number: number
@@ -236,6 +243,7 @@ function attemptRowToRecord(row: ChallengeAttemptRow): ChallengeAttemptRecord {
     avatar:
       row.icon_kind === 'remoteCustom' ? { kind: 'remoteCustom', url: row.icon_value } : { kind: 'preset', iconId: row.icon_value as never },
     equippedTitle: row.equipped_title,
+    countryCode: row.country_code ?? null,
     score: row.score,
     result: row.result as 'win' | 'lose' | 'draw',
     attemptNumber: row.attempt_number,
@@ -259,10 +267,10 @@ export function createD1ChallengeAttemptRepository(db: D1Database): ChallengeAtt
       await db
         .prepare(
           `INSERT INTO challenge_attempts
-            (id, challenge_id, player_id, nickname, icon_kind, icon_value, equipped_title, score, result, attempt_number, created_at,
+            (id, challenge_id, player_id, nickname, icon_kind, icon_value, equipped_title, country_code, score, result, attempt_number, created_at,
              performance_final_dopa_percent, performance_base_dopa_percent, performance_accuracy,
              performance_max_combo, performance_median_reaction_ms, decided_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -272,6 +280,7 @@ export function createD1ChallengeAttemptRepository(db: D1Database): ChallengeAtt
           input.avatar.kind,
           input.avatar.kind === 'preset' ? input.avatar.iconId : input.avatar.url,
           input.equippedTitle,
+          input.countryCode,
           input.score,
           result,
           attemptNumber,

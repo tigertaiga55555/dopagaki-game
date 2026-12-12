@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { RpsCompoundChallenge500Module } from './RpsCompoundQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 
 type Hand = 'rock' | 'paper' | 'scissors'
 interface Panel {
   id: number
   opponent: Hand
-  winLoseWordShown: string
+  winLoseShownSlot: AxisSlot
   inverted: boolean
 }
 type Data = {
   panels: Panel[]
   correctHandByPanel: Record<number, Hand>
-  segmentsByPanel: Record<number, PromptSegment[]>
 }
 
 const RUNS = 600
@@ -29,9 +27,10 @@ function losingHandAgainst(hand: Hand): Hand {
   return 'paper'
 }
 
+/** panel(スロット＋反転フラグ)から独立に「実際に出すべき手」を再計算する。 */
 function expectedHandFor(panel: Panel): Hand {
-  const effective = panel.inverted ? opposite('winLose', panel.winLoseWordShown) : panel.winLoseWordShown
-  return effective === '勝つ' ? winningHandAgainst(panel.opponent) : losingHandAgainst(panel.opponent)
+  const effectiveSlot = panel.inverted ? oppositeSlot(panel.winLoseShownSlot) : panel.winLoseShownSlot
+  return effectiveSlot === 'a' ? winningHandAgainst(panel.opponent) : losingHandAgainst(panel.opponent) // 'a' = winLose軸の「勝つ」側
 }
 
 describe('RpsCompoundQuestion (winLose-axis RPS inversion template, FINAL/ULTIMATE-derived)', () => {
@@ -72,13 +71,14 @@ describe('RpsCompoundQuestion (winLose-axis RPS inversion template, FINAL/ULTIMA
     }
   })
 
-  it('every panel has a segmentsByPanel entry describing its own opponent and instruction', () => {
+  it('every panel has a well-formed opponent/winLoseShownSlot describing its own instruction', () => {
     for (const tier of [1, 2, 3] as const) {
       for (let i = 0; i < 50; i++) {
         const data = RpsCompoundChallenge500Module.generate(tier) as Data
         for (const panel of data.panels) {
-          expect(data.segmentsByPanel[panel.id]).toBeDefined()
-          expect(data.segmentsByPanel[panel.id].some((s) => s.inverted === panel.inverted)).toBe(true)
+          expect(['rock', 'paper', 'scissors']).toContain(panel.opponent)
+          expect(['a', 'b']).toContain(panel.winLoseShownSlot)
+          expect(data.correctHandByPanel[panel.id]).toBeDefined()
         }
       }
     }

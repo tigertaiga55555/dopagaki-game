@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
@@ -14,6 +15,7 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { left, right } = spec.data as { left: number; right: number }
+  const t = useT()
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
@@ -30,7 +32,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="点が多い方を押せ！">
+    <QuestionShell instruction={t.questionTextTop.moreSide.instruction}>
       <div className="flex w-full max-w-xs gap-3">
         {[left, right].map((count, side) => (
           <button

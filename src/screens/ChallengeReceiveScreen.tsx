@@ -11,6 +11,8 @@ import { composeCardFlourish, getSecretTheme, getTitleRarityTheme } from '../con
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
 import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
+import { countryFlagEmoji } from '../i18n/countryCodes'
+import { useT } from '../i18n/LocaleContext'
 import { trackChallengeOpened } from '../utils/analytics'
 import { sfx } from '../utils/sound'
 import type { ChallengeApiError, ChallengeRecord } from '../challenge/types'
@@ -24,13 +26,6 @@ interface Props {
   onViewHistory: (challenge: ChallengeRecord) => void
 }
 
-const MODE_LABEL: Record<ChallengeRecord['mode'], string> = {
-  normal: '通常プレイ（0〜120%）',
-  finalTrial: 'FINAL DOPA TRIAL（120〜200%）',
-  challenge500: 'LIMIT BREAK（200〜500%）',
-  endless: 'ENDLESS',
-}
-
 type LoadState = { status: 'loading' } | { status: 'error'; error: ChallengeApiError } | { status: 'ready'; challenge: ChallengeRecord }
 
 /**
@@ -40,6 +35,7 @@ type LoadState = { status: 'loading' } | { status: 'error'; error: ChallengeApiE
  * （取得できなければ素直にエラー表示する。フォールバックで偽のChallengeを作らない）。
  */
 export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHistory }: Props) {
+  const t = useT()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
 
   useEffect(() => {
@@ -61,7 +57,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
   if (state.status === 'loading') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-bold text-white/50">挑戦状を読み込み中…</p>
+        <p className="text-sm font-bold text-white/50">{t.challengeLetter.receive.loadingLetter}</p>
       </div>
     )
   }
@@ -69,10 +65,10 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
   if (state.status === 'error') {
     const message =
       state.error === 'not_found'
-        ? 'この挑戦状は見つかりませんでした。URLが正しいかご確認ください。'
+        ? t.challengeLetter.receive.errorNotFound
         : state.error === 'not_configured'
-          ? 'Challenge機能は現在この環境では利用できません。'
-          : '挑戦状の読み込みに失敗しました。通信環境をご確認のうえ、もう一度お試しください。'
+          ? t.challengeLetter.receive.errorNotConfigured
+          : t.challengeLetter.receive.errorGeneric
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
         <p className="text-sm font-bold text-white/70">{message}</p>
@@ -83,7 +79,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
           }}
           className="rounded-2xl bg-white/10 px-6 py-3 text-sm font-bold text-white active:scale-95"
         >
-          ホームへ戻る
+          {t.challengeLetter.shared.backToHomeButton}
         </button>
       </div>
     )
@@ -142,17 +138,17 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
    */
   const targetLine =
     isEndless && endlessDifficulty
-      ? challenge.creatorNickname
-        ? `${challenge.creatorNickname}の ENDLESS ${ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]} ${challenge.creatorScore} STREAKを超えろ`
-        : `ENDLESS ${ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]} ${challenge.creatorScore} STREAKを超えろ`
-      : challenge.creatorNickname
-        ? `${challenge.creatorNickname}の${challenge.creatorScore}%を超えろ`
-        : `${challenge.creatorScore}%を超えろ`
+      ? t.challengeLetter.receive.targetLineEndless(
+          challenge.creatorNickname || null,
+          ENDLESS_DIFFICULTY_LABEL[endlessDifficulty],
+          challenge.creatorScore,
+        )
+      : t.challengeLetter.receive.targetLinePercent(challenge.creatorNickname || null, challenge.creatorScore)
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-      <p className="text-xl font-black text-white">挑戦状が届きました</p>
-      <p className="-mt-4 text-xs font-bold text-white/50">この記録に挑戦するためのモードです。</p>
+      <p className="text-xl font-black text-white">{t.challengeLetter.receive.heading}</p>
+      <p className="-mt-4 text-xs font-bold text-white/50">{t.challengeLetter.receive.subheading}</p>
 
       <div
         className={`relative flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl border border-fuchsia-400/25 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-6 py-6 ${cardFlourishClass}`}
@@ -171,20 +167,27 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
         >
           {resolveAvatarEmoji(challenge.creatorIcon)}
         </div>
-        <p className="text-lg font-black text-white">{challenge.creatorNickname}</p>
+        <p className="flex items-center gap-1.5 text-lg font-black text-white">
+          {challenge.creatorCountryCode && <span className="text-base leading-none">{countryFlagEmoji(challenge.creatorCountryCode)}</span>}
+          {challenge.creatorNickname}
+        </p>
 
         {equippedPassTitle ? (
           <PassTitleBadge title={equippedPassTitle} />
         ) : equippedRegularTitle ? (
           <TitleBadge title={equippedRegularTitle} />
         ) : (
-          <p className="text-xs font-bold tracking-widest text-white/40">称号未装備</p>
+          <p className="text-xs font-bold tracking-widest text-white/40">{t.profile.noTitleEquipped}</p>
         )}
 
         {challenge.creatorHasPass && hasAnySubTitle && (
           <div className="flex w-full items-center justify-center gap-2">
             {challenge.creatorSubTitleIds.map((id, index) => (
-              <SubTitleBadge key={index} titleId={id} slotLabel={index === 0 ? 'サブ1' : 'サブ2'} />
+              <SubTitleBadge
+                key={index}
+                titleId={id}
+                slotLabel={index === 0 ? t.profile.screen.subSlotLabel1 : t.profile.screen.subSlotLabel2}
+              />
             ))}
           </div>
         )}
@@ -196,29 +199,29 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
               <span className={endlessTheme.textClass}>{endlessTheme.mood}</span>
             </p>
             <p className="text-[10px] font-black tracking-widest text-white/40">TARGET</p>
-            <p className={`text-4xl font-black tabular-nums ${endlessTheme.textClass}`}>{challenge.creatorScore}連続</p>
+            <p className={`text-4xl font-black tabular-nums ${endlessTheme.textClass}`}>{t.challengeLetter.shared.streakCount(challenge.creatorScore)}</p>
           </>
         ) : (
           <>
-            <p className="text-[10px] font-black tracking-widest text-white/40">{MODE_LABEL[challenge.mode]}</p>
-            <p className="text-4xl font-black tabular-nums text-amber-300">{challenge.creatorScore}％</p>
+            <p className="text-[10px] font-black tracking-widest text-white/40">{t.challengeLetter.modeLabelWithRange[challenge.mode]}</p>
+            <p className="text-4xl font-black tabular-nums text-amber-300">{t.challengeLetter.shared.percentValue(challenge.creatorScore)}</p>
           </>
         )}
       </div>
 
       <p className="w-full max-w-xs text-xl font-black leading-snug tracking-wide text-amber-300">{targetLine}</p>
       <p className="w-full max-w-xs text-[11px] font-bold leading-relaxed text-white/50">
-        同じ条件でプレイし、相手の記録を超えれば勝利です。
+        {t.challengeLetter.receive.beatRuleNote}
       </p>
 
       {isEndless ? (
         <p className="w-full max-w-xs text-[10px] font-bold leading-relaxed text-white/40">
-          {challenge.creatorScore + 1}連続正解でWIN　{challenge.creatorScore}連続ならDRAW
+          {t.challengeLetter.receive.endlessWinDrawRule(challenge.creatorScore)}
         </p>
       ) : (
         challenge.performance && (
           <p className="w-full max-w-xs text-[10px] font-bold leading-relaxed text-white/40">
-            最終DOPA%が同じ場合、通常獲得DOPA%→正答率→最大COMBOの順で判定します（完全同値はDRAW）
+            {t.challengeLetter.receive.tiebreakNote}
           </p>
         )
       )}
@@ -231,7 +234,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
           }}
           className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-5 text-lg font-black tracking-widest text-white shadow-[0_8px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
         >
-          挑戦する
+          {t.challengeLetter.receive.acceptButton}
         </button>
         <button
           onClick={() => {
@@ -240,7 +243,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white active:scale-95"
         >
-          挑戦の履歴を見る
+          {t.challengeLetter.shared.viewHistoryButton}
         </button>
         <button
           onClick={() => {
@@ -249,7 +252,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
           }}
           className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
         >
-          ホームへ戻る
+          {t.challengeLetter.shared.backToHomeButton}
         </button>
       </div>
     </div>

@@ -9,6 +9,8 @@ export interface EndlessChallengeHostProfile {
   /** 次フェーズ（item 157-159）: creatorEquippedTitleと同じスナップショット方式。 */
   subTitleIds: [string | null, string | null]
   hasPass: boolean
+  /** [国・地域設定ラウンド拡張] creatorEquippedTitleと同じスナップショット方式。 */
+  countryCode: string | null
 }
 
 /**
@@ -40,6 +42,7 @@ export function buildCreateEndlessChallengeInput(
     creatorEquippedTitle: host.equippedTitleId,
     creatorSubTitleIds: host.subTitleIds,
     creatorHasPass: host.hasPass,
+    creatorCountryCode: host.countryCode,
     mode: 'endless',
     problemSet,
     conditions,

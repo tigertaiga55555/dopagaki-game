@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
@@ -35,6 +36,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { a, b, options, target } = spec.data as { a: number; b: number; answer: number; options: number[]; target: number }
   const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -51,7 +53,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'計算の答えより大きい数字の中で\n一番小さいものを押せ！'}>
+    <QuestionShell instruction={t.questionTextFinalA.mathThreshold.instruction}>
       <p className="text-3xl font-black text-white/80">
         {a} ＋ {b} ＝ ？
       </p>

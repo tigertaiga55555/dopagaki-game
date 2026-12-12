@@ -12,6 +12,7 @@ import {
   checkEndlessChallengeWinAchievement,
 } from '../utils/achievementStorage'
 import { recordChallengeAttemptResult } from '../utils/challengeStatsStorage'
+import { useT } from '../i18n/LocaleContext'
 import { getProfile } from '../utils/profileStorage'
 import { sfx } from '../utils/sound'
 import type { ChallengeApiError, ChallengeAttemptRecord, ChallengeRecord } from '../challenge/types'
@@ -40,6 +41,7 @@ type SubmitState =
  * 余地を残さないユーザー指示を、画面側でも徹底する）。
  */
 export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, onRetry, onHome, onViewHistory }: Props) {
+  const t = useT()
   const [state, setState] = useState<SubmitState>({ status: 'submitting' })
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
 
@@ -63,6 +65,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           nickname: profile.nickname,
           avatar: profile.avatar,
           equippedTitle: profile.equippedTitleId,
+          countryCode: profile.countryCode,
           score: myEndlessStreak,
           performance: null,
         })
@@ -99,6 +102,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
         nickname: profile.nickname,
         avatar: profile.avatar,
         equippedTitle: profile.equippedTitleId,
+        countryCode: profile.countryCode,
         score: myResult.percent,
         performance: myResult.challengePerformance,
       })
@@ -136,7 +140,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
   if (state.status === 'submitting') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-bold text-white/50">結果を送信中…</p>
+        <p className="text-sm font-bold text-white/50">{t.challengeLetter.result.submitting}</p>
       </div>
     )
   }
@@ -144,7 +148,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
   if (state.status === 'error') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
-        <p className="text-sm font-bold text-white/70">結果の送信に失敗しました。通信環境をご確認のうえ、もう一度お試しください。</p>
+        <p className="text-sm font-bold text-white/70">{t.challengeLetter.result.submitFailed}</p>
         <div className="flex w-full max-w-xs flex-col gap-3">
           <button
             onClick={() => {
@@ -153,7 +157,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
             }}
             className="w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white active:scale-95"
           >
-            もう一度挑戦する
+            {t.challengeLetter.result.retryButton}
           </button>
           <button
             onClick={() => {
@@ -162,7 +166,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
             }}
             className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
           >
-            ホームへ戻る
+            {t.challengeLetter.shared.backToHomeButton}
           </button>
         </div>
       </div>
@@ -183,7 +187,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
     // 問題への対応: 余白を縮小(情報は一切削らない)。
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 py-6 text-center">
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
-      <p className="text-xs font-black tracking-[0.3em] text-white/40">CHALLENGE RESULT</p>
+      <p className="text-xs font-black tracking-[0.3em] text-white/40">{t.challengeLetter.result.heading}</p>
       <p className={`anim-pop text-5xl font-black tracking-widest ${resultColorClass}`}>
         {isWin ? 'WIN' : isDraw ? 'DRAW' : 'LOSE'}
       </p>
@@ -193,19 +197,19 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
         // 自分のSTREAK数だけを一目で比較できるシンプルな表示にする。
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4 text-sm">
           <div className="flex items-center justify-between">
-            <span className="text-white/60">ホスト（{challenge.creatorNickname}）</span>
-            <span className="font-bold tabular-nums text-white">{challenge.creatorScore}連続</span>
+            <span className="text-white/60">{t.challengeLetter.result.hostWithNickname(challenge.creatorNickname)}</span>
+            <span className="font-bold tabular-nums text-white">{t.challengeLetter.shared.streakCount(challenge.creatorScore)}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-white/60">あなた</span>
-            <span className={`font-bold tabular-nums ${isWin ? 'text-amber-300' : 'text-white'}`}>{attempt.score}連続</span>
+            <span className="text-white/60">{t.challengeLetter.result.youLabel}</span>
+            <span className={`font-bold tabular-nums ${isWin ? 'text-amber-300' : 'text-white'}`}>{t.challengeLetter.shared.streakCount(attempt.score)}</span>
           </div>
         </div>
       ) : challenge.performance && attempt.performance && attempt.decidedBy ? (
         <PerformanceComparisonTable
           leftLabel={challenge.creatorNickname}
           left={challenge.performance}
-          rightLabel="あなた"
+          rightLabel={t.challengeLetter.result.youLabel}
           right={attempt.performance}
           decidedBy={attempt.decidedBy}
           reasonText={describeDecidedBy(attempt.decidedBy, attempt.result, 'challenger')}
@@ -216,17 +220,17 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
         // 詳細比較を表示できないため、従来どおりcreatorScoreだけの単純な比較を表示する。
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4 text-sm">
           <div className="flex items-center justify-between">
-            <span className="text-white/60">{challenge.creatorNickname}の記録</span>
-            <span className="font-bold tabular-nums text-white">{challenge.creatorScore}％</span>
+            <span className="text-white/60">{t.challengeLetter.result.creatorRecordLabel(challenge.creatorNickname)}</span>
+            <span className="font-bold tabular-nums text-white">{t.challengeLetter.shared.percentValue(challenge.creatorScore)}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-white/60">あなたの記録</span>
-            <span className={`font-bold tabular-nums ${isWin ? 'text-amber-300' : 'text-white'}`}>{myResult?.percent}％</span>
+            <span className="text-white/60">{t.challengeLetter.result.yourRecordLabel}</span>
+            <span className={`font-bold tabular-nums ${isWin ? 'text-amber-300' : 'text-white'}`}>{t.challengeLetter.shared.percentValue(myResult?.percent ?? 0)}</span>
           </div>
         </div>
       )}
 
-      <p className="text-xs font-bold text-white/40">挑戦{attempt.attemptNumber}回目</p>
+      <p className="text-xs font-bold text-white/40">{t.challengeLetter.result.attemptCountLabel(attempt.attemptNumber)}</p>
 
       <div className="flex w-full max-w-xs flex-col gap-2">
         <button
@@ -236,7 +240,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           }}
           className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-3.5 text-base font-black tracking-widest text-white shadow-[0_6px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
         >
-          もう一度挑戦する
+          {t.challengeLetter.result.retryButton}
         </button>
         <button
           onClick={() => {
@@ -245,7 +249,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           }}
           className="w-full rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
-          挑戦の履歴を見る
+          {t.challengeLetter.shared.viewHistoryButton}
         </button>
         <button
           onClick={() => {
@@ -254,7 +258,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           }}
           className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
         >
-          ホームへ戻る
+          {t.challengeLetter.shared.backToHomeButton}
         </button>
       </div>
     </div>

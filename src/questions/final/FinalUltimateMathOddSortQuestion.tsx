@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { useQuestionStartRef } from '../useQuestionStartRef'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
@@ -44,6 +45,7 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { a, b, items, order } = spec.data as { a: number; b: number; sum: number; items: Item[]; order: number[] }
+  const t = useT()
   const [clearedCount, setClearedCount] = useState(0)
   const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
@@ -81,7 +83,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'計算の答えより大きい奇数を\n小さい順に全て押せ！'}>
+    <QuestionShell instruction={t.questionTextFinalB.ultimateMathOddSort.instruction}>
       <p className="text-3xl font-black text-white/80">
         {a} ＋ {b} ＝ ？
       </p>

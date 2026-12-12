@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShapeIcon, SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../components/ShapeIcon'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pickExcluding, randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
@@ -87,6 +88,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     spawnIntervalMs: number
     lifespanMs: number
   }
+  const t = useT()
   const [badges, setBadges] = useState<Badge[]>([])
   const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
@@ -191,7 +193,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub={`${clearedRedRef.current}/${targetRedCount}`} instruction={`${SHAPE_LABELS[target]}だけ消せ！`}>
+    <QuestionShell sub={`${clearedRedRef.current}/${targetRedCount}`} instruction={t.questionTextTop.notifRush.onlySymbol(SHAPE_LABELS[target])}>
       <div className="relative h-64 w-full max-w-xs">
         {badges.map((badge) => (
           <button

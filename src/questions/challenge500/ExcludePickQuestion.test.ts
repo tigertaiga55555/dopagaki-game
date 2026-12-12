@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { opposite } from '../../engine/inversion/words'
+import { oppositeSlot, type AxisSlot } from '../../engine/inversion/words'
 import { ExcludePickChallenge500Module } from './ExcludePickQuestion'
-import type { PromptSegment } from '../../components/InversionPrompt'
 import type { ShapeId } from '../../components/ShapeIcon'
 
 interface Item {
@@ -10,19 +9,14 @@ interface Item {
   isOdd: boolean
 }
 
-type Data = { items: Item[]; correctIds: number[]; segments: PromptSegment[] }
+type Data = { items: Item[]; correctIds: number[]; sameShownSlot: AxisSlot; sameInverted: boolean }
 
 const RUNS = 600
 
-function findWordSegment(data: Data) {
-  return data.segments.find((s) => s.text.includes('同じ') || s.text.includes('異なる'))!
-}
-
+/** data(スロット＋反転フラグ)から独立に「実際に使うべき意味」を再計算する。 */
 function deriveWantSame(data: Data) {
-  const seg = findWordSegment(data)
-  const sameWordShown = seg.text.includes('同じ') ? '同じ' : '異なる'
-  const sameWordEffective = seg.inverted ? opposite('sameDifferent', sameWordShown) : sameWordShown
-  return sameWordEffective === '同じ'
+  const effectiveSlot = data.sameInverted ? oppositeSlot(data.sameShownSlot) : data.sameShownSlot
+  return effectiveSlot === 'a' // 'a' = sameDifferent軸の「同じ」側（INVERSION_PAIRS_*参照）
 }
 
 describe('ExcludePickQuestion (sameDifferent-axis multi-tap exclude template)', () => {
@@ -31,7 +25,7 @@ describe('ExcludePickQuestion (sameDifferent-axis multi-tap exclude template)', 
     for (let i = 0; i < RUNS; i++) {
       const data = ExcludePickChallenge500Module.generate(1) as Data
       expect(data.items).toHaveLength(5)
-      seenInverted.add(findWordSegment(data).inverted)
+      seenInverted.add(data.sameInverted)
 
       const wantSame = deriveWantSame(data)
       const mainIds = data.items.filter((it) => !it.isOdd).map((it) => it.id)

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot } from '../../engine/inversion/words'
 import { randInt, shuffle } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule, Challenge500Tier } from './types'
@@ -30,6 +31,11 @@ type Slot = 'size' | 'side'
  * 正解の一意性は「反転後に絞り込まれる候補集合内で、値が互いに重複しない」ことを
  * 生成時に構造的に保証することで担保する（invertCountの値に関わらず、どちらの側／
  * どちらの偶奇が選ばれても必ず一意のmax/minが存在する集合になるよう構築している）。
+ *
+ * [多言語対応ラウンド] bigSmall軸・leftRight軸の実際の単語はWorld Battle等での対戦同期
+ * のため、generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する
+ * (bigSmall: a=大きい側, b=小さい側／leftRight: a=左, b=右 — INVERSION_PAIRS_*参照)。
+ * 実際の表示語・文言はComponent側でuseLocale()のlocaleを使って解決する。
  */
 function buildItems(tier: Challenge500Tier): Item[] {
   if (tier === 1) {
@@ -74,19 +80,19 @@ function generate(tier: Challenge500Tier) {
   const invertCount = pickInversionCount(tier, maxSlots)
   const invertedSlots = new Set(shuffle(slots).slice(0, invertCount))
 
-  const sizeWordShown = pickAxisWord('bigSmall')
+  const sizeShownSlot = pickAxisSlot()
   const sizeInverted = invertedSlots.has('size')
-  const sizeWordEffective = sizeInverted ? opposite('bigSmall', sizeWordShown) : sizeWordShown
-  const wantMax = sizeWordEffective === '大きい'
+  const sizeEffectiveSlot = sizeInverted ? oppositeSlot(sizeShownSlot) : sizeShownSlot
+  const wantMax = sizeEffectiveSlot === 'a'
 
-  let sideWordShown: string | null = null
+  let sideShownSlot: AxisSlot | null = null
   let effectiveSide: 'left' | 'right' | null = null
   let sideInverted = false
   if (tier >= 2) {
-    sideWordShown = pickAxisWord('leftRight')
+    sideShownSlot = pickAxisSlot()
     sideInverted = invertedSlots.has('side')
-    const sideWordEffective = sideInverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+    const sideEffectiveSlot = sideInverted ? oppositeSlot(sideShownSlot) : sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right'
   }
 
   let pool = items
@@ -96,20 +102,38 @@ function generate(tier: Challenge500Tier) {
   const target = wantMax ? Math.max(...pool.map((it) => it.value)) : Math.min(...pool.map((it) => it.value))
   const targetId = pool.find((it) => it.value === target)!.id
 
-  const segments: PromptSegment[] = []
-  if (tier === 3) segments.push({ text: '偶数の中で、', inverted: false })
-  if (sideWordShown) segments.push({ text: sideWordShown, inverted: sideInverted }, { text: 'にある', inverted: false })
-  segments.push(
-    { text: '一番 ', inverted: false },
-    { text: sizeWordShown, inverted: sizeInverted },
-    { text: ' 数字を押せ！', inverted: false },
-  )
-
-  return { items: shuffle(items), targetId, segments }
+  return {
+    items: shuffle(items),
+    targetId,
+    hasEvenOnlyCondition: tier === 3,
+    sizeShownSlot,
+    sizeInverted,
+    sideShownSlot,
+    sideInverted,
+  }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { items, targetId, segments } = spec.data as { items: Item[]; targetId: number; segments: PromptSegment[] }
+  const { items, targetId, hasEvenOnlyCondition, sizeShownSlot, sizeInverted, sideShownSlot, sideInverted } = spec.data as {
+    items: Item[]
+    targetId: number
+    hasEvenOnlyCondition: boolean
+    sizeShownSlot: AxisSlot
+    sizeInverted: boolean
+    sideShownSlot: AxisSlot | null
+    sideInverted: boolean
+  }
+  const { t, locale } = useLocale()
+  const dict = t.questionTextC500.numberPick
+  const sizeWord = axisWordForSlot('bigSmall', sizeShownSlot, locale)
+  const segments: PromptSegment[] = []
+  if (hasEvenOnlyCondition) segments.push({ text: dict.evenOnlyPrefix, inverted: false })
+  if (sideShownSlot) {
+    const sideWord = axisWordForSlot('leftRight', sideShownSlot, locale)
+    segments.push({ text: sideWord, inverted: sideInverted }, { text: dict.sideSuffix, inverted: false })
+  }
+  segments.push({ text: dict.mostPrefix, inverted: false }, { text: sizeWord, inverted: sizeInverted }, { text: dict.mostSuffix, inverted: false })
+
   const doneRef = useRef(false)
   const ready = useInputGateReady()
   const [leftItems] = useState(() => items.filter((it) => it.side === 'left'))

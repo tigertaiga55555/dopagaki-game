@@ -2,8 +2,9 @@ import { useRef } from 'react'
 import { SHAPE_IDS, SHAPE_LABELS, type ShapeId } from '../../components/ShapeIcon'
 import { ShapeGroupButton, ShapeOptionsGrid, ShapeOptionsTwoColumns } from '../../components/ShapeOptionsLayout'
 import { InversionPrompt, type PromptSegment } from '../../components/InversionPrompt'
-import { opposite, pickAxisWord } from '../../engine/inversion/words'
+import { axisWordForSlot, oppositeSlot, pickAxisSlot, type AxisSlot } from '../../engine/inversion/words'
 import { pick, pickExcluding, randInt, shuffle } from '../../engine/random'
+import { useLocale } from '../../i18n/LocaleContext'
 import { useInputGateReady } from '../useInputGateReady'
 import { pickInversionCount } from './inversionPicker'
 import type { Challenge500QuestionComponentProps, Challenge500QuestionModule, Challenge500Tier } from './types'
@@ -35,6 +36,11 @@ type Slot = 'count' | 'side'
  * 各グループの（対象図形の）個数は、比較が行われる範囲（tier1は全6グループ、tier2/3は
  * フィルタ後の片側3グループ）の中で必ず重複しないよう構造的に生成するため、反転の有無に
  * 関わらず同率1位が発生し得ない。
+ *
+ * [多言語対応ラウンド] manyFew軸・leftRight軸の実際の単語はWorld Battle等での対戦同期
+ * のため、generate()内ではlocaleに依存しない「スロット(a/b)」だけで決定する
+ * (manyFew: a=多い側, b=少ない側／leftRight: a=左, b=右 — INVERSION_PAIRS_*参照)。
+ * 実際の表示語・文言はComponent側でuseLocale()のlocaleを使って解決する。
  */
 function buildGroups(tier: Challenge500Tier): { groups: Group[]; targetShape?: ShapeId } {
   if (tier === 1) {
@@ -77,19 +83,19 @@ function generate(tier: Challenge500Tier) {
   const invertCount = pickInversionCount(tier, maxSlots)
   const invertedSlots = new Set(shuffle(slots).slice(0, invertCount))
 
-  const countWordShown = pickAxisWord('manyFew')
+  const countShownSlot = pickAxisSlot()
   const countInverted = invertedSlots.has('count')
-  const countWordEffective = countInverted ? opposite('manyFew', countWordShown) : countWordShown
-  const wantMost = countWordEffective === '多い'
+  const countEffectiveSlot = countInverted ? oppositeSlot(countShownSlot) : countShownSlot
+  const wantMost = countEffectiveSlot === 'a'
 
-  let sideWordShown: string | null = null
+  let sideShownSlot: AxisSlot | null = null
   let effectiveSide: 'left' | 'right' | null = null
   let sideInverted = false
   if (tier >= 2) {
-    sideWordShown = pickAxisWord('leftRight')
+    sideShownSlot = pickAxisSlot()
     sideInverted = invertedSlots.has('side')
-    const sideWordEffective = sideInverted ? opposite('leftRight', sideWordShown) : sideWordShown
-    effectiveSide = sideWordEffective === '左' ? 'left' : 'right'
+    const sideEffectiveSlot = sideInverted ? oppositeSlot(sideShownSlot) : sideShownSlot
+    effectiveSide = sideEffectiveSlot === 'a' ? 'left' : 'right'
   }
 
   let pool = groups
@@ -102,20 +108,34 @@ function generate(tier: Challenge500Tier) {
   const target = wantMost ? Math.max(...pool.map(countOf)) : Math.min(...pool.map(countOf))
   const targetId = pool.find((g) => countOf(g) === target)!.id
 
-  const segments: PromptSegment[] = []
-  if (tier === 3 && targetShape) segments.push({ text: `${SHAPE_LABELS[targetShape]}の図形だけを数えて、`, inverted: false })
-  if (sideWordShown) segments.push({ text: sideWordShown, inverted: sideInverted }, { text: 'にある', inverted: false })
-  segments.push(
-    { text: '一番 ', inverted: false },
-    { text: countWordShown, inverted: countInverted },
-    { text: ' グループを選べ！', inverted: false },
-  )
-
-  return { groups: shuffle(groups), targetId, segments }
+  return { groups: shuffle(groups), targetId, targetShape, countShownSlot, countInverted, sideShownSlot, sideInverted }
 }
 
 function Component({ spec, onResult }: Challenge500QuestionComponentProps) {
-  const { groups, targetId, segments } = spec.data as { groups: Group[]; targetId: number; segments: PromptSegment[] }
+  const { groups, targetId, targetShape, countShownSlot, countInverted, sideShownSlot, sideInverted } = spec.data as {
+    groups: Group[]
+    targetId: number
+    targetShape?: ShapeId
+    countShownSlot: AxisSlot
+    countInverted: boolean
+    sideShownSlot: AxisSlot | null
+    sideInverted: boolean
+  }
+  const { t, locale } = useLocale()
+  const dict = t.questionTextC500.shapeCountPick
+  const countWord = axisWordForSlot('manyFew', countShownSlot, locale)
+  const segments: PromptSegment[] = []
+  if (targetShape) segments.push({ text: `${SHAPE_LABELS[targetShape]}${dict.onlyCountSuffix}`, inverted: false })
+  if (sideShownSlot) {
+    const sideWord = axisWordForSlot('leftRight', sideShownSlot, locale)
+    segments.push({ text: sideWord, inverted: sideInverted }, { text: dict.sideSuffix, inverted: false })
+  }
+  segments.push(
+    { text: dict.mostPrefix, inverted: false },
+    { text: countWord, inverted: countInverted },
+    { text: dict.mostSuffix, inverted: false },
+  )
+
   const doneRef = useRef(false)
   const ready = useInputGateReady()
   const leftGroups = groups.filter((g) => g.side === 'left')
