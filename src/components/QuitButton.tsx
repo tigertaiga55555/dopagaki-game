@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useT } from '../i18n/LocaleContext'
 
 interface Props {
   onQuit: () => void
@@ -50,6 +51,7 @@ interface Props {
  * （形・サイズ・挙動は変更しない）。
  */
 export function QuitButton({ onQuit, leftSlot }: Props) {
+  const t = useT()
   return (
     <div
       className="relative z-[70] flex w-full items-start justify-between px-4"
@@ -62,10 +64,10 @@ export function QuitButton({ onQuit, leftSlot }: Props) {
       <button
         onClick={onQuit}
         className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold leading-none text-white/75 active:scale-90"
-        aria-label="ゲームをやめてホームへ戻る"
+        aria-label={t.titleChrome.quitButtonAriaLabel}
       >
         <span aria-hidden="true">×</span>
-        <span>やめる</span>
+        <span>{t.battleShared.quitButton}</span>
       </button>
     </div>
   )

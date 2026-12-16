@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeId: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: 'Kode temanmu',
+  shareCodeNote: 'Bagikan kode ini ke teman agar mereka bisa menambahkanmu',
+  addByCodeLabel: 'Tambah teman dengan kode',
+  roomCodePlaceholder: 'contoh: AB23CD',
+  sendRequestButton: 'Ajukan',
+  alreadyFriendsMessage: 'Sudah berteman!',
+  requestSentMessage: 'Permintaan terkirim',
+  incomingRequestsLabel: (count) => `Permintaan masuk (${count})`,
+  acceptButton: 'Terima',
+  rejectButton: 'Tolak',
+  friendsLabel: (count) => `Teman (${count})`,
+  noFriendsLabel: 'Kamu belum punya teman',
+  profileButton: 'Profil',
+  invitedSentToast: (nickname) => `Undangan terkirim ke ${nickname}`,
+  inviteButtonLabels:   {
+    locked: '🔒 Undang ke ruangan',
+    invited: 'Diundang',
+    sending: 'Mengirim…',
+    inviteToRoom: 'Undang ke ruangan',
+    createAndInvite: 'Buat ruangan dan undang',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: 'Kode teman itu tidak ditemukan',
+    self_request: 'Kamu tidak bisa mengirim permintaan ke dirimu sendiri',
+    already_friends: 'Sudah berteman',
+    already_pending: 'Sudah pernah mengajukan',
+    not_configured: 'Fitur ini sedang tidak tersedia',
+  },
+  defaultSendRequestError: 'Gagal mengirim permintaan',
+  inviteErrorReasons:   {
+    not_friends: 'Kamu tidak bisa mengundang orang yang bukan temanmu',
+    already_member: 'Orang itu sudah menjadi anggota ruangan ini',
+    room_closed: 'Ruangan ini sudah berakhir',
+    full: 'Ruangan ini penuh',
+    self_invite: 'Kamu tidak bisa mengundang dirimu sendiri',
+    not_configured: 'Gagal mengirim undangan. Coba lagi.',
+  },
+}

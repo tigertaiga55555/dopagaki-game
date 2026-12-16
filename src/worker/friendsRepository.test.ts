@@ -8,6 +8,7 @@ function fakeProfile(nickname: string): PublicProfileSnapshot {
     nickname,
     avatar: { kind: 'preset', iconId: 'star' },
     equippedTitleId: null,
+    subTitleIds: [null, null],
     countryCode: null,
     hasDopaPass: false,
     bestDopaPercent: 100,
@@ -128,6 +129,14 @@ describe('friendsRepository (次フェーズ: FRIENDS/ナビ刷新ラウンド i
   it('getPublicProfile: 未アップロードのplayerIdはnull', async () => {
     const repo = createD1FriendsRepository(createFriendsFakeD1Database() as never)
     expect(await repo.getPublicProfile('nobody')).toBeNull()
+  })
+
+  it('[称号3つ表示ラウンド] subTitleIds(サブ1/サブ2)もそのまま保存・読み取りできる', async () => {
+    const repo = createD1FriendsRepository(createFriendsFakeD1Database() as never)
+    const profile = { ...fakeProfile('Carol'), subTitleIds: ['sub-a', 'sub-b'] as [string | null, string | null] }
+    await repo.upsertPublicProfile('p1', profile)
+    const read = await repo.getPublicProfile('p1')
+    expect(read?.subTitleIds).toEqual(['sub-a', 'sub-b'])
   })
 
   it('buildFriendSummaries: 友達ごとの公開プロフィールを組み立てる', async () => {

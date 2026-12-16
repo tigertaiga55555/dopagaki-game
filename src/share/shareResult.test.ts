@@ -19,7 +19,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
     const share = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(globalThis, 'navigator', { value: { share }, configurable: true })
 
-    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 49, resultId: 'rid-1', shareUrl: 'https://example.com/s/rid-1' })
+    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 49, resultId: 'rid-1', shareUrl: 'https://example.com/s/rid-1', locale: 'ja' })
 
     expect(outcome).toBe('shared')
     // {text}だけの1オブジェクトで呼ばれる（urlは別フィールドとして渡さない）ことを、
@@ -33,7 +33,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
     const share = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(globalThis, 'navigator', { value: { share }, configurable: true })
 
-    await shareResultViaWebShare({ mode: 'endless', difficulty: 'advanced', streak: 23, resultId: 'rid-2', shareUrl: 'https://example.com/s/rid-2' })
+    await shareResultViaWebShare({ mode: 'endless', difficulty: 'advanced', streak: 23, resultId: 'rid-2', shareUrl: 'https://example.com/s/rid-2', locale: 'ja' })
 
     expect(share).toHaveBeenCalledWith({ text: expect.stringContaining('23') })
     const [{ text: calledText }] = share.mock.calls[0]
@@ -45,7 +45,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
     const share = vi.fn().mockRejectedValue(abortError)
     Object.defineProperty(globalThis, 'navigator', { value: { share }, configurable: true })
 
-    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-3', shareUrl: 'https://example.com/s/rid-3' })
+    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-3', shareUrl: 'https://example.com/s/rid-3', locale: 'ja' })
 
     expect(outcome).toBe('cancelled')
   })
@@ -54,7 +54,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText } }, configurable: true })
 
-    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-4', shareUrl: 'https://example.com/s/rid-4' })
+    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-4', shareUrl: 'https://example.com/s/rid-4', locale: 'ja' })
 
     expect(outcome).toBe('copied')
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('https://example.com/s/rid-4'))
@@ -63,7 +63,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
   it('navigator.share・clipboardのどちらも無い/失敗する環境では"failed"を返す', async () => {
     Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true })
 
-    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-5', shareUrl: 'https://example.com/s/rid-5' })
+    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: 10, resultId: 'rid-5', shareUrl: 'https://example.com/s/rid-5', locale: 'ja' })
 
     expect(outcome).toBe('failed')
   })
@@ -71,7 +71,7 @@ describe('shareResultViaWebShare（item 97-99: OSの共有シートへ結果テ�
 
 describe('buildXShareText（item 107, 110: DOPA TYPE名を必ず含める／「お前」表現を削除）', () => {
   it('DOPA RUSH: DOPA TYPE名（80-99%帯=野生型ドパガキ）を含み、「お前」は含まない', () => {
-    const text = buildXShareText({ mode: 'rush', percent: 92, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    const text = buildXShareText({ mode: 'rush', percent: 92, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
     expect(text).toContain('92％')
     expect(text).toContain('野生型ドパガキ')
     expect(text).not.toContain('お前')
@@ -83,12 +83,12 @@ describe('buildXShareText（item 107, 110: DOPA TYPE名を必ず含める／「�
     [300, '伝説のドパガキ'],
     [500, 'ドパガキの神'],
   ])('percent=%i → %sを含む', (percent, typeName) => {
-    const text = buildXShareText({ mode: 'rush', percent, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    const text = buildXShareText({ mode: 'rush', percent, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
     expect(text).toContain(typeName)
   })
 
   it('ENDLESS: 「お前」を含まない（DOPA TYPEは追加しない、item 114で現状維持）', () => {
-    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
     expect(text).not.toContain('お前')
     expect(text).not.toContain('型ドパガキ')
   })
@@ -100,12 +100,12 @@ describe('buildXShareText（item 107, 110: DOPA TYPE名を必ず含める／「�
  */
 describe('buildXShareText: SHARE_HASHTAGを必ず1個だけ含む', () => {
   it('DOPA RUSH', () => {
-    const text = buildXShareText({ mode: 'rush', percent: 50, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    const text = buildXShareText({ mode: 'rush', percent: 50, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
     expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
   })
 
   it('ENDLESS', () => {
-    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid' })
+    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
     expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
   })
 })

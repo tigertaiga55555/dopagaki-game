@@ -565,16 +565,30 @@ async function battleValueAndRank(db: D1Database, playerIds: string[], category:
 async function mostRecentPublicProfile(
   db: D1Database,
   playerIds: string[],
-): Promise<{ nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null } | null> {
+): Promise<{
+  nickname: string
+  avatar_json: string
+  equipped_title_id: string | null
+  sub_title_1: string | null
+  sub_title_2: string | null
+  country_code: string | null
+} | null> {
   if (playerIds.length === 0) return null
   const placeholders = playerIds.map(() => '?').join(',')
   return db
     .prepare(
-      `SELECT nickname, avatar_json, equipped_title_id, country_code FROM player_public_profiles
+      `SELECT nickname, avatar_json, equipped_title_id, sub_title_1, sub_title_2, country_code FROM player_public_profiles
        WHERE player_id IN (${placeholders}) ORDER BY updated_at DESC LIMIT 1`,
     )
     .bind(...playerIds)
-    .first<{ nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null }>()
+    .first<{
+      nickname: string
+      avatar_json: string
+      equipped_title_id: string | null
+      sub_title_1: string | null
+      sub_title_2: string | null
+      country_code: string | null
+    }>()
 }
 
 /** [ランキング×プロフィール連携ラウンド2] identityKeyから、getPassState()を再利用するためだけのAuthContext相当値を組み立てる（本人の認証とは無関係、他人の識別子からの変換専用）。 */
@@ -587,6 +601,12 @@ export interface RankingProfile {
   nickname: string | null
   avatarJson: string | null
   equippedTitleId: string | null
+  /**
+   * [称号3つ表示ラウンド] サブ1/サブ2。hasDopaPassがfalseの場合は必ず[null, null]
+   * （下のgetRankingProfile()本体でgetPassState()の検証結果により強制する——
+   * player_public_profiles側に偽装された値が残っていても、ここで無害化される）。
+   */
+  subTitleIds: [string | null, string | null]
   countryCode: string | null
   hasDopaPass: boolean
   categories: Record<string, MyRankResult>
@@ -623,6 +643,11 @@ export async function getRankingProfile(db: D1Database, identityKey: string): Pr
     nickname: profile?.nickname ?? null,
     avatarJson: profile?.avatar_json ?? null,
     equippedTitleId: profile?.equipped_title_id ?? null,
+    // [称号3つ表示ラウンド] 無料ユーザーによるサブ称号偽装を防止(CEO指示)——
+    // player_public_profiles側の値は書き込み時点でも既にgetPassState()で検証済みだが、
+    // 「書き込み後にPASSが失効した」ケースにも対応するため、読み取り時にも
+    // 今まさに検証したhasDopaPassでもう一段ガードする(多層防御)。
+    subTitleIds: passState.owned ? [profile?.sub_title_1 ?? null, profile?.sub_title_2 ?? null] : [null, null],
     countryCode: profile?.country_code ?? null,
     hasDopaPass: passState.owned,
     categories,

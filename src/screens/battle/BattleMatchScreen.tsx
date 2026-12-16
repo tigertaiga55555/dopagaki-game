@@ -18,6 +18,7 @@ import {
 import { recordEligiblePlayCompleted } from '../../utils/adPolicyStorage'
 import { incrementFriendBattlePlayCount, recordWorldBattleOutcome } from '../../utils/battleStatsStorage'
 import { getOfficialPlayCount, incrementOfficialPlayCount } from '../../utils/storage'
+import { useLocale } from '../../i18n/LocaleContext'
 import { PlayScreen } from '../PlayScreen'
 import { BattleResultScreen } from './BattleResultScreen'
 import { trackBattleDisconnect, trackBattleForfeit, trackBattleMatchEnd, trackBattleMatchStart } from '../../utils/analytics'
@@ -68,6 +69,7 @@ export function BattleMatchScreen({ matchId, mode, roomCode, playerId, myProfile
   const [opponentUnstable, setOpponentUnstable] = useState(false)
   const [finishPayload, setFinishPayload] = useState<{ result: BattleFinishResult; viewerIsPlayerA: boolean } | null>(null)
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
+  const { t } = useLocale()
 
   const socketRef = useRef<BattleSocket | null>(null)
   const questionIndexRef = useRef(0)
@@ -254,7 +256,7 @@ export function BattleMatchScreen({ matchId, mode, roomCode, playerId, myProfile
           <p className="text-2xl font-black tabular-nums text-rose-300">{Math.max(0, Math.round(opponentPercent))}%</p>
         </div>
         {opponentUnstable && (
-          <span className="rounded-full bg-amber-500/90 px-2 py-0.5 text-[9px] font-bold text-black">相手との接続が不安定です</span>
+          <span className="rounded-full bg-amber-500/90 px-2 py-0.5 text-[9px] font-bold text-black">{t.battleShared.opponentUnstableBadge}</span>
         )}
       </div>
     )
@@ -301,16 +303,16 @@ export function BattleMatchScreen({ matchId, mode, roomCode, playerId, myProfile
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
       {mode === 'friend' && roomCode && (
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4">
-          <p className="text-[10px] font-bold tracking-widest text-white/40">ルームコード</p>
+          <p className="text-[10px] font-bold tracking-widest text-white/40">{t.battleShared.roomCodeLabel}</p>
           <p className="text-3xl font-black tracking-[0.2em] text-rose-300">{roomCode}</p>
           <p className="break-all text-[10px] text-white/40">{buildBattleRoomUrl(roomCode)}</p>
         </div>
       )}
       {!opponent ? (
-        <p className="text-sm font-bold text-white/60">対戦相手を待っています…</p>
+        <p className="text-sm font-bold text-white/60">{t.battleShared.waitingForOpponentLabel}</p>
       ) : (
         <>
-          <PlayerVsCard profile={opponent} label="対戦相手" />
+          <PlayerVsCard profile={opponent} label={t.battleShared.opponentPlaceholderLabel} />
           {mode === 'friend' && !iAmReady && (
             <button
               onClick={() => {
@@ -322,7 +324,7 @@ export function BattleMatchScreen({ matchId, mode, roomCode, playerId, myProfile
               READY
             </button>
           )}
-          {mode === 'friend' && iAmReady && <p className="text-xs font-bold text-white/40">相手のREADYを待っています…</p>}
+          {mode === 'friend' && iAmReady && <p className="text-xs font-bold text-white/40">{t.battleShared.waitingOpponentReadyLabel}</p>}
         </>
       )}
       <button
@@ -332,7 +334,7 @@ export function BattleMatchScreen({ matchId, mode, roomCode, playerId, myProfile
         }}
         className="text-xs font-bold text-white/30"
       >
-        やめる
+        {t.battleShared.quitButton}
       </button>
     </div>
   )

@@ -16,6 +16,21 @@ import { questionTextFinalBZhHans } from '../sections/questionTextFinalB.zh-Hans
 import { questionTextFinalAZhHans } from '../sections/questionTextFinalA.zh-Hans'
 import { questionTextTopZhHans } from '../sections/questionTextTop.zh-Hans'
 import { questionTextC500ZhHans } from '../sections/questionTextC500.zh-Hans'
+import { resultShareZhHans } from '../sections/resultShare.zh-Hans'
+import { rushResultZhHans } from '../sections/rushResult.zh-Hans'
+import { endlessPlayZhHans } from '../sections/endlessPlay.zh-Hans'
+import { battleHomeZhHans } from '../sections/battleHome.zh-Hans'
+import { battleSharedZhHans } from '../sections/battleShared.zh-Hans'
+import { privateRoomZhHans } from '../sections/privateRoom.zh-Hans'
+import { friendsHomeZhHans } from '../sections/friendsHome.zh-Hans'
+import { signInZhHans } from '../sections/signIn.zh-Hans'
+import { challengeInfoModalZhHans } from '../sections/challengeInfoModal.zh-Hans'
+import { roomInviteBannerZhHans } from '../sections/roomInviteBanner.zh-Hans'
+import { titleChromeZhHans } from '../sections/titleChrome.zh-Hans'
+import { achievementUnlockBannerZhHans } from '../sections/achievementUnlockBanner.zh-Hans'
+import { playHudZhHans } from '../sections/playHud.zh-Hans'
+import { challengeDecidedByZhHans } from '../sections/challengeDecidedBy.zh-Hans'
+import { mockAdZhHans } from '../sections/mockAd.zh-Hans'
 
 export const zhHans: Dictionary = {
   common: {
@@ -62,4 +77,19 @@ export const zhHans: Dictionary = {
   questionTextFinalA: questionTextFinalAZhHans,
   questionTextTop: questionTextTopZhHans,
   questionTextC500: questionTextC500ZhHans,
+  resultShare: resultShareZhHans,
+  rushResult: rushResultZhHans,
+  endlessPlay: endlessPlayZhHans,
+  battleHome: battleHomeZhHans,
+  battleShared: battleSharedZhHans,
+  privateRoom: privateRoomZhHans,
+  friendsHome: friendsHomeZhHans,
+  signIn: signInZhHans,
+  challengeInfoModal: challengeInfoModalZhHans,
+  roomInviteBanner: roomInviteBannerZhHans,
+  titleChrome: titleChromeZhHans,
+  achievementUnlockBanner: achievementUnlockBannerZhHans,
+  playHud: playHudZhHans,
+  challengeDecidedBy: challengeDecidedByZhHans,
+  mockAd: mockAdZhHans,
 }

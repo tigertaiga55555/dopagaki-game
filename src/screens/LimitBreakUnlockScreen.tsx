@@ -7,6 +7,7 @@ import {
   Sparkle120Overlay,
   WhiteFlashOverlay,
 } from '../components/OverdriveFx'
+import { useLocale } from '../i18n/LocaleContext'
 import { duckAudio } from '../utils/audioContext'
 import { sfx } from '../utils/sound'
 
@@ -43,6 +44,7 @@ function hapticPulse(pattern: number | number[]) {
  * 「いつ次へ進むか」を自前のタイマーで二重管理しなくてよい）。
  */
 export function LimitBreakUnlockScreen({ onQuit, onComplete }: Props) {
+  const { t } = useLocale()
   const [beat, setBeat] = useState<'silence' | 'burst'>('silence')
   const firedRef = useRef(false)
 
@@ -67,9 +69,9 @@ export function LimitBreakUnlockScreen({ onQuit, onComplete }: Props) {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-black">
       <QuitButton onQuit={onQuit} />
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="anim-pop text-base font-black tracking-widest text-white/60">200%を超えて、</p>
+        <p className="anim-pop text-base font-black tracking-widest text-white/60">{t.playHud.limitBreakOverLabel}</p>
         <p className="anim-pop text-2xl font-black tracking-widest text-white" style={{ animationDelay: '0.15s' }}>
-          まだ先がある……
+          {t.playHud.limitBreakMoreAheadLabel}
         </p>
       </div>
       {beat === 'burst' && (

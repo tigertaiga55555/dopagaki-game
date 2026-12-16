@@ -1,4 +1,5 @@
 import type { PassTitleDef } from '../config/passTitles'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
  * （PASS限定Titleはレアリティ系とは別の特別枠のため）。
  */
 export function PassTitleBadge({ title, onClick }: Props) {
+  const t = useT()
   return (
     <button
       onClick={() => {
@@ -25,8 +27,10 @@ export function PassTitleBadge({ title, onClick }: Props) {
       <span aria-hidden="true" className="text-sm">
         ⚡
       </span>
-      <span className="text-[9px] font-black tracking-widest text-amber-200/70">PASS限定</span>
-      <span className="text-sm font-black text-amber-200">{title.name}</span>
+      <span className="text-[9px] font-black tracking-widest text-amber-200/70">{t.titleChrome.passOnlyBadge}</span>
+      <span className="text-sm font-black text-amber-200">
+        {(t.passTitleText as Record<string, { name: string } | undefined>)[title.id]?.name ?? title.name}
+      </span>
     </button>
   )
 }

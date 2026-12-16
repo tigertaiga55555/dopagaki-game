@@ -3,6 +3,13 @@ import type { ProfileDict } from './profile'
 export const profileEs: ProfileDict = {
   noTitleEquipped: 'Sin título equipado',
   cancelButton: 'Cancelar',
+  iconCategoryLabels: {
+    neon: 'Neón',
+    face: 'Caras',
+    animal: 'Animales',
+    game: 'Juego',
+    fx: 'Efectos',
+  },
 
   stats: {
     heading: 'Estadísticas del jugador',

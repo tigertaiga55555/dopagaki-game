@@ -1,4 +1,5 @@
 import { resolveAvatarEmoji } from '../config/profileConfig'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 import type { PublicProfileSnapshot } from '../friends/types'
 
@@ -15,14 +16,15 @@ interface Props {
  * 届いた瞬間にこのバナーが前面に出る。
  */
 export function RoomInviteBanner({ fromProfile, onAccept, onDismiss }: Props) {
+  const t = useT()
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[95] flex justify-center px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
       <div className="pointer-events-auto anim-pop flex w-full max-w-xs items-center gap-2 rounded-2xl border border-fuchsia-400/30 bg-[#1a0e2e] px-4 py-3 shadow-2xl">
         <span className="text-2xl">{resolveAvatarEmoji(fromProfile.avatar)}</span>
         <p className="min-w-0 flex-1 text-xs font-bold leading-snug text-white">
-          {fromProfile.nickname}さんから
+          {t.roomInviteBanner.fromNicknameLine(fromProfile.nickname)}
           <br />
-          友達と対戦に招待されました
+          {t.roomInviteBanner.invitedLine}
         </p>
         <div className="flex flex-col gap-1">
           <button
@@ -32,7 +34,7 @@ export function RoomInviteBanner({ fromProfile, onAccept, onDismiss }: Props) {
             }}
             className="rounded-full bg-fuchsia-500 px-3 py-1 text-[11px] font-black text-white active:scale-95"
           >
-            参加
+            {t.roomInviteBanner.acceptButton}
           </button>
           <button
             onClick={() => {
@@ -41,7 +43,7 @@ export function RoomInviteBanner({ fromProfile, onAccept, onDismiss }: Props) {
             }}
             className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-white/60 active:scale-95"
           >
-            あとで
+            {t.roomInviteBanner.laterButton}
           </button>
         </div>
       </div>

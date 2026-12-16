@@ -11,6 +11,13 @@ export interface PublicProfileSnapshot {
   nickname: string
   avatar: AvatarRef
   equippedTitleId: TitleId | null
+  /**
+   * [称号3つ表示ラウンド] サブ1/サブ2(profileStorage.tsのPlayerProfile.subTitleIdsと同じ
+   * [slot1, slot2]のタプル)。DOPA PASS非所有者は常に[null, null]——クライアントがこの値を
+   * 偽装してもサーバー側(handleUpsertPublicProfile)でgetPassState()の検証結果により
+   * 強制的にnull化されるため、実害は無い。
+   */
+  subTitleIds: [TitleId | null, TitleId | null]
   /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定可(CEO指示)。 */
   countryCode: string | null
   hasDopaPass: boolean

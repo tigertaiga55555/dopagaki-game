@@ -60,7 +60,7 @@ export function SubTitleBadge({ titleId, slotLabel, onClick }: Props) {
       }`}
     >
       <span className="text-[7px] font-black tracking-widest opacity-60">{slotLabel}</span>
-      <span>{resolvedName ?? '未装備'}</span>
+      <span>{resolvedName ?? t.titleChrome.unequippedLabel}</span>
     </button>
   )
 }

@@ -212,7 +212,7 @@ export function ChallengeResultScreen({ challenge, myResult, myEndlessStreak, on
           rightLabel={t.challengeLetter.result.youLabel}
           right={attempt.performance}
           decidedBy={attempt.decidedBy}
-          reasonText={describeDecidedBy(attempt.decidedBy, attempt.result, 'challenger')}
+          reasonText={describeDecidedBy(attempt.decidedBy, attempt.result, 'challenger', t.challengeDecidedBy)}
           showReactionTime={false}
         />
       ) : (

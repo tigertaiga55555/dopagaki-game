@@ -1,5 +1,6 @@
-import { BASE_DOPA_PERCENT_NOTE, formatAccuracyPercent, formatReactionSeconds } from '../challenge/formatPerformance'
+import { formatAccuracyPercent, formatReactionSeconds } from '../challenge/formatPerformance'
 import type { ChallengeDecidedBy, ChallengePerformance } from '../challenge/types'
+import { useLocale } from '../i18n/LocaleContext'
 
 interface Props {
   leftLabel: string
@@ -28,18 +29,20 @@ interface Props {
  * Battleでも同じ比較ロジック・同じUIを再利用できるようにするための共通化）。
  */
 export function PerformanceComparisonTable({ leftLabel, left, rightLabel, right, decidedBy, reasonText, showReactionTime = true }: Props) {
+  const { t, locale } = useLocale()
+  const reactionUnit = locale === 'ja' ? '秒' : 's'
   const rows: { key: ChallengeDecidedBy; label: string; leftValue: string; rightValue: string }[] = [
-    { key: 'finalDopaPercent', label: '最終DOPA%', leftValue: `${left.finalDopaPercent}%`, rightValue: `${right.finalDopaPercent}%` },
-    { key: 'baseDopaPercent', label: '通常獲得DOPA%', leftValue: `${left.baseDopaPercent}%`, rightValue: `${right.baseDopaPercent}%` },
-    { key: 'accuracy', label: '正答率', leftValue: formatAccuracyPercent(left.accuracy), rightValue: formatAccuracyPercent(right.accuracy) },
-    { key: 'maxCombo', label: '最大COMBO', leftValue: `${left.maxCombo}`, rightValue: `${right.maxCombo}` },
+    { key: 'finalDopaPercent', label: t.challengeDecidedBy.labels.finalDopaPercent, leftValue: `${left.finalDopaPercent}%`, rightValue: `${right.finalDopaPercent}%` },
+    { key: 'baseDopaPercent', label: t.challengeDecidedBy.labels.baseDopaPercent, leftValue: `${left.baseDopaPercent}%`, rightValue: `${right.baseDopaPercent}%` },
+    { key: 'accuracy', label: t.challengeDecidedBy.labels.accuracy, leftValue: formatAccuracyPercent(left.accuracy), rightValue: formatAccuracyPercent(right.accuracy) },
+    { key: 'maxCombo', label: t.challengeDecidedBy.labels.maxCombo, leftValue: `${left.maxCombo}`, rightValue: `${right.maxCombo}` },
     ...(showReactionTime
       ? [
           {
             key: 'medianCorrectReactionMs' as const,
-            label: '反応速度中央値',
-            leftValue: formatReactionSeconds(left.medianCorrectReactionMs),
-            rightValue: formatReactionSeconds(right.medianCorrectReactionMs),
+            label: t.challengeDecidedBy.reactionMedianRowLabel,
+            leftValue: formatReactionSeconds(left.medianCorrectReactionMs, reactionUnit),
+            rightValue: formatReactionSeconds(right.medianCorrectReactionMs, reactionUnit),
           },
         ]
       : []),
@@ -70,7 +73,7 @@ export function PerformanceComparisonTable({ leftLabel, left, rightLabel, right,
         })}
       </div>
       <p className="text-sm font-black text-amber-200">{reasonText}</p>
-      <p className="text-center text-[9px] text-white/30">{BASE_DOPA_PERCENT_NOTE}</p>
+      <p className="text-center text-[9px] text-white/30">{t.challengeDecidedBy.baseDopaPercentNote}</p>
     </div>
   )
 }

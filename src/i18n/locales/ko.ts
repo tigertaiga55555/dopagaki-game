@@ -16,6 +16,21 @@ import { questionTextFinalBKo } from '../sections/questionTextFinalB.ko'
 import { questionTextFinalAKo } from '../sections/questionTextFinalA.ko'
 import { questionTextTopKo } from '../sections/questionTextTop.ko'
 import { questionTextC500Ko } from '../sections/questionTextC500.ko'
+import { resultShareKo } from '../sections/resultShare.ko'
+import { rushResultKo } from '../sections/rushResult.ko'
+import { endlessPlayKo } from '../sections/endlessPlay.ko'
+import { battleHomeKo } from '../sections/battleHome.ko'
+import { battleSharedKo } from '../sections/battleShared.ko'
+import { privateRoomKo } from '../sections/privateRoom.ko'
+import { friendsHomeKo } from '../sections/friendsHome.ko'
+import { signInKo } from '../sections/signIn.ko'
+import { challengeInfoModalKo } from '../sections/challengeInfoModal.ko'
+import { roomInviteBannerKo } from '../sections/roomInviteBanner.ko'
+import { titleChromeKo } from '../sections/titleChrome.ko'
+import { achievementUnlockBannerKo } from '../sections/achievementUnlockBanner.ko'
+import { playHudKo } from '../sections/playHud.ko'
+import { challengeDecidedByKo } from '../sections/challengeDecidedBy.ko'
+import { mockAdKo } from '../sections/mockAd.ko'
 
 export const ko: Dictionary = {
   common: {
@@ -62,4 +77,19 @@ export const ko: Dictionary = {
   questionTextFinalA: questionTextFinalAKo,
   questionTextTop: questionTextTopKo,
   questionTextC500: questionTextC500Ko,
+  resultShare: resultShareKo,
+  rushResult: rushResultKo,
+  endlessPlay: endlessPlayKo,
+  battleHome: battleHomeKo,
+  battleShared: battleSharedKo,
+  privateRoom: privateRoomKo,
+  friendsHome: friendsHomeKo,
+  signIn: signInKo,
+  challengeInfoModal: challengeInfoModalKo,
+  roomInviteBanner: roomInviteBannerKo,
+  titleChrome: titleChromeKo,
+  achievementUnlockBanner: achievementUnlockBannerKo,
+  playHud: playHudKo,
+  challengeDecidedBy: challengeDecidedByKo,
+  mockAd: mockAdKo,
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { loadExternalScript } from './loadExternalScript'
 import { requestSignInNonce } from './providerSignIn'
 import { getAppleWebRedirectUri, getAppleWebServiceId, isAppleWebSignInConfigured } from './signInConfig'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 /**
@@ -31,6 +32,7 @@ interface Props {
 }
 
 export function AppleSignInButton({ onCredential }: Props) {
+  const t = useT()
   const onCredentialRef = useRef(onCredential)
   const [busy, setBusy] = useState(false)
 
@@ -68,7 +70,7 @@ export function AppleSignInButton({ onCredential }: Props) {
       disabled={busy}
       className="flex w-full max-w-xs items-center justify-center gap-2 rounded-full border border-white/20 bg-white px-5 py-2.5 text-sm font-bold text-black active:scale-95 disabled:opacity-50"
     >
-      {busy ? '処理中…' : ' Appleでサインイン'}
+      {busy ? t.signIn.processingLabel : t.signIn.appleSignInButton}
     </button>
   )
 }

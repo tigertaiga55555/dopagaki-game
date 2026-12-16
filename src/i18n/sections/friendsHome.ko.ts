@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeKo: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: '내 프렌드 코드',
+  shareCodeNote: '이 코드를 친구에게 알려주어 추가하도록 하세요',
+  addByCodeLabel: '코드로 친구 추가',
+  roomCodePlaceholder: '예: AB23CD',
+  sendRequestButton: '신청',
+  alreadyFriendsMessage: '이미 친구가 되었습니다!',
+  requestSentMessage: '신청을 보냈습니다',
+  incomingRequestsLabel: (count) => `도착한 신청（${count}）`,
+  acceptButton: '수락',
+  rejectButton: '거절',
+  friendsLabel: (count) => `프렌드（${count}）`,
+  noFriendsLabel: '아직 친구가 없습니다',
+  profileButton: '프로필',
+  invitedSentToast: (nickname) => `${nickname}에게 초대를 보냈습니다`,
+  inviteButtonLabels:   {
+    locked: '🔒 룸에 초대',
+    invited: '초대됨',
+    sending: '전송 중…',
+    inviteToRoom: '룸에 초대',
+    createAndInvite: '룸을 만들어 초대',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: '그 프렌드 코드를 찾을 수 없습니다',
+    self_request: '자기 자신에게는 신청할 수 없습니다',
+    already_friends: '이미 친구입니다',
+    already_pending: '이미 신청했습니다',
+    not_configured: '현재 이 기능을 이용할 수 없습니다',
+  },
+  defaultSendRequestError: '신청을 보낼 수 없었습니다',
+  inviteErrorReasons:   {
+    not_friends: '친구가 아닌 상대에게는 보낼 수 없습니다',
+    already_member: '이미 이 룸의 멤버입니다',
+    room_closed: '이 룸은 종료되었습니다',
+    full: '룸이 만원입니다',
+    self_invite: '자기 자신은 초대할 수 없습니다',
+    not_configured: '초대 전송에 실패했습니다. 다시 시도해 주세요.',
+  },
+}

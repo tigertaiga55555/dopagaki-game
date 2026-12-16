@@ -3,6 +3,13 @@ import type { ProfileDict } from './profile'
 export const profileJa: ProfileDict = {
   noTitleEquipped: '称号未装備',
   cancelButton: 'キャンセル',
+  iconCategoryLabels: {
+    neon: 'ネオン系',
+    face: '顔',
+    animal: '動物',
+    game: 'ゲーム',
+    fx: 'エフェクト',
+  },
 
   stats: {
     heading: 'プレイヤー記録',

@@ -71,7 +71,15 @@ export function createAuthFakeD1Database() {
   // 中身の値が要るこちらは別のMapとして持つ）。
   const publicProfileSnapshots = new Map<
     string,
-    { nickname: string; avatar_json: string; equipped_title_id: string | null; country_code: string | null; updated_at: number }
+    {
+      nickname: string
+      avatar_json: string
+      equipped_title_id: string | null
+      sub_title_1: string | null
+      sub_title_2: string | null
+      country_code: string | null
+      updated_at: number
+    }
   >()
 
   function prepare(query: string) {
@@ -652,7 +660,7 @@ export function createAuthFakeD1Database() {
             const value = aggFn === 'SUM' ? values.reduce((a, b) => a + b, 0) : Math.max(...values)
             return { value } as unknown as T
           }
-          if (query.startsWith('SELECT nickname, avatar_json, equipped_title_id, country_code FROM player_public_profiles')) {
+          if (query.startsWith('SELECT nickname, avatar_json, equipped_title_id, sub_title_1, sub_title_2, country_code FROM player_public_profiles')) {
             const playerIds = boundValues as string[]
             const rows = playerIds.map((pid) => publicProfileSnapshots.get(pid)).filter((r): r is NonNullable<typeof r> => !!r)
             if (rows.length === 0) return null
@@ -662,6 +670,8 @@ export function createAuthFakeD1Database() {
               nickname: top.nickname,
               avatar_json: top.avatar_json,
               equipped_title_id: top.equipped_title_id,
+              sub_title_1: top.sub_title_1,
+              sub_title_2: top.sub_title_2,
               country_code: top.country_code,
             } as unknown as T
           }
@@ -888,11 +898,15 @@ export function createAuthFakeD1Database() {
       equippedTitleId: string | null,
       updatedAt: number,
       countryCode: string | null = null,
+      // [称号3つ表示ラウンド] サブ1/サブ2。既存の呼び出し元は省略すれば[null, null]のまま。
+      subTitleIds: [string | null, string | null] = [null, null],
     ) {
       publicProfileSnapshots.set(playerId, {
         nickname,
         avatar_json: avatarJson,
         equipped_title_id: equippedTitleId,
+        sub_title_1: subTitleIds[0],
+        sub_title_2: subTitleIds[1],
         country_code: countryCode,
         updated_at: updatedAt,
       })

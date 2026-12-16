@@ -5,6 +5,7 @@ import { formatMmSs } from '../utils/formatTime'
 import { HeartIcon } from './HeartIcon'
 import { HeartDetailModal } from './HeartDetailModal'
 import { sfx } from '../utils/sound'
+import { useLocale } from '../i18n/LocaleContext'
 
 /** Heart表示の自動更新間隔（回復timerをmm:ssで見せるため、既存の15秒間隔より短く1秒ごとに揃える）。 */
 const TICK_MS = 1000
@@ -50,6 +51,7 @@ export function HeartDisplay({
   /** [post-QA統合ラウンド P2-10] HeartDetailModalへそのまま橋渡しするだけ。 */
   onOpenPassPaywall?: () => void
 }) {
+  const { t } = useLocale()
   const [count, setCount] = useState(() => localHeartRepository.getHeartCount())
   const [etaMs, setEtaMs] = useState(() => localHeartRepository.getNextRecoveryEtaMs())
   const [showDetail, setShowDetail] = useState(false)
@@ -108,7 +110,7 @@ export function HeartDisplay({
             </button>
             {view.showRecoveryTimer && etaMs !== null && (
               <span className="text-[11px] font-bold tabular-nums text-white/40">
-                次の回復まで {formatMmSs(etaMs)}
+                {t.heart.emptyNextRegenLabel} {formatMmSs(etaMs)}
               </span>
             )}
           </>

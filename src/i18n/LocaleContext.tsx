@@ -11,7 +11,12 @@ import { pt } from './locales/pt'
 import { id } from './locales/id'
 import { resolveInitialLocale, setStoredLocalePreference } from './localePreference'
 
-const DICTIONARIES: Record<LocaleCode, Dictionary> = {
+/**
+ * [i18n再監査ラウンド] Reactコンポーネント外（share/shareResult.ts等の純粋関数）からも
+ * 言語ごとの翻訳辞書を直接参照できるようにexportする。useLocale()/useT()はフックが
+ * 使える場所専用、こちらはフックを使えない場所専用の入口として併存させる。
+ */
+export const DICTIONARIES: Record<LocaleCode, Dictionary> = {
   ja,
   en,
   ko,

@@ -93,7 +93,9 @@ export function ProfileEditScreen({ onDone }: Props) {
           <p className="text-xs font-bold text-white/50">{t.profile.edit.chooseIconLabel}</p>
           {ICON_CATEGORIES.map((category) => (
             <div key={category.id}>
-              <p className="mb-1.5 text-[10px] font-black tracking-widest text-white/35">{category.label}</p>
+              <p className="mb-1.5 text-[10px] font-black tracking-widest text-white/35">
+                {t.profile.iconCategoryLabels[category.id as 'neon' | 'face' | 'animal' | 'game' | 'fx']}
+              </p>
               <div className="grid grid-cols-5 gap-2.5">
                 {category.icons.map((id) => {
                   const selected = id === iconId

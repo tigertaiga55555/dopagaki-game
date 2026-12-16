@@ -77,6 +77,7 @@ import { HeartEmptyModal } from './components/HeartEmptyModal'
 import { AppDownloadCta } from './components/AppDownloadCta'
 import { MockInterstitialAd } from './components/MockInterstitialAd'
 import { RoomInviteBanner } from './components/RoomInviteBanner'
+import { useLocale } from './i18n/LocaleContext'
 
 function toBattleProfile(profile: ReturnType<typeof getProfile>): BattleOpponentProfile {
   return { nickname: profile.nickname, avatar: profile.avatar, equippedTitleId: profile.equippedTitleId, countryCode: profile.countryCode }
@@ -138,6 +139,7 @@ function initialNavStack(): ScreenName[] {
 }
 
 export default function App() {
+  const { t } = useLocale()
   /**
    * 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 32-34）: ブラウザのhistory.back()に一切
    * 依存しない、本物のナビゲーションスタック（ユーザー指示：history.back()は外部ページや
@@ -900,7 +902,7 @@ export default function App() {
                     onClick={() => setRoomClosedNotice(null)}
                     className="pointer-events-auto anim-pop rounded-full bg-black/80 px-4 py-2 text-xs font-bold text-white/80 active:opacity-70"
                   >
-                    {roomClosedNotice === 'host_closed' ? 'ルームが閉じられました' : '6時間操作がなかったため、ルームが終了しました'}
+                    {roomClosedNotice === 'host_closed' ? t.privateRoom.roomClosedByHostNotice : t.privateRoom.roomClosedByTimeoutNotice}
                   </button>
                 </div>
               )}

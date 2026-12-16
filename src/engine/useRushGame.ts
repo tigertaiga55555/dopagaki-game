@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocale } from '../i18n/LocaleContext'
 import { DIFFICULTY_PHASES, FINAL_RUSH_START_SEC, TOTAL_GAME_SEC, getPhaseAt } from '../config/difficultyConfig'
 import { OVERDRIVE_CONFIG } from '../config/overdriveConfig'
 import {
@@ -281,6 +282,7 @@ export function useRushGame(
   onEnterFinal: (stats: PlayStats) => void,
   options?: UseRushGameOptions,
 ) {
+  const { t } = useLocale()
   const onQuestionResolvedRef = useRef(options?.onQuestionResolved)
   onQuestionResolvedRef.current = options?.onQuestionResolved
   const onCountdownCompleteRef = useRef(options?.onCountdownComplete)
@@ -625,7 +627,7 @@ export function useRushGame(
         if (comboRef.current === 10 || comboRef.current === 20) {
           comboMilestoneKeyRef.current += 1
           const milestoneKey = comboMilestoneKeyRef.current
-          const label = `${comboRef.current}問連続正解！`
+          const label = t.playHud.comboMilestoneLabel(comboRef.current)
           if (comboMilestoneTimerRef.current) clearTimeout(comboMilestoneTimerRef.current)
           setSnapshot((s) => ({ ...s, comboMilestoneLabel: label, comboMilestoneKey: milestoneKey }))
           comboMilestoneTimerRef.current = setTimeout(() => {

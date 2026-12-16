@@ -3,6 +3,13 @@ import type { ProfileDict } from './profile'
 export const profileZhHant: ProfileDict = {
   noTitleEquipped: '未裝備稱號',
   cancelButton: '取消',
+  iconCategoryLabels: {
+    neon: '霓虹系',
+    face: '臉',
+    animal: '動物',
+    game: '遊戲',
+    fx: '特效',
+  },
 
   stats: {
     heading: '玩家紀錄',

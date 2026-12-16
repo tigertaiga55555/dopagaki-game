@@ -3,6 +3,13 @@ import type { ProfileDict } from './profile'
 export const profileId: ProfileDict = {
   noTitleEquipped: 'Belum ada title yang dipakai',
   cancelButton: 'Batal',
+  iconCategoryLabels: {
+    neon: 'Neon',
+    face: 'Wajah',
+    animal: 'Hewan',
+    game: 'Game',
+    fx: 'Efek',
+  },
 
   stats: {
     heading: 'Statistik Pemain',

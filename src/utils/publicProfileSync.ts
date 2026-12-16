@@ -24,6 +24,7 @@ export function buildPublicProfileSnapshot(): PublicProfileSnapshot {
     nickname: profile.nickname,
     avatar: profile.avatar,
     equippedTitleId: profile.equippedTitleId,
+    subTitleIds: profile.subTitleIds,
     countryCode: profile.countryCode,
     hasDopaPass: qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS'),
     bestDopaPercent: stats.maxDopaPercent,

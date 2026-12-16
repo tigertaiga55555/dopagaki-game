@@ -3,6 +3,7 @@ import { getBannerAdBottomSpace } from '../../ads/bannerAdSpace'
 import { NavBar } from '../../components/NavBar'
 import { createPrivateRoom, getActiveRoomForPlayer, getPrivateRoomStatus } from '../../battle/privateRoomClient'
 import { normalizeRoomCode, isValidRoomCode } from '../../battle/roomCode'
+import { useLocale } from '../../i18n/LocaleContext'
 import { trackPrivateRoomJoined } from '../../utils/analytics'
 import { sfx } from '../../utils/sound'
 import type { BattleOpponentProfile } from '../../battle/types'
@@ -62,6 +63,7 @@ export function PrivateRoomHomeScreen({
   const [codeInput, setCodeInput] = useState(initialRoomCode ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const { t } = useLocale()
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -88,7 +90,7 @@ export function PrivateRoomHomeScreen({
     const res = await createPrivateRoom(playerId, myProfile)
     setBusy(false)
     if (!res) {
-      setError('ルームの作成に失敗しました。もう一度お試しください。')
+      setError(t.privateRoom.createFailedError)
       return
     }
     onEnterLobby(res.roomCode)
@@ -97,7 +99,7 @@ export function PrivateRoomHomeScreen({
   async function handleJoin() {
     const code = normalizeRoomCode(codeInput)
     if (!isValidRoomCode(code)) {
-      setError('ルームコードの形式が正しくありません')
+      setError(t.privateRoom.invalidCodeError)
       return
     }
     setBusy(true)
@@ -105,7 +107,7 @@ export function PrivateRoomHomeScreen({
     const status = await getPrivateRoomStatus(code)
     setBusy(false)
     if (!status.ok) {
-      setError(status.reason === 'not_found' ? 'ルームが見つかりません' : 'このルームは終了しました')
+      setError(status.reason === 'not_found' ? t.privateRoom.roomNotFoundError : t.privateRoom.roomEndedError)
       return
     }
     trackPrivateRoomJoined()
@@ -116,7 +118,7 @@ export function PrivateRoomHomeScreen({
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center" style={{ paddingBottom: getBannerAdBottomSpace() }}>
         <NavBar onBack={onBack} onHome={onHome} />
-        <p className="text-sm font-bold text-white/50">確認しています…</p>
+        <p className="text-sm font-bold text-white/50">{t.privateRoom.checkingLabel}</p>
       </div>
     )
   }
@@ -128,7 +130,7 @@ export function PrivateRoomHomeScreen({
         style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}
       >
         <NavBar onBack={onBack} onHome={onHome} />
-        <h1 className="text-2xl font-black tracking-widest text-white">🤝 友達と対戦</h1>
+        <h1 className="text-2xl font-black tracking-widest text-white">{t.privateRoom.heading}</h1>
         <div className="w-full max-w-xs space-y-4">
           <button
             onClick={() => {
@@ -137,10 +139,10 @@ export function PrivateRoomHomeScreen({
             }}
             className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
           >
-            {activeRoom.isHost ? '作成中のルームに戻る' : '参加中のルームに戻る'}
+            {activeRoom.isHost ? t.privateRoom.returnToHostRoomButton : t.privateRoom.returnToJoinedRoomButton}
           </button>
           <p className="text-[11px] text-white/40">
-            ホームに戻ったり、アプリを閉じたりしても参加状態は保たれます。
+            {t.privateRoom.persistsNote}
           </p>
           <button
             onClick={() => {
@@ -149,7 +151,7 @@ export function PrivateRoomHomeScreen({
             }}
             className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-white/70 active:scale-95"
           >
-            別のルームを作る／入る
+            {t.privateRoom.createOrJoinOtherButton}
           </button>
         </div>
       </div>
@@ -163,11 +165,11 @@ export function PrivateRoomHomeScreen({
         style={{ paddingBottom: `calc(2.5rem + ${getBannerAdBottomSpace()})` }}
       >
         <NavBar onBack={onBack} onHome={onHome} />
-        <p className="text-sm font-bold text-white/70">ルームコードを入力</p>
+        <p className="text-sm font-bold text-white/70">{t.privateRoom.enterRoomCodeLabel}</p>
         <input
           value={codeInput}
           onChange={(e) => setCodeInput(e.target.value)}
-          placeholder="例: AB23CD"
+          placeholder={t.privateRoom.roomCodePlaceholder}
           maxLength={10}
           className="w-full max-w-xs rounded-2xl bg-white/10 px-4 py-4 text-center text-2xl font-black tracking-[0.2em] text-white outline-none"
         />
@@ -180,7 +182,7 @@ export function PrivateRoomHomeScreen({
           disabled={busy}
           className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95 disabled:opacity-60"
         >
-          参加する
+          {t.privateRoom.joinButton}
         </button>
       </div>
     )
@@ -189,8 +191,8 @@ export function PrivateRoomHomeScreen({
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
       <NavBar onBack={onBack} onHome={onHome} />
-      <h1 className="text-2xl font-black tracking-widest text-white">🤝 友達と対戦</h1>
-      <p className="text-xs text-white/40">友達だけのロビーを作って、何度でも対戦できます</p>
+      <h1 className="text-2xl font-black tracking-widest text-white">{t.privateRoom.heading}</h1>
+      <p className="text-xs text-white/40">{t.privateRoom.lobbyDescription}</p>
       {error && <p className="text-xs font-bold text-rose-300">{error}</p>}
       <div className="flex w-full max-w-xs flex-col gap-4">
         <button
@@ -201,7 +203,7 @@ export function PrivateRoomHomeScreen({
           disabled={busy}
           className="w-full rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95 disabled:opacity-60"
         >
-          {hasPass ? 'ルームを作る' : '🔒 ルームを作る（DOPA PASS限定）'}
+          {hasPass ? t.privateRoom.createRoomButton : t.privateRoom.createRoomButtonLocked}
         </button>
         <button
           onClick={() => {
@@ -210,9 +212,9 @@ export function PrivateRoomHomeScreen({
           }}
           className="w-full rounded-2xl border border-white/15 bg-white/5 py-4 text-base font-black tracking-widest text-white/85 active:scale-95"
         >
-          ルームに入る
+          {t.privateRoom.joinRoomButton}
         </button>
-        <p className="text-[11px] text-white/40">参加はどなたでも無料です</p>
+        <p className="text-[11px] text-white/40">{t.privateRoom.joinIsFreeNote}</p>
       </div>
     </div>
   )

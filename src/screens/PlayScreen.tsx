@@ -6,6 +6,7 @@ import { getVisualLevelDef } from '../config/visualConfig'
 import { MILESTONE_TEXT } from '../config/messagesV4'
 import { computeFinalResult } from '../engine/resultEngineV4'
 import { useRushGame } from '../engine/useRushGame'
+import { useLocale } from '../i18n/LocaleContext'
 import { QUESTION_MODULES } from '../questions'
 import { FinalTrialScreen } from './FinalTrialScreen'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
@@ -59,6 +60,7 @@ const JUDGEMENT_COLOR: Record<string, string> = {
 const PARTICLE_POSITIONS = Array.from({ length: 8 }).map((_, i) => ({ x: (i * 12.5) % 100, delay: i * 0.2 }))
 
 export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolved, onFinalTrialProgress, battleHud, official = true }: Props) {
+  const { t } = useLocale()
   const [finalEntryStats, setFinalEntryStats] = useState<PlayStats | null>(null)
 
   /**
@@ -198,7 +200,7 @@ export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolv
       {snapshot.showGoFlash && <div className="flash-green-overlay pointer-events-none fixed inset-0 z-20" />}
 
       <div className="relative z-30 flex items-start justify-between px-5 pt-3 pb-1">
-        <button onClick={toggleMute} className="text-lg opacity-70" aria-label="ミュート切り替え">
+        <button onClick={toggleMute} className="text-lg opacity-70" aria-label={t.playHud.muteToggleAriaLabel}>
           {muted ? '🔇' : '🔊'}
         </button>
         <div className="flex flex-col items-center">
@@ -231,7 +233,7 @@ export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolv
         <div className="relative z-30 mx-4 mb-1 flex items-center justify-center gap-2 rounded-full bg-red-950/70 py-1 pointer-events-none">
           <span className="text-xs">🚨</span>
           <p className="text-[11px] font-black tracking-widest text-red-300">
-            {MILESTONE_TEXT.finalRush} ・残り{Math.max(0, Math.ceil(snapshot.remainingSec))}秒
+            {t.playHud.finalRushRemainingLabel(Math.max(0, Math.ceil(snapshot.remainingSec)))}
           </p>
           <span className="text-xs">🚨</span>
         </div>
@@ -240,12 +242,12 @@ export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolv
       <div className="relative z-30 flex h-8 items-center justify-center">
         {snapshot.combo >= 5 ? (
           <p key={`fire-${snapshot.combo}`} className="anim-pop text-lg font-black text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]">
-            🔥 {snapshot.combo}問連続正解中！
+            {t.playHud.comboFireLabel(snapshot.combo)}
           </p>
         ) : (
           snapshot.combo >= 2 && (
             <p key={`combo-${snapshot.combo}`} className="anim-pop text-sm font-black text-amber-200/80">
-              {snapshot.combo}問連続
+              {t.playHud.comboLabel(snapshot.combo)}
             </p>
           )
         )}
@@ -289,7 +291,7 @@ export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolv
                 </p>
                 {snapshot.comboBrokenFrom >= 2 && (
                   <p className="relative text-sm font-black text-red-300">
-                    {snapshot.comboBreakBig ? `${snapshot.comboBrokenFrom}問連続で終了` : 'COMBO BREAK'}
+                    {snapshot.comboBreakBig ? t.playHud.comboBreakBigLabel(snapshot.comboBrokenFrom) : 'COMBO BREAK'}
                   </p>
                 )}
               </div>
@@ -304,7 +306,7 @@ export function PlayScreen({ onFinish, onQuit, replayQuestions, onQuestionResolv
           <p className="relative whitespace-pre-line text-center text-5xl font-black leading-tight text-amber-300">
             {MILESTONE_TEXT.hundredPercent}
           </p>
-          <p className="relative text-lg font-bold text-white">{MILESTONE_TEXT.hundredPercentSub}</p>
+          <p className="relative text-lg font-bold text-white">{t.playHud.hundredPercentSubLabel}</p>
         </div>
       )}
 

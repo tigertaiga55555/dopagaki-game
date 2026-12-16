@@ -18,6 +18,7 @@ import {
 import type { RoomClosedReason } from '../../battle/privateRoomTypes'
 import type { BattleFormat, BattleOpponentProfile } from '../../battle/types'
 import { checkFriendRoomFrenemyAchievement, checkFriendRoomFullHouseAchievement } from '../../utils/achievementStorage'
+import { useLocale } from '../../i18n/LocaleContext'
 import { sfx } from '../../utils/sound'
 import type { AchievementId, EndlessDifficulty } from '../../types'
 
@@ -55,8 +56,6 @@ interface Props {
   onOpenMemberProfile: (playerId: string) => void
 }
 
-const DIFFICULTY_LABEL: Record<EndlessDifficulty, string> = { beginner: '初級', intermediate: '中級', advanced: '上級' }
-const WINNER_LABEL: Record<'a' | 'b' | 'draw', string> = { a: 'A勝利', b: 'B勝利', draw: 'DRAW' }
 
 function formatClockTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
@@ -92,6 +91,7 @@ export function PrivateRoomLobbyScreen({
   // 次フェーズ（item 137-141、大型最終仕上げラウンド）: SECRET「ドパガキ大集合」「フレネミー」。
   const [newlyUnlocked, setNewlyUnlocked] = useState<AchievementId[]>([])
 
+  const { t } = useLocale()
   const socketRef = useRef<PrivateRoomSocket | null>(null)
   const enteredMatchRef = useRef<string | null>(null)
 
@@ -115,7 +115,7 @@ export function PrivateRoomLobbyScreen({
             ...checkFriendRoomFrenemyAchievement(hasBeatenAllOtherMembers(msg.state, playerId)),
           ])
 
-          const myTable = msg.state.tables.find((t) => t.activeMatch && (t.activeMatch.memberAId === playerId || t.activeMatch.memberBId === playerId))
+          const myTable = msg.state.tables.find((tbl) => tbl.activeMatch && (tbl.activeMatch.memberAId === playerId || tbl.activeMatch.memberBId === playerId))
           const active = myTable?.activeMatch
           if (active && enteredMatchRef.current !== active.matchId && !isMatchAlreadyHandled(active.matchId)) {
             enteredMatchRef.current = active.matchId
@@ -162,7 +162,7 @@ export function PrivateRoomLobbyScreen({
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
         <NavBar onBack={onBack} onHome={onHome} />
-        <p className="text-sm font-bold text-white/60">ロビーに接続しています…</p>
+        <p className="text-sm font-bold text-white/60">{t.privateRoom.connectingLobbyLabel}</p>
         {connError && <p className="text-xs font-bold text-rose-300">{connError}</p>}
       </div>
     )
@@ -170,7 +170,7 @@ export function PrivateRoomLobbyScreen({
 
   const isHost = roomState.hostPlayerId === playerId
   const members = roomState.members
-  const myTable = members.length > 0 ? roomState.tables.find((t) => t.seatAId === playerId || t.seatBId === playerId) : undefined
+  const myTable = members.length > 0 ? roomState.tables.find((tbl) => tbl.seatAId === playerId || tbl.seatBId === playerId) : undefined
   const tablesToShow = roomState.tables.slice(0, visibleTableCount(members.length))
 
   function sendMessage(message: Parameters<PrivateRoomSocket['send']>[0]) {
@@ -183,7 +183,7 @@ export function PrivateRoomLobbyScreen({
       <AchievementUnlockBanner newlyUnlocked={newlyUnlocked} />
 
       <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-6 py-4">
-        <h1 className="text-lg font-black tracking-widest text-fuchsia-300">🤝 友達と対戦</h1>
+        <h1 className="text-lg font-black tracking-widest text-fuchsia-300">{t.privateRoom.heading}</h1>
 
         <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-center">
           <p className="text-[10px] font-bold tracking-widest text-white/40">ROOM CODE</p>
@@ -205,28 +205,28 @@ export function PrivateRoomLobbyScreen({
             }}
             className="w-full max-w-xs rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 py-2.5 text-sm font-black text-fuchsia-200 active:scale-95"
           >
-            👥 フレンドを招待
+            {t.privateRoom.inviteFriendsButton}
           </button>
         )}
 
         {connError && <p className="text-xs font-bold text-rose-300">{connError}</p>}
 
         <div className="w-full max-w-xs space-y-2">
-          <p className="text-[10px] font-black tracking-widest text-white/40">メンバー（{members.length}人）</p>
+          <p className="text-[10px] font-black tracking-widest text-white/40">{t.privateRoom.membersLabel(members.length)}</p>
           {members.map((m) => (
             <MemberRow
               key={m.playerId}
               member={m}
               isHost={m.playerId === roomState.hostPlayerId}
               isSelf={m.playerId === playerId}
-              inMatch={roomState.tables.some((t) => t.activeMatch && (t.activeMatch.memberAId === m.playerId || t.activeMatch.memberBId === m.playerId))}
+              inMatch={roomState.tables.some((tbl) => tbl.activeMatch && (tbl.activeMatch.memberAId === m.playerId || tbl.activeMatch.memberBId === m.playerId))}
               onOpenProfile={() => onOpenMemberProfile(m.playerId)}
             />
           ))}
         </div>
 
         <div className="w-full max-w-xs space-y-3">
-          <p className="text-[10px] font-black tracking-widest text-white/40">対戦テーブル</p>
+          <p className="text-[10px] font-black tracking-widest text-white/40">{t.privateRoom.tablesLabel}</p>
           {tablesToShow.map((table) => (
             <TableCard
               key={table.tableId}
@@ -246,25 +246,25 @@ export function PrivateRoomLobbyScreen({
 
         {roomState.matchHistory.length > 0 && (
           <div className="w-full max-w-xs space-y-2">
-            <p className="text-[10px] font-black tracking-widest text-white/40">対戦履歴（新しい順）</p>
+            <p className="text-[10px] font-black tracking-widest text-white/40">{t.privateRoom.matchHistoryLabel}</p>
             <div className="max-h-64 space-y-1.5 overflow-y-auto">
               {roomState.matchHistory.map((entry) => (
                 <div key={entry.matchId} className="rounded-xl bg-white/5 px-3 py-2 text-left">
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] font-bold text-white/40">
                       {formatClockTime(entry.finishedAt)} ・ TABLE{entry.tableId} ・ {entry.battleType === 'endless' ? 'ENDLESS' : 'NORMAL'}
-                      {entry.battleType === 'endless' && entry.endlessDifficulty && ` ${DIFFICULTY_LABEL[entry.endlessDifficulty]}`}
+                      {entry.battleType === 'endless' && entry.endlessDifficulty && ` ${t.endlessPlay.difficultyLabels[entry.endlessDifficulty]}`}
                     </p>
-                    <span className="rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[9px] font-black text-fuchsia-300">{WINNER_LABEL[entry.winner]}</span>
+                    <span className="rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[9px] font-black text-fuchsia-300">{t.privateRoom.winnerLabels[entry.winner]}</span>
                   </div>
                   <p className="mt-0.5 text-xs font-bold text-white">
                     {entry.playerANickname}
                     {entry.playerAFinalDopaPercent !== undefined && <span className="ml-1 text-white/50">{entry.playerAFinalDopaPercent}%</span>}
-                    {entry.playerAStreak !== undefined && <span className="ml-1 text-white/50">{entry.playerAStreak}連続</span>}
+                    {entry.playerAStreak !== undefined && <span className="ml-1 text-white/50">{t.privateRoom.streakSuffix(entry.playerAStreak)}</span>}
                     <span className="mx-1.5 text-white/30">vs</span>
                     {entry.playerBNickname}
                     {entry.playerBFinalDopaPercent !== undefined && <span className="ml-1 text-white/50">{entry.playerBFinalDopaPercent}%</span>}
-                    {entry.playerBStreak !== undefined && <span className="ml-1 text-white/50">{entry.playerBStreak}連続</span>}
+                    {entry.playerBStreak !== undefined && <span className="ml-1 text-white/50">{t.privateRoom.streakSuffix(entry.playerBStreak)}</span>}
                   </p>
                 </div>
               ))}
@@ -280,7 +280,7 @@ export function PrivateRoomLobbyScreen({
             }}
             className="w-full max-w-xs rounded-2xl border border-rose-400/40 bg-rose-500/10 py-3 text-sm font-bold text-rose-300 active:scale-95"
           >
-            ルームを閉じる
+            {t.privateRoom.closeRoomButton}
           </button>
         )}
       </div>
@@ -333,6 +333,7 @@ function MemberRow({
   inMatch: boolean
   onOpenProfile: () => void
 }) {
+  const { t } = useLocale()
   return (
     <button
       onClick={() => {
@@ -352,14 +353,14 @@ function MemberRow({
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-black text-white">
           {member.profile.nickname}
-          {isHost && <span className="ml-1.5 text-[10px] font-black text-amber-300">👑 ホスト</span>}
+          {isHost && <span className="ml-1.5 text-[10px] font-black text-amber-300">{t.privateRoom.hostBadge}</span>}
         </p>
         <p className="text-[10px] text-white/40">
-          {member.stats.wins}勝 {member.stats.losses}敗 {member.stats.draws}分 {!member.connected && '・切断中'}
+          {t.privateRoom.memberStatsLine(member.stats.wins, member.stats.losses, member.stats.draws)} {!member.connected && t.privateRoom.disconnectedSuffix}
         </p>
       </div>
       <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${inMatch ? 'bg-fuchsia-500/20 text-fuchsia-300' : 'bg-white/10 text-white/40'}`}>
-        {inMatch ? '対戦中' : '待機中'}
+        {inMatch ? t.privateRoom.inMatchBadge : t.privateRoom.waitingBadge}
       </span>
     </button>
   )
@@ -389,6 +390,7 @@ function TableCard({
   onSetRules: (battleType: BattleFormat, endlessDifficulty: EndlessDifficulty | null) => void
   onSetReady: (ready: boolean) => void
 }) {
+  const { t } = useLocale()
   const seatAMember = table.seatAId ? members.find((m) => m.playerId === table.seatAId) : null
   const seatBMember = table.seatBId ? members.find((m) => m.playerId === table.seatBId) : null
   const mySeated = table.seatAId === myPlayerId || table.seatBId === myPlayerId
@@ -399,8 +401,8 @@ function TableCard({
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-black tracking-widest text-white/70">TABLE {table.tableId}</p>
-        {inMatch && <span className="rounded-full bg-fuchsia-500/20 px-2 py-0.5 text-[10px] font-black text-fuchsia-300">対戦中</span>}
+        <p className="text-xs font-black tracking-widest text-white/70">{t.privateRoom.tableHeading(table.tableId)}</p>
+        {inMatch && <span className="rounded-full bg-fuchsia-500/20 px-2 py-0.5 text-[10px] font-black text-fuchsia-300">{t.privateRoom.inMatchBadge}</span>}
       </div>
 
       <div className="mb-2 grid grid-cols-2 gap-2">
@@ -447,7 +449,7 @@ function TableCard({
                     table.endlessDifficulty === d ? 'bg-fuchsia-500/30 text-fuchsia-200' : 'bg-white/5 text-white/40'
                   }`}
                 >
-                  {DIFFICULTY_LABEL[d]}
+                  {t.endlessPlay.difficultyLabels[d]}
                 </button>
               ))}
             </div>
@@ -462,7 +464,7 @@ function TableCard({
                 iAmReady ? 'bg-emerald-500/80 text-black' : 'bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white'
               }`}
             >
-              {iAmReady ? 'READY済み（キャンセル）' : 'READY'}
+              {iAmReady ? t.privateRoom.readyCancelButton : t.privateRoom.readyButton}
             </button>
             <button
               onClick={() => {
@@ -471,7 +473,7 @@ function TableCard({
               }}
               className="rounded-xl border border-white/15 px-3 text-xs font-bold text-white/60 active:scale-95"
             >
-              離席
+              {t.privateRoom.leaveSeatButton}
             </button>
           </div>
         </div>
@@ -479,8 +481,8 @@ function TableCard({
 
       {!mySeated && (table.seatAId || table.seatBId) && !inMatch && (
         <p className="text-center text-[11px] font-bold text-white/40">
-          {table.battleType === 'endless' ? `ENDLESS ${table.endlessDifficulty ? DIFFICULTY_LABEL[table.endlessDifficulty] : ''}` : 'NORMAL'} ・ READY{' '}
-          {table.readyPlayerIds.length}/2
+          {table.battleType === 'endless' ? `ENDLESS ${table.endlessDifficulty ? t.endlessPlay.difficultyLabels[table.endlessDifficulty] : ''}` : 'NORMAL'} ・{' '}
+          {t.privateRoom.waitingReadyCountLabel(table.readyPlayerIds.length)}
         </p>
       )}
     </div>
@@ -498,6 +500,7 @@ function Seat({
   onEnter: () => void
   disabled: boolean
 }) {
+  const { t } = useLocale()
   if (!member) {
     return (
       <button
@@ -509,7 +512,7 @@ function Seat({
         className="flex h-16 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-white/15 text-xs font-bold text-white/40 active:scale-95 disabled:opacity-30"
       >
         <span>＋</span>
-        <span>ENTRY</span>
+        <span>{t.privateRoom.entryLabel}</span>
       </button>
     )
   }
@@ -517,22 +520,23 @@ function Seat({
     <div className="flex h-16 flex-col items-center justify-center gap-0.5 rounded-xl bg-white/5">
       <span className="text-lg">{resolveAvatarEmoji(member.profile.avatar)}</span>
       <p className="max-w-full truncate px-1 text-[11px] font-bold text-white">{member.profile.nickname}</p>
-      <p className={`text-[9px] font-black ${ready ? 'text-emerald-300' : 'text-white/30'}`}>{ready ? 'READY' : '未READY'}</p>
+      <p className={`text-[9px] font-black ${ready ? 'text-emerald-300' : 'text-white/30'}`}>{ready ? t.privateRoom.readyButton : t.privateRoom.notReadyBadge}</p>
     </div>
   )
 }
 
 function ConfirmCloseModal({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useLocale()
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onCancel}>
       <div className="anim-pop w-full max-w-xs rounded-3xl border border-rose-400/30 bg-[#1a0e2e] p-5 text-center" onClick={(e) => e.stopPropagation()}>
-        <p className="mb-4 text-sm font-black text-white">このルームを閉じますか？</p>
+        <p className="mb-4 text-sm font-black text-white">{t.privateRoom.closeRoomConfirmTitle}</p>
         <div className="flex gap-2">
           <button onClick={onCancel} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95">
-            キャンセル
+            {t.common.cancel}
           </button>
           <button onClick={onConfirm} className="flex-1 rounded-xl bg-rose-500/90 py-2.5 text-sm font-black text-white active:scale-95">
-            閉じる
+            {t.common.close}
           </button>
         </div>
       </div>
@@ -541,16 +545,6 @@ function ConfirmCloseModal({ onConfirm, onCancel }: { onConfirm: () => void; onC
 }
 
 type InviteFriendRowState = 'idle' | 'sending' | 'invited' | 'error'
-
-const ERROR_REASON_LABEL: Record<string, string> = {
-  not_host: 'ホストだけがフレンドを招待できます',
-  not_friends: 'フレンドではない相手には送れません',
-  already_member: 'すでにこのルームのメンバーです',
-  room_closed: 'このルームは終了しています',
-  full: 'ルームが満員です',
-  self_invite: '自分自身は招待できません',
-  not_configured: '招待の送信に失敗しました。もう一度お試しください。',
-}
 
 /**
  * item 50（→item 75-77で実バグ修正）: ルームの中からフレンドを招待する
@@ -576,6 +570,7 @@ function InviteFriendModal({
   onInvite: (toPlayerId: string) => Promise<{ ok: boolean; reason?: string }>
   onClose: () => void
 }) {
+  const { t } = useLocale()
   const [friends, setFriends] = useState<FriendSummary[] | null>(null)
   const [outgoingInvited, setOutgoingInvited] = useState<Set<string>>(new Set())
   const [rowState, setRowState] = useState<Record<string, InviteFriendRowState>>({})
@@ -592,10 +587,11 @@ function InviteFriendModal({
     if (result.ok) {
       setRowState((s) => ({ ...s, [friend.playerId]: 'invited' }))
       setOutgoingInvited((prev) => new Set(prev).add(friend.playerId))
-      setToast({ message: `${friend.profile.nickname}に招待を送りました`, kind: 'success' })
+      setToast({ message: t.privateRoom.invitedSentToast(friend.profile.nickname), kind: 'success' })
     } else {
       setRowState((s) => ({ ...s, [friend.playerId]: 'error' }))
-      setToast({ message: ERROR_REASON_LABEL[result.reason ?? ''] ?? '招待の送信に失敗しました。もう一度お試しください。', kind: 'error' })
+      const errorReasons = t.privateRoom.errorReasons as Record<string, string>
+      setToast({ message: errorReasons[result.reason ?? ''] ?? errorReasons.not_configured, kind: 'error' })
     }
     setTimeout(() => setToast(null), 2600)
   }
@@ -603,18 +599,19 @@ function InviteFriendModal({
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
       <div className="anim-pop w-full max-w-xs rounded-3xl border border-white/10 bg-[#1a0e2e] p-5 text-left" onClick={(e) => e.stopPropagation()}>
-        <p className="mb-3 text-center text-sm font-black text-white">フレンドを招待</p>
+        <p className="mb-3 text-center text-sm font-black text-white">{t.privateRoom.inviteFriendModalTitle}</p>
         {toast && (
           <p className={`mb-2 text-center text-xs font-bold ${toast.kind === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>{toast.message}</p>
         )}
-        {friends === null && <p className="text-center text-xs font-bold text-white/50">読み込み中…</p>}
-        {friends !== null && friends.length === 0 && <p className="text-center text-xs font-bold text-white/40">まだフレンドがいません</p>}
+        {friends === null && <p className="text-center text-xs font-bold text-white/50">{t.privateRoom.loadingLabel}</p>}
+        {friends !== null && friends.length === 0 && <p className="text-center text-xs font-bold text-white/40">{t.privateRoom.noFriendsLabel}</p>}
         <div className="max-h-56 space-y-1.5 overflow-y-auto">
           {friends?.map((f) => {
             const isMember = memberPlayerIds.includes(f.playerId)
             const isInvited = outgoingInvited.has(f.playerId) || rowState[f.playerId] === 'invited'
             const sending = rowState[f.playerId] === 'sending'
-            const label = isMember ? '参加中' : isInvited ? '招待済み' : roomFull ? '満員' : sending ? '送信中…' : '招待'
+            const rowLabels = t.privateRoom.inviteRowLabels
+            const label = isMember ? rowLabels.member : isInvited ? rowLabels.invited : roomFull ? rowLabels.full : sending ? rowLabels.sending : rowLabels.invite
             const disabled = isMember || isInvited || roomFull || sending
             return (
               <div key={f.playerId} className="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2">
@@ -641,7 +638,7 @@ function InviteFriendModal({
           }}
           className="mt-3 w-full rounded-xl bg-white/10 py-2 text-xs font-bold text-white/70 active:scale-95"
         >
-          閉じる
+          {t.common.close}
         </button>
       </div>
     </div>

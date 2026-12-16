@@ -4,7 +4,6 @@ import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { TitleDetailModal } from '../components/TitleDetailModal'
 import { TitleSlotPickerModal } from '../components/TitleSlotPickerModal'
 import { ACHIEVEMENT_DEFS } from '../config/achievements'
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
@@ -268,7 +267,7 @@ export function AchievementScreen({ onBack, onHome }: Props) {
                   <span className="flex shrink-0 items-center gap-1">
                     {difficultyTheme && (
                       <span className={`shrink-0 rounded-full bg-white/5 px-1.5 py-0.5 text-[9px] font-black ${difficultyTheme.textClass}`}>
-                        {ENDLESS_DIFFICULTY_LABEL[difficultyTheme.id]}
+                        {t.endlessPlay.difficultyLabels[difficultyTheme.id]}
                       </span>
                     )}
                     {battleModeLabel && (

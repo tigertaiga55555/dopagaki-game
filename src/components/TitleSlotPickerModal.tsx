@@ -23,9 +23,6 @@ interface Props {
   onClose: () => void
 }
 
-const SLOT_LABEL: Record<TitleSlot, string> = { main: 'メイン', sub1: 'サブ1', sub2: 'サブ2' }
-const SLOT_EQUIP_LABEL: Record<TitleSlot, string> = { main: 'メインに装備', sub1: 'サブ1に装備', sub2: 'サブ2に装備' }
-
 /**
  * [多言語対応ラウンド] TITLE_DEFS_BY_ID/PASS_TITLE_DEFS_BY_ID（未翻訳の日本語defソース）は
  * 「どのidの称号か」を特定するためだけに引き続き使い、実際に表示する文字列はそのidを
@@ -62,9 +59,9 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
         className="anim-pop w-full max-w-xs rounded-3xl border border-white/10 bg-[#1a0e2e] p-5 text-center shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="mb-1 text-xs font-black tracking-widest text-white/40">TITLE 装備枠</p>
-        {pendingName && <p className="mb-4 text-sm font-black text-amber-200">「{pendingName}」をどの枠に装備しますか？</p>}
-        {!pendingName && <p className="mb-4 text-xs font-bold text-white/50">各枠の装備を確認・取り外しできます</p>}
+        <p className="mb-1 text-xs font-black tracking-widest text-white/40">{t.titleChrome.slotPickerHeading}</p>
+        {pendingName && <p className="mb-4 text-sm font-black text-amber-200">{t.titleChrome.slotPickerPrompt(pendingName)}</p>}
+        {!pendingName && <p className="mb-4 text-xs font-bold text-white/50">{t.titleChrome.slotPickerManageNote}</p>}
 
         <div className="space-y-2">
           {slots.map((slot) => {
@@ -77,11 +74,11 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
             return (
               <div key={slot} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
                 <div className="min-w-0 flex-1 text-left">
-                  <p className="text-[9px] font-black tracking-widest text-white/35">{SLOT_LABEL[slot]}</p>
+                  <p className="text-[9px] font-black tracking-widest text-white/35">{t.titleChrome.slotLabels[slot]}</p>
                   {currentName ? (
                     <p className={`truncate text-xs font-black ${theme ? theme.badgeTextClass : 'text-amber-200'}`}>{currentName}</p>
                   ) : (
-                    <p className="text-xs font-bold text-white/30">空き</p>
+                    <p className="text-xs font-bold text-white/30">{t.titleChrome.emptySlotLabel}</p>
                   )}
                 </div>
                 {holdsPending ? (
@@ -92,7 +89,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
                     }}
                     className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/70 active:scale-95"
                   >
-                    外す
+                    {t.titleChrome.unequipButton}
                   </button>
                 ) : pendingTitleId !== undefined ? (
                   <button
@@ -104,7 +101,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
                     }}
                     className="shrink-0 rounded-full bg-gradient-to-r from-fuchsia-500 to-purple-600 px-3 py-1.5 text-[11px] font-black text-white active:scale-95"
                   >
-                    {SLOT_EQUIP_LABEL[slot]}
+                    {t.titleChrome.slotEquipLabels[slot]}
                   </button>
                 ) : currentId ? (
                   <button
@@ -114,7 +111,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
                     }}
                     className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/70 active:scale-95"
                   >
-                    外す
+                    {t.titleChrome.unequipButton}
                   </button>
                 ) : null}
               </div>
@@ -122,7 +119,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
           })}
         </div>
 
-        {!hasPass && <p className="mt-3 text-[10px] font-bold text-white/30">サブ枠（あと2つ）はDOPA PASS限定です</p>}
+        {!hasPass && <p className="mt-3 text-[10px] font-bold text-white/30">{t.titleChrome.subSlotsPassOnlyNote}</p>}
 
         <button
           onClick={() => {
@@ -131,7 +128,7 @@ export function TitleSlotPickerModal({ profile, hasPass, pendingTitleId, onEquip
           }}
           className="mt-4 w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.heart.closeButton}
         </button>
       </div>
     </div>

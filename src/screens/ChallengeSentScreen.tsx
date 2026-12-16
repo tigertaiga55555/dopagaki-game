@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { buildChallengeUrl } from '../challenge/url'
-import { BASE_DOPA_PERCENT_NOTE, formatAccuracyPercent } from '../challenge/formatPerformance'
+import { formatAccuracyPercent } from '../challenge/formatPerformance'
 import { SHARE_HASHTAG } from '../config/messagesV4'
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
 import { NavBar } from '../components/NavBar'
@@ -50,7 +49,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
     // 文面の末尾に必ずSHARE_HASHTAGを1個だけ付与する（DOPA RUSH系・ENDLESS系いずれも）。
     const text =
       isEndless && endlessDifficulty
-        ? `${t.challengeLetter.sent.shareTextEndless(challenge.creatorNickname, ENDLESS_DIFFICULTY_LABEL[endlessDifficulty], challenge.creatorScore)}\n${SHARE_HASHTAG}`
+        ? `${t.challengeLetter.sent.shareTextEndless(challenge.creatorNickname, t.endlessPlay.difficultyLabels[endlessDifficulty], challenge.creatorScore)}\n${SHARE_HASHTAG}`
         : `${t.challengeLetter.sent.shareTextPercent(challenge.creatorNickname, t.challengeLetter.modeLabel[challenge.mode], challenge.creatorScore)}\n${SHARE_HASHTAG}`
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -95,7 +94,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
         {isEndless && endlessDifficulty && endlessTheme ? (
           <>
             <p className="text-xs font-bold tracking-widest text-amber-200/80">
-              ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]} ・ {endlessTheme.mood}
+              ENDLESS ・ {t.endlessPlay.difficultyLabels[endlessDifficulty]} ・ {endlessTheme.mood}
             </p>
             <p className={`text-3xl font-black tabular-nums ${endlessTheme.textClass}`}>{t.challengeLetter.shared.streakCount(challenge.creatorScore)}</p>
           </>
@@ -116,7 +115,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
           <PerformanceRow label={t.challengeLetter.sent.perfLabelBaseDopaPercent} value={`${challenge.performance.baseDopaPercent}%`} />
           <PerformanceRow label={t.challengeLetter.sent.perfLabelAccuracy} value={formatAccuracyPercent(challenge.performance.accuracy)} />
           <PerformanceRow label={t.challengeLetter.sent.perfLabelMaxCombo} value={`${challenge.performance.maxCombo}`} />
-          <p className="pt-0.5 text-center text-[9px] text-white/30">{BASE_DOPA_PERCENT_NOTE}</p>
+          <p className="pt-0.5 text-center text-[9px] text-white/30">{t.challengeDecidedBy.baseDopaPercentNote}</p>
         </div>
       )}
 
