@@ -171,7 +171,7 @@ export function ResultCard({ result, locale }: Props) {
         }`}
       >
         {result.percent}
-        <span className="text-3xl">％</span>
+        <span className="text-3xl">{locale === 'ja' ? '％' : '%'}</span>
       </p>
 
       {/*
@@ -209,7 +209,10 @@ export function ResultCard({ result, locale }: Props) {
         </div>
         <div>
           <p className="text-[10px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.accuracy}</p>
-          <p className="text-sm font-bold text-white/80">{Math.round(result.accuracy * 100)}％</p>
+          <p className="text-sm font-bold text-white/80">
+            {Math.round(result.accuracy * 100)}
+            {locale === 'ja' ? '％' : '%'}
+          </p>
         </div>
       </div>
 
