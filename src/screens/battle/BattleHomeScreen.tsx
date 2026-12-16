@@ -1,7 +1,7 @@
 import { getBannerAdBottomSpace } from '../../ads/bannerAdSpace'
 import { useWorldBattleCount } from '../../battle/useWorldBattleCount'
 import { NavBar } from '../../components/NavBar'
-import { WORLD_BATTLE_RULESET, WORLD_BATTLE_RULESET_LABEL } from '../../config/worldBattleConfig'
+import { useLocale } from '../../i18n/LocaleContext'
 import { sfx } from '../../utils/sound'
 
 interface Props {
@@ -38,6 +38,7 @@ export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom 
   // 人数表示を削除し、代わりにこの画面の🌐世界対戦ボタン側（フレンド対戦ボタンには出さない）
   // へ移設。既存のuseWorldBattleCount/集計APIをそのまま再利用するだけで、新しいAPIは追加しない。
   const worldBattleCount = useWorldBattleCount(8000)
+  const { t } = useLocale()
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-gradient-to-b from-black via-[#1a0510] to-black">
       <NavBar onBack={onBack} onHome={onHome} />
@@ -57,12 +58,12 @@ export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom 
             }}
             className="w-full rounded-2xl bg-gradient-to-b from-rose-500 to-red-700 py-5 text-lg font-black tracking-widest text-white shadow-[0_6px_0_0_rgba(136,19,55,0.9)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(136,19,55,0.9)]"
           >
-            🌐 世界対戦
+            {t.battleHome.worldBattleButton}
           </button>
           <p className="text-[11px] text-white/40">
-            知らないプレイヤーとランダムマッチング ・{' '}
-            <span className="text-white/30">{WORLD_BATTLE_RULESET_LABEL[WORLD_BATTLE_RULESET]}</span>
-            {worldBattleCount && <span className="mt-1 block text-[10px] font-bold text-white/60">現在{worldBattleCount.total}人が参加中</span>}
+            {t.battleHome.worldBattleDescription}{' '}
+            <span className="text-white/30">{t.battleHome.worldBattleRuleLabel}</span>
+            {worldBattleCount && <span className="mt-1 block text-[10px] font-bold text-white/60">{t.battleHome.currentlyParticipatingLabel(worldBattleCount.total)}</span>}
           </p>
 
           <button
@@ -72,9 +73,9 @@ export function BattleHomeScreen({ onBack, onHome, onWorldBattle, onPrivateRoom 
             }}
             className="mt-2 w-full rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 py-4 text-base font-black tracking-widest text-fuchsia-200 transition-transform active:scale-95"
           >
-            🤝 友達と対戦
+            {t.battleHome.friendBattleButton}
           </button>
-          <p className="text-[11px] text-white/40">最大8人で集まって何度でも対戦</p>
+          <p className="text-[11px] text-white/40">{t.battleHome.friendBattleDescription}</p>
         </div>
       </div>
     </div>

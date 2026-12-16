@@ -526,6 +526,24 @@ describe('getRankingProfile', () => {
     expect((await getRankingProfile(db as never, 'device:pid-no-pass')).hasDopaPass).toBe(false)
   })
 
+  it('[称号3つ表示ラウンド] DOPA PASS所有者はsub_title_1/2をそのまま返す', async () => {
+    const db = createAuthFakeD1Database()
+    await grantPass(db as never, deviceAuth('pid-sub-pass'), 1000, 'qa_dev', false)
+    db._seedPublicProfileSnapshot('pid-sub-pass', 'サブ持ち', '{}', 'main-title', 500, null, ['sub-a', 'sub-b'])
+    const profile = await getRankingProfile(db as never, 'device:pid-sub-pass')
+    expect(profile.subTitleIds).toEqual(['sub-a', 'sub-b'])
+  })
+
+  it('[称号3つ表示ラウンド] 無料ユーザーによるサブ称号偽装を防止——player_public_profiles側に値が残っていてもhasDopaPass=falseなら強制的に[null, null]を返す', async () => {
+    const db = createAuthFakeD1Database()
+    // PASSを付与していないplayerIdに、あたかも装着済みであるかのようなスナップショットを仕込む
+    // (handleUpsertPublicProfileの検証をすり抜けた/PASSが後から失効した等のケースを模す)。
+    db._seedPublicProfileSnapshot('pid-sub-free', 'サブなし', '{}', 'main-title', 500, null, ['sub-a', 'sub-b'])
+    const profile = await getRankingProfile(db as never, 'device:pid-sub-free')
+    expect(profile.hasDopaPass).toBe(false)
+    expect(profile.subTitleIds).toEqual([null, null])
+  })
+
   it('プレイ記録が一切無いidentityは全カテゴリでvalue/rankともnull、プロフィールもnullで返す', async () => {
     const db = createAuthFakeD1Database()
     const profile = await getRankingProfile(db as never, 'device:pid-nothing')

@@ -3,6 +3,7 @@ import { AchievementUnlockBanner } from '../../components/AchievementUnlockBanne
 import { PerformanceComparisonTable } from '../../components/PerformanceComparisonTable'
 import { resolveAvatarEmoji } from '../../config/profileConfig'
 import { countryFlagEmoji } from '../../i18n/countryCodes'
+import { useLocale } from '../../i18n/LocaleContext'
 import { sfx } from '../../utils/sound'
 import type { BattleFinishResult, BattleOpponentProfile } from '../../battle/types'
 import type { AchievementId } from '../../types'
@@ -23,6 +24,7 @@ interface Props {
  * 強調・通常獲得DOPA%の補足文を表示する。Challengeの既存動作には一切触れていない。
  */
 export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponent, onHome, newlyUnlockedAchievements = [] }: Props) {
+  const { t } = useLocale()
   const myPerformance = viewerIsPlayerA ? result.playerA.performance : result.playerB.performance
   const opponentPerformance = viewerIsPlayerA ? result.playerB.performance : result.playerA.performance
 
@@ -40,12 +42,12 @@ export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponen
   const finishNote =
     result.finishReason === 'forfeit'
       ? outcome === 'win'
-        ? '相手の棄権により勝利'
-        : '棄権'
+        ? t.battleShared.forfeitWinLabel
+        : t.battleShared.forfeitLabel
       : result.finishReason === 'disconnect'
         ? outcome === 'win'
-          ? '相手の切断により勝利'
-          : '通信切断'
+          ? t.battleShared.disconnectWinLabel
+          : t.battleShared.disconnectLabel
         : null
 
   return (
@@ -77,7 +79,7 @@ export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponen
           rightLabel="RIVAL"
           right={opponentPerformance}
           decidedBy={result.decidedBy}
-          reasonText={describeBattleDecidedBy(result.decidedBy, outcome)}
+          reasonText={describeBattleDecidedBy(result.decidedBy, outcome, t.challengeDecidedBy)}
         />
       ) : (
         <div className="w-full max-w-xs space-y-2 rounded-2xl bg-white/5 px-4 py-4 text-sm">
@@ -99,7 +101,7 @@ export function BattleResultScreen({ result, viewerIsPlayerA, myProfile, opponen
         }}
         className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white shadow-[0_6px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
       >
-        ホームへ戻る
+        {t.navChrome.homeAriaLabel}
       </button>
     </div>
   )

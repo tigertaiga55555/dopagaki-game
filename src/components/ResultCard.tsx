@@ -1,8 +1,21 @@
-import type { FinalResultV4 } from '../types'
+import type { AchievementId, FinalResultV4 } from '../types'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
-import { getDopaTypeName } from '../config/dopaType'
+import { getDopaType } from '../config/dopaType'
 import { FINAL_TRIAL_CONFIG } from '../config/finalTrialConfig'
+import { DICTIONARIES } from '../i18n/LocaleContext'
 import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
+
+/**
+ * [i18n再監査ラウンド] DOPA TYPE名(config/dopaType.tsのDOPA%帯)は、既にachievementText
+ * 辞書(dopaTypeReason等のid)へ全言語分の翻訳が存在するため、新しい辞書を増やさず
+ * こちらを参照する(dopaType.ts自体は既存ロジック・日本語名ともに一切変更しない——
+ * サーバー側OGP(worker/ogpCard.ts等、locale不明)は従来通りgetDopaTypeNameを使い続ける)。
+ */
+function getDopaTypeDisplayName(percent: number, locale: LocaleCode): string {
+  const tier = getDopaType(percent)
+  const entry = DICTIONARIES[locale].achievementText[tier.id as AchievementId]
+  return entry?.name ?? tier.name
+}
 
 interface Props {
   result: FinalResultV4
@@ -75,14 +88,15 @@ export function getResultCardVariant(result: FinalResultV4) {
  * 以前はisMax/isFinalTrialで分岐しており、「finalTrialへ突入する前のOVERDRIVE（100〜119%）」が
  * どちらの分岐にも該当せず、進行と矛盾する固定文言「100％いける？」が表示される不具合があった。
  */
-export function getBottomStatusLine(percent: number): string {
-  if (percent >= CHALLENGE500_CONFIG.clearPercent) return '500％到達。もう人間じゃない。'
-  if (percent > FINAL_TRIAL_CONFIG.clearPercent) return '500％を目指せ。'
-  if (percent >= FINAL_TRIAL_CONFIG.clearPercent) return '完全攻略。'
-  if (percent === FINAL_TRIAL_CONFIG.clearPercent - FINAL_TRIAL_CONFIG.percentPerCorrect) return 'あと1問。200％いける？'
-  if (percent >= FINAL_TRIAL_CONFIG.startPercent) return '200％まで行ける？'
-  if (percent >= 100) return 'FINALまで辿り着ける？'
-  return '100％いける？'
+export function getBottomStatusLine(percent: number, locale: LocaleCode = 'ja'): string {
+  const s = DICTIONARIES[locale].rushResult.statusLine
+  if (percent >= CHALLENGE500_CONFIG.clearPercent) return s.absoluteClear
+  if (percent > FINAL_TRIAL_CONFIG.clearPercent) return s.aimFor500
+  if (percent >= FINAL_TRIAL_CONFIG.clearPercent) return s.perfectClear
+  if (percent === FINAL_TRIAL_CONFIG.clearPercent - FINAL_TRIAL_CONFIG.percentPerCorrect) return s.oneMoreQuestion
+  if (percent >= FINAL_TRIAL_CONFIG.startPercent) return s.aimFor200
+  if (percent >= 100) return s.aimForFinal
+  return s.aimFor100
 }
 
 export function ResultCard({ result, locale }: Props) {
@@ -136,7 +150,7 @@ export function ResultCard({ result, locale }: Props) {
         </p>
       ) : isChallenge500Progress ? (
         <p className="relative text-center text-sm font-black tracking-widest text-white drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]">
-          ⚡ 限界突破チャレンジ ⚡
+          {DICTIONARIES[locale].rushResult.limitBreakChallengeLabel}
         </p>
       ) : isMax ? (
         <p className="relative text-center text-sm font-black tracking-widest text-white drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]">
@@ -150,7 +164,7 @@ export function ResultCard({ result, locale }: Props) {
         <p className="relative text-center text-xs font-bold tracking-widest text-fuchsia-300">{gameDisplayName(locale)}</p>
       )}
 
-      <p className="relative mt-2 text-center text-xs font-bold text-white/40">ドパガキ度</p>
+      <p className="relative mt-2 text-center text-xs font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.dopaPercent}</p>
       <p
         className={`relative text-center text-7xl font-black tabular-nums leading-none drop-shadow-[0_0_30px_rgba(217,70,239,0.5)] ${percentColor} ${
           isPremium ? 'drop-shadow-[0_0_35px_rgba(250,204,21,0.9)]' : ''
@@ -168,7 +182,7 @@ export function ResultCard({ result, locale }: Props) {
         エンジン内部では変更していないが、表示にはもう使わない。
       */}
       <p className={`relative mt-3 text-center text-lg font-black ${isOverdrive ? 'text-amber-200' : 'text-fuchsia-300'}`}>
-        {getDopaTypeName(result.percent)}
+        {getDopaTypeDisplayName(result.percent, locale)}
       </p>
 
       {result.finalTrial && (
@@ -184,24 +198,24 @@ export function ResultCard({ result, locale }: Props) {
 
       <div className="mt-4 flex justify-center gap-4 text-center">
         <div>
-          <p className="text-[10px] font-bold text-white/40">最大COMBO</p>
+          <p className="text-[10px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.maxCombo}</p>
           <p className="text-sm font-bold text-white/80">{result.maxCombo}</p>
         </div>
         <div>
-          <p className="text-[10px] font-bold text-white/40">最速反応</p>
+          <p className="text-[10px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.fastestReaction}</p>
           <p className="text-sm font-bold text-white/80">
-            {result.fastestReactionMs !== null ? `${(result.fastestReactionMs / 1000).toFixed(2)}秒` : '--'}
+            {result.fastestReactionMs !== null ? `${(result.fastestReactionMs / 1000).toFixed(2)}${locale === 'ja' ? '秒' : 's'}` : '--'}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-bold text-white/40">正答率</p>
+          <p className="text-[10px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.accuracy}</p>
           <p className="text-sm font-bold text-white/80">{Math.round(result.accuracy * 100)}％</p>
         </div>
       </div>
 
       {result.crimeRecords.length > 0 && (
         <div className="mt-4 space-y-1 rounded-2xl bg-white/5 p-3 text-left">
-          <p className="text-[11px] font-bold text-white/40">あなたの犯行記録</p>
+          <p className="text-[11px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.crimeRecord}</p>
           {result.crimeRecords.map((line) => (
             <p key={line} className="whitespace-pre-line text-xs text-white/80">
               ・{line}
@@ -212,7 +226,7 @@ export function ResultCard({ result, locale }: Props) {
 
       <p className="mt-4 whitespace-pre-line text-center text-sm font-bold text-white/70">「{result.comment}」</p>
 
-      <p className="mt-5 text-center text-[11px] font-bold text-white/40">{getBottomStatusLine(result.percent)}</p>
+      <p className="mt-5 text-center text-[11px] font-bold text-white/40">{getBottomStatusLine(result.percent, locale)}</p>
     </div>
   )
 

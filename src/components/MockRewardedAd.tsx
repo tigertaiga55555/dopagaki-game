@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocale } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -15,6 +16,7 @@ const WATCH_SECONDS = 3
  * 挙動に合わせる）が、QA/実機検証の都合上、完了後は呼び出し元が即座にHeartを+1する。
  */
 export function MockRewardedAd({ onComplete, onCancel }: Props) {
+  const { t } = useLocale()
   const [remaining, setRemaining] = useState(WATCH_SECONDS)
 
   useEffect(() => {
@@ -28,9 +30,9 @@ export function MockRewardedAd({ onComplete, onCancel }: Props) {
 
   return (
     <div className="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black px-6 text-center">
-      <p className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">広告（QAモック）</p>
+      <p className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">{t.mockAd.label}</p>
       <p className="mb-6 text-5xl font-black tabular-nums text-amber-300">{remaining}</p>
-      <p className="mb-8 text-sm font-bold text-white/60">視聴完了後に +1 Heart</p>
+      <p className="mb-8 text-sm font-bold text-white/60">{t.mockAd.rewardedBody}</p>
       <button
         onClick={() => {
           sfx.uiTap()
@@ -38,7 +40,7 @@ export function MockRewardedAd({ onComplete, onCancel }: Props) {
         }}
         className="text-xs font-bold text-white/30 underline"
       >
-        キャンセル（QA操作）
+        {t.mockAd.cancelButton}
       </button>
     </div>
   )

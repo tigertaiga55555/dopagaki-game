@@ -16,6 +16,21 @@ import { questionTextFinalBJa } from '../sections/questionTextFinalB.ja'
 import { questionTextFinalAJa } from '../sections/questionTextFinalA.ja'
 import { questionTextTopJa } from '../sections/questionTextTop.ja'
 import { questionTextC500Ja } from '../sections/questionTextC500.ja'
+import { resultShareJa } from '../sections/resultShare.ja'
+import { rushResultJa } from '../sections/rushResult.ja'
+import { endlessPlayJa } from '../sections/endlessPlay.ja'
+import { battleHomeJa } from '../sections/battleHome.ja'
+import { battleSharedJa } from '../sections/battleShared.ja'
+import { privateRoomJa } from '../sections/privateRoom.ja'
+import { friendsHomeJa } from '../sections/friendsHome.ja'
+import { signInJa } from '../sections/signIn.ja'
+import { challengeInfoModalJa } from '../sections/challengeInfoModal.ja'
+import { roomInviteBannerJa } from '../sections/roomInviteBanner.ja'
+import { titleChromeJa } from '../sections/titleChrome.ja'
+import { achievementUnlockBannerJa } from '../sections/achievementUnlockBanner.ja'
+import { playHudJa } from '../sections/playHud.ja'
+import { challengeDecidedByJa } from '../sections/challengeDecidedBy.ja'
+import { mockAdJa } from '../sections/mockAd.ja'
 
 /**
  * [多言語対応ラウンド] 日本語は基準言語(canonical locale)——既存ユーザーの表示を1文字も
@@ -67,4 +82,19 @@ export const ja: Dictionary = {
   questionTextFinalA: questionTextFinalAJa,
   questionTextTop: questionTextTopJa,
   questionTextC500: questionTextC500Ja,
+  resultShare: resultShareJa,
+  rushResult: rushResultJa,
+  endlessPlay: endlessPlayJa,
+  battleHome: battleHomeJa,
+  battleShared: battleSharedJa,
+  privateRoom: privateRoomJa,
+  friendsHome: friendsHomeJa,
+  signIn: signInJa,
+  challengeInfoModal: challengeInfoModalJa,
+  roomInviteBanner: roomInviteBannerJa,
+  titleChrome: titleChromeJa,
+  achievementUnlockBanner: achievementUnlockBannerJa,
+  playHud: playHudJa,
+  challengeDecidedBy: challengeDecidedByJa,
+  mockAd: mockAdJa,
 }

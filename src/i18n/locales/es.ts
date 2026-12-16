@@ -16,6 +16,21 @@ import { questionTextFinalBEs } from '../sections/questionTextFinalB.es'
 import { questionTextFinalAEs } from '../sections/questionTextFinalA.es'
 import { questionTextTopEs } from '../sections/questionTextTop.es'
 import { questionTextC500Es } from '../sections/questionTextC500.es'
+import { resultShareEs } from '../sections/resultShare.es'
+import { rushResultEs } from '../sections/rushResult.es'
+import { endlessPlayEs } from '../sections/endlessPlay.es'
+import { battleHomeEs } from '../sections/battleHome.es'
+import { battleSharedEs } from '../sections/battleShared.es'
+import { privateRoomEs } from '../sections/privateRoom.es'
+import { friendsHomeEs } from '../sections/friendsHome.es'
+import { signInEs } from '../sections/signIn.es'
+import { challengeInfoModalEs } from '../sections/challengeInfoModal.es'
+import { roomInviteBannerEs } from '../sections/roomInviteBanner.es'
+import { titleChromeEs } from '../sections/titleChrome.es'
+import { achievementUnlockBannerEs } from '../sections/achievementUnlockBanner.es'
+import { playHudEs } from '../sections/playHud.es'
+import { challengeDecidedByEs } from '../sections/challengeDecidedBy.es'
+import { mockAdEs } from '../sections/mockAd.es'
 
 export const es: Dictionary = {
   common: {
@@ -62,4 +77,19 @@ export const es: Dictionary = {
   questionTextFinalA: questionTextFinalAEs,
   questionTextTop: questionTextTopEs,
   questionTextC500: questionTextC500Es,
+  resultShare: resultShareEs,
+  rushResult: rushResultEs,
+  endlessPlay: endlessPlayEs,
+  battleHome: battleHomeEs,
+  battleShared: battleSharedEs,
+  privateRoom: privateRoomEs,
+  friendsHome: friendsHomeEs,
+  signIn: signInEs,
+  challengeInfoModal: challengeInfoModalEs,
+  roomInviteBanner: roomInviteBannerEs,
+  titleChrome: titleChromeEs,
+  achievementUnlockBanner: achievementUnlockBannerEs,
+  playHud: playHudEs,
+  challengeDecidedBy: challengeDecidedByEs,
+  mockAd: mockAdEs,
 }

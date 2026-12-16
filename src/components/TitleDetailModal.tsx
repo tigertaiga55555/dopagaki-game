@@ -86,7 +86,9 @@ export function TitleDetailModal({ achievementId, unlocked, onClose }: Props) {
           </div>
         )}
 
-        <p className={`mb-5 mt-2 text-xs font-black ${unlocked ? 'text-emerald-300' : 'text-white/30'}`}>{unlocked ? '✓ ACHIEVED' : '未解除'}</p>
+        <p className={`mb-5 mt-2 text-xs font-black ${unlocked ? 'text-emerald-300' : 'text-white/30'}`}>
+          {unlocked ? t.titleChrome.achievedBadge : t.titleChrome.unachievedBadge}
+        </p>
 
         <button
           onClick={() => {
@@ -95,7 +97,7 @@ export function TitleDetailModal({ achievementId, unlocked, onClose }: Props) {
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.heart.closeButton}
         </button>
       </div>
     </div>

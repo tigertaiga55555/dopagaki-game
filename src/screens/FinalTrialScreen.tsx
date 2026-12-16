@@ -19,6 +19,7 @@ import { FINAL_TRIAL_CONFIG } from '../config/finalTrialConfig'
 import type { Challenge500State } from '../engine/challenge500Engine'
 import { computeChallenge500Result, computeFinalTrialResult } from '../engine/resultEngineV4'
 import { finalSuccessIntensityFor, useFinalTrial } from '../engine/useFinalTrial'
+import { useLocale } from '../i18n/LocaleContext'
 import { FINAL_QUESTION_MODULES, ULTIMATE_QUESTION_POOL } from '../questions/final'
 import { Challenge500IntroScreen } from './Challenge500IntroScreen'
 import { Challenge500Screen } from './Challenge500Screen'
@@ -134,6 +135,7 @@ export function FinalTrialScreen({
   battleHud,
   official = true,
 }: Props) {
+  const { t } = useLocale()
   const [entryDone, setEntryDone] = useState(startAtQuestion >= FINAL_TRIAL_CONFIG.totalQuestions)
   const [muted, setMutedState] = useState(isMuted())
   /**
@@ -454,7 +456,7 @@ export function FinalTrialScreen({
       {showUltimateWorld ? <UltimateWorldAmbience /> : <FinalWorldAmbience />}
 
       <div className="relative z-30 flex items-start justify-between px-5 pt-3 pb-1">
-        <button onClick={toggleMute} className="text-lg opacity-70" aria-label="ミュート切り替え">
+        <button onClick={toggleMute} className="text-lg opacity-70" aria-label={t.playHud.muteToggleAriaLabel}>
           {muted ? '🔇' : '🔊'}
         </button>
         <div className="flex flex-col items-center">

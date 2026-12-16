@@ -5,7 +5,6 @@ import { ChallengeInfoModal } from '../components/ChallengeInfoModal'
 import { ResultCard } from '../components/ResultCard'
 import { AD_RESULT_SCREEN, ADS_ENABLED_V6 } from '../config/ads'
 import { FINAL_TRIAL_CONFIG } from '../config/finalTrialConfig'
-import { getRetryLabel } from '../config/messagesV4'
 import { buildCreateChallengeInput } from '../challenge/createChallengeFromResult'
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
@@ -37,7 +36,7 @@ interface Props {
 const TOAST_MS = 3200
 
 export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSent }: Props) {
-  const { locale } = useLocale()
+  const { t, locale } = useLocale()
   const [challengeBusy, setChallengeBusy] = useState(false)
   const [showChallengeInfo, setShowChallengeInfo] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -89,9 +88,9 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
   async function handleShareResult() {
     trackShareClick()
     const shareUrl = buildResultShareUrl(resultId)
-    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: result.percent, resultId, shareUrl })
-    if (outcome === 'copied') showToast('共有に非対応の環境のため、テキストとURLをコピーしました')
-    else if (outcome === 'failed') showToast('共有に失敗しました。もう一度お試しください。')
+    const outcome = await shareResultViaWebShare({ mode: 'rush', percent: result.percent, resultId, shareUrl, locale })
+    if (outcome === 'copied') showToast(t.resultShare.webShareUnsupportedCopiedToast)
+    else if (outcome === 'failed') showToast(t.resultShare.webShareFailedToast)
   }
 
   /**
@@ -106,7 +105,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
   function handleShareToX() {
     trackXShareClick('rush')
     const shareUrl = buildResultShareUrl(resultId)
-    shareResult({ mode: 'rush', percent: result.percent, resultId, shareUrl })
+    shareResult({ mode: 'rush', percent: result.percent, resultId, shareUrl, locale })
     const outcome = grantShareRewardIfEligible(hasPass, resultId)
     if (outcome.granted) trackXShareRewardGranted('rush')
     setShareRewardRevision((r) => r + 1)
@@ -127,10 +126,10 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         trackChallengeCreated(challengeInput.mode)
         onChallengeSent(res.value)
       } else {
-        showToast('挑戦状の作成に失敗しました。もう一度お試しください。')
+        showToast(t.resultShare.challengeCreateFailedToast)
       }
     } catch {
-      showToast('挑戦状の作成に失敗しました。もう一度お試しください。')
+      showToast(t.resultShare.challengeCreateFailedToast)
     } finally {
       setChallengeBusy(false)
     }
@@ -144,7 +143,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
 
       {result.isNewBest && !result.isFirstPlay && (
         <p className="anim-pop rounded-full bg-amber-400/20 px-4 py-1.5 text-sm font-black text-amber-300">
-          🎉 自己ベスト更新！
+          {t.rushResult.newBestBanner}
         </p>
       )}
 
@@ -153,11 +152,11 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
       {!result.isFirstPlay && (
         <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 px-4 py-3 text-sm">
           <div className="flex justify-between text-white/70">
-            <span>今回</span>
+            <span>{t.rushResult.currentLabel}</span>
             <span className="font-bold tabular-nums text-white">{result.percent}％</span>
           </div>
           <div className="flex justify-between text-white/70">
-            <span>自己ベスト</span>
+            <span>{t.rushResult.bestLabel}</span>
             <span className="font-bold tabular-nums text-white">{result.bestPercent}％</span>
           </div>
         </div>
@@ -179,7 +178,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
             disabled={challengeBusy}
             className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
           >
-            {challengeBusy ? '挑戦状を作成中…' : '⚔️ 挑戦状を送る'}
+            {challengeBusy ? t.resultShare.challengeCreatingLabel : t.rushResult.sendChallengeButton}
           </button>
           {/* item 100: ボタン本体の押下範囲と干渉しない位置（右上の外側）に、ごく小さな？アイコン。 */}
           <button
@@ -187,7 +186,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
               sfx.uiTap()
               setShowChallengeInfo(true)
             }}
-            aria-label="挑戦状とは？"
+            aria-label={t.resultShare.challengeInfoAriaLabel}
             className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-[#1a0e2e] text-[11px] font-black text-white/70 active:scale-90"
           >
             ？
@@ -202,11 +201,11 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         }}
         className="w-full max-w-xs rounded-2xl bg-black py-3 text-sm font-black text-white transition-transform active:scale-[0.98]"
       >
-        𝕏 結果をシェア{!hasPass && canRewardThisShare && ' ❤️+1'}
+        {t.resultShare.xShareButton}{!hasPass && canRewardThisShare && ' ❤️+1'}
       </button>
       {!hasPass && (
         <p className="-mt-1.5 text-[10px] font-bold text-white/40">
-          {canRewardThisShare ? `シェアで+1 Heart（本日あと${Math.max(0, shareRewardRemainingToday)}回）` : '本日のHeart報酬は受取済み'}
+          {canRewardThisShare ? t.resultShare.shareRewardRemainingLabel(Math.max(0, shareRewardRemainingToday)) : t.resultShare.shareRewardClaimedLabel}
         </p>
       )}
 
@@ -217,7 +216,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         }}
         className="w-full max-w-xs rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.98]"
       >
-        結果を共有
+        {t.resultShare.webShareButton}
       </button>
       {toast && <p className="anim-pop text-center text-xs font-bold text-amber-200/90">{toast}</p>}
 
@@ -228,7 +227,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         }}
         className="mt-1 w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-lg font-black text-white shadow-[0_8px_0_0_rgba(126,34,206,0.8)] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_rgba(126,34,206,0.8)]"
       >
-        {getRetryLabel(result.percent)}
+        {t.rushResult.retryLabel(result.percent)}
       </button>
       {/* 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 32-34ナビ監査）: 他の結果画面
           （Endless/Challenge/Battle）はいずれも控えめな「ホームへ戻る」を持つのに、
@@ -241,7 +240,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
         }}
         className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
       >
-        ホームへ戻る
+        {t.navChrome.homeAriaLabel}
       </button>
 
       {ADS_ENABLED_V6 && (

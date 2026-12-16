@@ -3,6 +3,13 @@ import type { ProfileDict } from './profile'
 export const profileKo: ProfileDict = {
   noTitleEquipped: '장착한 칭호 없음',
   cancelButton: '취소',
+  iconCategoryLabels: {
+    neon: '네온 계열',
+    face: '얼굴',
+    animal: '동물',
+    game: '게임',
+    fx: '이펙트',
+  },
 
   stats: {
     heading: '플레이어 기록',

@@ -16,6 +16,21 @@ import { questionTextFinalBId } from '../sections/questionTextFinalB.id'
 import { questionTextFinalAId } from '../sections/questionTextFinalA.id'
 import { questionTextTopId } from '../sections/questionTextTop.id'
 import { questionTextC500Id } from '../sections/questionTextC500.id'
+import { resultShareId } from '../sections/resultShare.id'
+import { rushResultId } from '../sections/rushResult.id'
+import { endlessPlayId } from '../sections/endlessPlay.id'
+import { battleHomeId } from '../sections/battleHome.id'
+import { battleSharedId } from '../sections/battleShared.id'
+import { privateRoomId } from '../sections/privateRoom.id'
+import { friendsHomeId } from '../sections/friendsHome.id'
+import { signInId } from '../sections/signIn.id'
+import { challengeInfoModalId } from '../sections/challengeInfoModal.id'
+import { roomInviteBannerId } from '../sections/roomInviteBanner.id'
+import { titleChromeId } from '../sections/titleChrome.id'
+import { achievementUnlockBannerId } from '../sections/achievementUnlockBanner.id'
+import { playHudId } from '../sections/playHud.id'
+import { challengeDecidedById } from '../sections/challengeDecidedBy.id'
+import { mockAdId } from '../sections/mockAd.id'
 
 export const id: Dictionary = {
   common: {
@@ -62,4 +77,19 @@ export const id: Dictionary = {
   questionTextFinalA: questionTextFinalAId,
   questionTextTop: questionTextTopId,
   questionTextC500: questionTextC500Id,
+  resultShare: resultShareId,
+  rushResult: rushResultId,
+  endlessPlay: endlessPlayId,
+  battleHome: battleHomeId,
+  battleShared: battleSharedId,
+  privateRoom: privateRoomId,
+  friendsHome: friendsHomeId,
+  signIn: signInId,
+  challengeInfoModal: challengeInfoModalId,
+  roomInviteBanner: roomInviteBannerId,
+  titleChrome: titleChromeId,
+  achievementUnlockBanner: achievementUnlockBannerId,
+  playHud: playHudId,
+  challengeDecidedBy: challengeDecidedById,
+  mockAd: mockAdId,
 }

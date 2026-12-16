@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { loadExternalScript } from './loadExternalScript'
 import { requestSignInNonce } from './providerSignIn'
 import { getGoogleWebClientId, isGoogleWebSignInConfigured } from './signInConfig'
+import { useT } from '../i18n/LocaleContext'
 
 /**
  * [Phase9続き] Google/Apple Sign-In実装ラウンド: Google Identity Services（Web）。
@@ -37,6 +38,7 @@ interface Props {
 }
 
 export function GoogleSignInButton({ onCredential }: Props) {
+  const t = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const onCredentialRef = useRef(onCredential)
   const [unavailable, setUnavailable] = useState(false)
@@ -86,6 +88,6 @@ export function GoogleSignInButton({ onCredential }: Props) {
   }, [])
 
   if (!isGoogleWebSignInConfigured()) return null
-  if (unavailable) return <p className="text-xs text-white/40">Googleサインインは現在利用できません</p>
+  if (unavailable) return <p className="text-xs text-white/40">{t.signIn.googleUnavailableMessage}</p>
   return <div ref={containerRef} />
 }

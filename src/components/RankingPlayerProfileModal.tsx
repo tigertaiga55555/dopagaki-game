@@ -3,6 +3,7 @@ import { DopaPassBadge } from './DopaPassBadge'
 import { PassTitleBadge } from './PassTitleBadge'
 import { PassTitleDetailModal } from './PassTitleDetailModal'
 import { RankingTitleDetailModal } from './RankingTitleDetailModal'
+import { SubTitleBadge } from './SubTitleBadge'
 import { TitleBadge } from './TitleBadge'
 import { resolveTitleDef } from '../config/titleLabel'
 import { countryFlagEmoji } from '../i18n/countryCodes'
@@ -57,8 +58,11 @@ export function RankingPlayerProfileModal({
   const t = useT()
   const [profile, setProfile] = useState<RankingProfileDto | null>(null)
   const [tier, setTier] = useState<1 | 2>(1)
-  // [称号レアリティ可視化ラウンド] レアリティバッジをタップした際の詳細表示トグル。
-  const [showTitleDetail, setShowTitleDetail] = useState(false)
+  /**
+   * [称号3つ表示ラウンド] メイン/サブ1/サブ2のどれをタップしても同じ詳細モーダルで
+   * 開けるよう、「表示中の称号id」だけを保持する(以前はメインだけのboolean toggleだった)。
+   */
+  const [detailTitleId, setDetailTitleId] = useState<string | null>(null)
 
   useEffect(() => {
     void fetchRankingProfile(identityKey).then(setProfile)
@@ -68,6 +72,14 @@ export function RankingPlayerProfileModal({
   const resolvedTitle = resolveTitleDef(resolvedTitleId)
   const resolvedHasDopaPass = profile ? profile.hasDopaPass : hasDopaPass
   const resolvedCountryCode = profile ? profile.countryCode : countryCode
+  /**
+   * [称号3つ表示ラウンド] サブ称号は最新同期済みのprofileが取れてから初めて表示する
+   * （CEO指示「最新の装着中称号を表示」——古いタップ時点のentryスナップショットには
+   * サブ称号自体が含まれないため、フォールバック元が無い）。無料ユーザー/取得前は
+   * サーバー側で既に[null, null]に強制済みのため、ここでは単純にfilterするだけでよい。
+   */
+  const visibleSubTitleIds = (profile?.subTitleIds ?? []).filter((id): id is string => id !== null)
+  const detailResolvedTitle = resolveTitleDef(detailTitleId)
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-6" onClick={onClose}>
@@ -98,13 +110,31 @@ export function RankingPlayerProfileModal({
         {resolvedTitle ? (
           <div className="mt-1.5 flex justify-center">
             {resolvedTitle.kind === 'pass' ? (
-              <PassTitleBadge title={resolvedTitle.def} onClick={() => setShowTitleDetail(true)} />
+              <PassTitleBadge title={resolvedTitle.def} onClick={() => setDetailTitleId(resolvedTitleId)} />
             ) : (
-              <TitleBadge title={resolvedTitle.def} onClick={() => setShowTitleDetail(true)} />
+              <TitleBadge title={resolvedTitle.def} onClick={() => setDetailTitleId(resolvedTitleId)} />
             )}
           </div>
         ) : (
           <p className="mt-1.5 text-xs font-bold text-fuchsia-300/80">{t.ranking.noTitleSet}</p>
+        )}
+
+        {/* [称号3つ表示ラウンド] CEO指示: DOPA PASSユーザーはメイン+サブ2つの最大3つを
+            表示する。未装着のサブ枠は(ProfileScreen.tsxの「空き」表示とは違い)この
+            第三者向け簡易プロフィールでは出さない——表示するものは全て他人に見せても
+            よい「実際に装着されている称号」だけにする。各サブもメインと同じ詳細モーダルで
+            個別タップ可能。 */}
+        {resolvedHasDopaPass && visibleSubTitleIds.length > 0 && (
+          <div className="mt-1.5 flex justify-center gap-1.5">
+            {visibleSubTitleIds.map((id, index) => (
+              <SubTitleBadge
+                key={id}
+                titleId={id}
+                slotLabel={index === 0 ? t.titleChrome.slotLabels.sub1 : t.titleChrome.slotLabels.sub2}
+                onClick={() => setDetailTitleId(id)}
+              />
+            ))}
+          </div>
         )}
 
         {tier === 1 && (
@@ -196,12 +226,12 @@ export function RankingPlayerProfileModal({
           なので最初からz-[97]を内蔵している。stopPropagationでラップし、詳細モーダルの
           背景タップが外側のこのモーダル自体のonClose(背景div)まで伝播して2段階同時に
           閉じてしまうのを防ぐ(詳細を閉じても簡易プロフィール自体は開いたままにする)。 */}
-      {showTitleDetail && resolvedTitle && (
+      {detailResolvedTitle && (
         <div onClick={(event) => event.stopPropagation()}>
-          {resolvedTitle.kind === 'pass' ? (
-            <PassTitleDetailModal title={resolvedTitle.def} onClose={() => setShowTitleDetail(false)} zIndexClassName="z-[97]" />
+          {detailResolvedTitle.kind === 'pass' ? (
+            <PassTitleDetailModal title={detailResolvedTitle.def} onClose={() => setDetailTitleId(null)} zIndexClassName="z-[97]" />
           ) : (
-            <RankingTitleDetailModal title={resolvedTitle.def} onClose={() => setShowTitleDetail(false)} />
+            <RankingTitleDetailModal title={detailResolvedTitle.def} onClose={() => setDetailTitleId(null)} />
           )}
         </div>
       )}

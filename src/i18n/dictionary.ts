@@ -16,6 +16,21 @@ import type { QuestionTextFinalBDict } from './sections/questionTextFinalB'
 import type { QuestionTextFinalADict } from './sections/questionTextFinalA'
 import type { QuestionTextTopDict } from './sections/questionTextTop'
 import type { QuestionTextC500Dict } from './sections/questionTextC500'
+import type { ResultShareDict } from './sections/resultShare'
+import type { RushResultDict } from './sections/rushResult'
+import type { EndlessPlayDict } from './sections/endlessPlay'
+import type { BattleHomeDict } from './sections/battleHome'
+import type { BattleSharedDict } from './sections/battleShared'
+import type { PrivateRoomDict } from './sections/privateRoom'
+import type { FriendsHomeDict } from './sections/friendsHome'
+import type { SignInDict } from './sections/signIn'
+import type { ChallengeInfoModalDict } from './sections/challengeInfoModal'
+import type { RoomInviteBannerDict } from './sections/roomInviteBanner'
+import type { TitleChromeDict } from './sections/titleChrome'
+import type { AchievementUnlockBannerDict } from './sections/achievementUnlockBanner'
+import type { PlayHudDict } from './sections/playHud'
+import type { ChallengeDecidedByDict } from './sections/challengeDecidedBy'
+import type { MockAdDict } from './sections/mockAd'
 
 /**
  * [多言語対応ラウンド] 翻訳辞書の一元管理ポイント(CEO指示「翻訳辞書を一元管理」)。
@@ -80,4 +95,19 @@ export interface Dictionary {
   questionTextFinalA: QuestionTextFinalADict
   questionTextTop: QuestionTextTopDict
   questionTextC500: QuestionTextC500Dict
+  resultShare: ResultShareDict
+  rushResult: RushResultDict
+  endlessPlay: EndlessPlayDict
+  battleHome: BattleHomeDict
+  battleShared: BattleSharedDict
+  privateRoom: PrivateRoomDict
+  friendsHome: FriendsHomeDict
+  signIn: SignInDict
+  challengeInfoModal: ChallengeInfoModalDict
+  roomInviteBanner: RoomInviteBannerDict
+  titleChrome: TitleChromeDict
+  achievementUnlockBanner: AchievementUnlockBannerDict
+  playHud: PlayHudDict
+  challengeDecidedBy: ChallengeDecidedByDict
+  mockAd: MockAdDict
 }

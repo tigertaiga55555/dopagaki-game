@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeEs: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: 'Tu código de amigo',
+  shareCodeNote: 'Comparte este código con tus amigos para que puedan agregarte',
+  addByCodeLabel: 'Agregar amigo por código',
+  roomCodePlaceholder: 'p. ej. AB23CD',
+  sendRequestButton: 'Solicitar',
+  alreadyFriendsMessage: '¡Ya son amigos!',
+  requestSentMessage: 'Solicitud enviada',
+  incomingRequestsLabel: (count) => `Solicitudes recibidas (${count})`,
+  acceptButton: 'Aceptar',
+  rejectButton: 'Rechazar',
+  friendsLabel: (count) => `Amigos (${count})`,
+  noFriendsLabel: 'Todavía no tienes amigos',
+  profileButton: 'Perfil',
+  invitedSentToast: (nickname) => `Invitación enviada a ${nickname}`,
+  inviteButtonLabels:   {
+    locked: '🔒 Invitar a la sala',
+    invited: 'Invitado',
+    sending: 'Enviando…',
+    inviteToRoom: 'Invitar a la sala',
+    createAndInvite: 'Crear una sala e invitar',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: 'No se encontró ese código de amigo',
+    self_request: 'No puedes enviarte una solicitud a ti mismo',
+    already_friends: 'Ya son amigos',
+    already_pending: 'Ya se envió una solicitud',
+    not_configured: 'Esta función no está disponible en este momento',
+  },
+  defaultSendRequestError: 'No se pudo enviar la solicitud',
+  inviteErrorReasons:   {
+    not_friends: 'No puedes invitar a alguien que no es tu amigo',
+    already_member: 'Ya es miembro de esta sala',
+    room_closed: 'Esta sala ha terminado',
+    full: 'Esta sala está llena',
+    self_invite: 'No puedes invitarte a ti mismo',
+    not_configured: 'No se pudo enviar la invitación. Inténtalo de nuevo.',
+  },
+}

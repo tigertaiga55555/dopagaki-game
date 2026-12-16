@@ -13,6 +13,8 @@ interface ProfileRow {
   nickname: string
   avatar_json: string
   equipped_title_id: string | null
+  sub_title_1: string | null
+  sub_title_2: string | null
   country_code: string | null
   has_dopa_pass: number
   best_dopa_percent: number
@@ -64,6 +66,8 @@ export function createFriendsFakeD1Database() {
             nickname,
             avatarJson,
             equippedTitleId,
+            subTitle1,
+            subTitle2,
             countryCode,
             hasDopaPass,
             bestDopaPercent,
@@ -73,12 +77,30 @@ export function createFriendsFakeD1Database() {
             worldBattleWins,
             achievementCount,
             updatedAt,
-          ] = boundValues as [string, string, string, string | null, string | null, number, number, number, number, number, number, number, number]
+          ] = boundValues as [
+            string,
+            string,
+            string,
+            string | null,
+            string | null,
+            string | null,
+            string | null,
+            number,
+            number,
+            number,
+            number,
+            number,
+            number,
+            number,
+            number,
+          ]
           profiles.set(playerId, {
             player_id: playerId,
             nickname,
             avatar_json: avatarJson,
             equipped_title_id: equippedTitleId,
+            sub_title_1: subTitle1,
+            sub_title_2: subTitle2,
             country_code: countryCode,
             has_dopa_pass: hasDopaPass,
             best_dopa_percent: bestDopaPercent,
@@ -175,6 +197,15 @@ export function createFriendsFakeD1Database() {
           const [accountId] = boundValues as [string]
           const row = accounts.get(accountId)
           return (row ? ({ token_version: row.token_version } as unknown as T) : null)
+        }
+        // [称号3つ表示ラウンド] handleUpsertPublicProfileがgetPassState()を呼ぶようになった
+        // (subTitleIdsの偽装防止検証のため)。このテストファイルのプレイヤーは誰もDOPA PASSを
+        // 持たないため、常にnull(未所有)を返せば既存のFRIENDSルートテストの挙動は変わらない。
+        if (
+          query.startsWith(`SELECT granted_at, metadata_json FROM device_entitlements WHERE player_id = ? AND entitlement_key = 'DOPA_PASS'`) ||
+          query.startsWith(`SELECT granted_at, metadata_json FROM account_entitlements WHERE account_id = ? AND entitlement_key = 'DOPA_PASS'`)
+        ) {
+          return null
         }
         throw new Error(`friends fake D1: unsupported first() query: ${query}`)
       },

@@ -3,7 +3,6 @@ import { getBannerAdBottomSpace } from '../ads/bannerAdSpace'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
 import {
-  BASE_DOPA_PERCENT_NOTE,
   describeDecidedBy,
   formatAccuracyPercent,
   resultForViewer,
@@ -185,7 +184,7 @@ export function ChallengeHistoryScreen({ challenge, onBack, onOpenPassPaywall }:
               <BaselineStat label={t.challengeLetter.history.baselineLabelAccuracy} value={formatAccuracyPercent(challenge.performance.accuracy)} />
               <BaselineStat label={t.challengeLetter.history.baselineLabelCombo} value={`${challenge.performance.maxCombo}`} />
             </div>
-            <p className="pt-0.5 text-center text-[9px] text-white/30">{BASE_DOPA_PERCENT_NOTE}</p>
+            <p className="pt-0.5 text-center text-[9px] text-white/30">{t.challengeDecidedBy.baseDopaPercentNote}</p>
           </div>
         )}
 
@@ -328,7 +327,7 @@ function AttemptDetailRow({
         )}
       </p>
       <p className="mt-0.5 text-[10px] font-bold text-amber-200/80">
-        {describeDecidedBy(attempt.decidedBy, attempt.result, perspective)}
+        {describeDecidedBy(attempt.decidedBy, attempt.result, perspective, t.challengeDecidedBy)}
       </p>
     </div>
   )

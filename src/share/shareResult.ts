@@ -1,11 +1,12 @@
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
-import { getDopaTypeName } from '../config/dopaType'
+import { getDopaType } from '../config/dopaType'
 import { SHARE_HASHTAG } from '../config/messagesV4'
-import type { EndlessDifficulty } from '../types'
+import { DICTIONARIES } from '../i18n/LocaleContext'
+import type { LocaleCode } from '../i18n/localeCodes'
+import type { AchievementId, EndlessDifficulty } from '../types'
 
 export type ShareResultInput =
-  | { mode: 'rush'; percent: number; resultId: string; shareUrl: string }
-  | { mode: 'endless'; difficulty: EndlessDifficulty; streak: number; resultId: string; shareUrl: string }
+  | { mode: 'rush'; percent: number; resultId: string; shareUrl: string; locale: LocaleCode }
+  | { mode: 'endless'; difficulty: EndlessDifficulty; streak: number; resultId: string; shareUrl: string; locale: LocaleCode }
 
 /**
  * 次フェーズ（ゲーム機能クローズラウンド、item 61-66）: 結果画面側のコピー（既存の
@@ -17,10 +18,13 @@ export type ShareResultInput =
  * 単一定義）を必ず含める。「お前」表現は削除し、自然な「あなたは」に変更した。
  */
 export function buildXShareText(input: ShareResultInput): string {
+  const t = DICTIONARIES[input.locale]
   if (input.mode === 'rush') {
-    return `ドパガキ度${input.percent}％まで到達。${getDopaTypeName(input.percent)}。あなたは何％までいける？\n${SHARE_HASHTAG}`
+    const tierId = getDopaType(input.percent).id as AchievementId
+    const typeName = t.achievementText[tierId]?.name ?? getDopaType(input.percent).name
+    return `${t.rushResult.shareText(input.percent, typeName)}\n${SHARE_HASHTAG}`
   }
-  return `ENDLESS ${ENDLESS_DIFFICULTY_LABEL[input.difficulty]} ${input.streak} STREAK。どこまで耐えられる？\n${SHARE_HASHTAG}`
+  return `${t.endlessPlay.shareText(t.endlessPlay.difficultyLabels[input.difficulty], input.streak)}\n${SHARE_HASHTAG}`
 }
 
 /** X（旧Twitter）のWeb Intent（投稿画面を開くだけ、OAuth不要）のURLを組み立てる。 */

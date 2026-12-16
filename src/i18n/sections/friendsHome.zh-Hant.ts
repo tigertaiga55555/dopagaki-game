@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeZhHant: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: '你的好友代碼',
+  shareCodeNote: '把這個代碼告訴朋友，讓他們加你為好友',
+  addByCodeLabel: '用代碼新增好友',
+  roomCodePlaceholder: '例: AB23CD',
+  sendRequestButton: '申請',
+  alreadyFriendsMessage: '已經成為好友了！',
+  requestSentMessage: '已送出申請',
+  incomingRequestsLabel: (count) => `收到的申請（${count}）`,
+  acceptButton: '接受',
+  rejectButton: '拒絕',
+  friendsLabel: (count) => `好友（${count}）`,
+  noFriendsLabel: '還沒有好友',
+  profileButton: '個人資料',
+  invitedSentToast: (nickname) => `已向${nickname}發送邀請`,
+  inviteButtonLabels:   {
+    locked: '🔒 邀請加入房間',
+    invited: '已邀請',
+    sending: '傳送中…',
+    inviteToRoom: '邀請加入房間',
+    createAndInvite: '建立房間並邀請',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: '找不到該好友代碼',
+    self_request: '無法向自己申請',
+    already_friends: '已經是好友',
+    already_pending: '已經申請過了',
+    not_configured: '目前無法使用此功能',
+  },
+  defaultSendRequestError: '申請傳送失敗',
+  inviteErrorReasons:   {
+    not_friends: '無法向非好友發送邀請',
+    already_member: '對方已是該房間成員',
+    room_closed: '該房間已結束',
+    full: '房間已滿',
+    self_invite: '無法邀請自己',
+    not_configured: '邀請傳送失敗，請再試一次。',
+  },
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { nativeAppleSignIn, nativeGoogleSignIn } from './nativeSignIn'
 import { isAppleNativeSignInConfigured, isGoogleNativeSignInConfigured } from './signInConfig'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 /**
@@ -51,6 +52,7 @@ interface Props {
 }
 
 export function NativeSignInButtons({ onCredential, onError }: Props) {
+  const t = useT()
   const [busyProvider, setBusyProvider] = useState<'google' | 'apple' | null>(null)
 
   async function handleGoogle() {
@@ -82,7 +84,7 @@ export function NativeSignInButtons({ onCredential, onError }: Props) {
           className="flex w-full max-w-xs items-center justify-center gap-2.5 rounded-full border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-bold text-white active:scale-95 disabled:opacity-50"
         >
           <GoogleGlyph />
-          {busyProvider === 'google' ? '処理中…' : 'Googleでサインイン'}
+          {busyProvider === 'google' ? t.signIn.processingLabel : t.signIn.googleSignInButton}
         </button>
       )}
       {isAppleNativeSignInConfigured() && (
@@ -92,7 +94,7 @@ export function NativeSignInButtons({ onCredential, onError }: Props) {
           className="flex w-full max-w-xs items-center justify-center gap-2 rounded-full border border-white/20 bg-white px-5 py-2.5 text-sm font-bold text-black active:scale-95 disabled:opacity-50"
         >
           <AppleGlyph />
-          {busyProvider === 'apple' ? '処理中…' : 'Appleでサインイン'}
+          {busyProvider === 'apple' ? t.signIn.processingLabel : t.signIn.appleSignInButton.trim()}
         </button>
       )}
     </>

@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeJa: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: 'あなたのフレンドコード',
+  shareCodeNote: 'このコードを友達に伝えて追加してもらいましょう',
+  addByCodeLabel: 'コードで友達を追加',
+  roomCodePlaceholder: '例: AB23CD',
+  sendRequestButton: '申請',
+  alreadyFriendsMessage: 'もう友達になりました！',
+  requestSentMessage: '申請を送りました',
+  incomingRequestsLabel: (count) => `届いている申請（${count}）`,
+  acceptButton: '承認',
+  rejectButton: '拒否',
+  friendsLabel: (count) => `フレンド（${count}）`,
+  noFriendsLabel: 'まだフレンドがいません',
+  profileButton: 'プロフィール',
+  invitedSentToast: (nickname) => `${nickname}に招待を送りました`,
+  inviteButtonLabels:   {
+    locked: '🔒 ルームに招待',
+    invited: '招待済み',
+    sending: '送信中…',
+    inviteToRoom: 'ルームに招待',
+    createAndInvite: 'ルームを作成して招待',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: 'そのフレンドコードは見つかりません',
+    self_request: '自分自身には申請できません',
+    already_friends: 'もう友達です',
+    already_pending: 'すでに申請済みです',
+    not_configured: '現在この機能は利用できません',
+  },
+  defaultSendRequestError: '申請を送れませんでした',
+  inviteErrorReasons:   {
+    not_friends: 'フレンドではない相手には送れません',
+    already_member: 'すでにこのルームのメンバーです',
+    room_closed: 'このルームは終了しています',
+    full: 'ルームが満員です',
+    self_invite: '自分自身は招待できません',
+    not_configured: '招待の送信に失敗しました。もう一度お試しください。',
+  },
+}

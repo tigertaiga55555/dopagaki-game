@@ -16,6 +16,21 @@ import { questionTextFinalBPt } from '../sections/questionTextFinalB.pt'
 import { questionTextFinalAPt } from '../sections/questionTextFinalA.pt'
 import { questionTextTopPt } from '../sections/questionTextTop.pt'
 import { questionTextC500Pt } from '../sections/questionTextC500.pt'
+import { resultSharePt } from '../sections/resultShare.pt'
+import { rushResultPt } from '../sections/rushResult.pt'
+import { endlessPlayPt } from '../sections/endlessPlay.pt'
+import { battleHomePt } from '../sections/battleHome.pt'
+import { battleSharedPt } from '../sections/battleShared.pt'
+import { privateRoomPt } from '../sections/privateRoom.pt'
+import { friendsHomePt } from '../sections/friendsHome.pt'
+import { signInPt } from '../sections/signIn.pt'
+import { challengeInfoModalPt } from '../sections/challengeInfoModal.pt'
+import { roomInviteBannerPt } from '../sections/roomInviteBanner.pt'
+import { titleChromePt } from '../sections/titleChrome.pt'
+import { achievementUnlockBannerPt } from '../sections/achievementUnlockBanner.pt'
+import { playHudPt } from '../sections/playHud.pt'
+import { challengeDecidedByPt } from '../sections/challengeDecidedBy.pt'
+import { mockAdPt } from '../sections/mockAd.pt'
 
 export const pt: Dictionary = {
   common: {
@@ -62,4 +77,19 @@ export const pt: Dictionary = {
   questionTextFinalA: questionTextFinalAPt,
   questionTextTop: questionTextTopPt,
   questionTextC500: questionTextC500Pt,
+  resultShare: resultSharePt,
+  rushResult: rushResultPt,
+  endlessPlay: endlessPlayPt,
+  battleHome: battleHomePt,
+  battleShared: battleSharedPt,
+  privateRoom: privateRoomPt,
+  friendsHome: friendsHomePt,
+  signIn: signInPt,
+  challengeInfoModal: challengeInfoModalPt,
+  roomInviteBanner: roomInviteBannerPt,
+  titleChrome: titleChromePt,
+  achievementUnlockBanner: achievementUnlockBannerPt,
+  playHud: playHudPt,
+  challengeDecidedBy: challengeDecidedByPt,
+  mockAd: mockAdPt,
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { InversionPrompt } from '../components/InversionPrompt'
-import { opposite } from '../engine/inversion/words'
+import { axisWordForSlot, opposite } from '../engine/inversion/words'
+import { useLocale } from '../i18n/LocaleContext'
 import { hasSeenEndlessAdvancedRule, markEndlessAdvancedRuleSeen } from '../utils/storage'
 import { sfx } from '../utils/sound'
 
@@ -21,10 +22,11 @@ interface Props {
  * 展開できる（毎回長いチュートリアルを強制しない。テンポよくSTARTへ進める）。
  */
 export function EndlessAdvancedRuleCard({ onContinue }: Props) {
+  const { t, locale } = useLocale()
   const [expanded, setExpanded] = useState(() => !hasSeenEndlessAdvancedRule())
 
-  const shownWord = '右'
-  const correctWord = opposite('leftRight', shownWord)
+  const shownWord = axisWordForSlot('leftRight', 'b', locale)
+  const correctWord = opposite('leftRight', shownWord, locale)
 
   function handleContinue() {
     markEndlessAdvancedRuleSeen()
@@ -33,11 +35,11 @@ export function EndlessAdvancedRuleCard({ onContinue }: Props) {
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-black px-6 py-10 text-center">
-      <p className="text-xs font-black tracking-[0.3em] text-red-300">⚠️ 上級ルール</p>
+      <p className="text-xs font-black tracking-[0.3em] text-red-300">{t.endlessPlay.advancedRule.badge}</p>
       <p className="text-lg font-bold leading-relaxed text-white/90">
-        下線が付いた部分は、
+        {t.endlessPlay.advancedRule.underlineExplainLine1}
         <br />
-        指示を逆にする
+        {t.endlessPlay.advancedRule.underlineExplainLine2}
       </p>
 
       {!expanded && (
@@ -48,17 +50,15 @@ export function EndlessAdvancedRuleCard({ onContinue }: Props) {
           }}
           className="text-xs font-bold text-white/50 underline underline-offset-4"
         >
-          ルールを見る（実例つき）
+          {t.endlessPlay.advancedRule.viewExampleButton}
         </button>
       )}
 
       {expanded && (
         <div className="flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-red-400/30 bg-red-500/10 px-5 py-6">
-          <InversionPrompt segments={[{ text: shownWord, inverted: true }, { text: 'を押せ！', inverted: false }]} />
+          <InversionPrompt segments={[{ text: shownWord, inverted: true }, { text: t.endlessPlay.advancedRule.examplePrompt, inverted: false }]} />
           <div className="flex items-center gap-3 text-sm font-bold text-white/70">
-            <span>
-              下線の「{shownWord}」は逆の意味 → 正解は「<span className="text-red-300">{correctWord}</span>」
-            </span>
+            <span>{t.endlessPlay.advancedRule.exampleExplain(shownWord, correctWord)}</span>
           </div>
           <div className="flex gap-3">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-red-400 bg-red-500/30 text-xl font-black text-white">
@@ -68,7 +68,7 @@ export function EndlessAdvancedRuleCard({ onContinue }: Props) {
               {shownWord}
             </div>
           </div>
-          <p className="text-[11px] font-bold text-white/40">（下線なしの指示はそのままの意味で読む）</p>
+          <p className="text-[11px] font-bold text-white/40">{t.endlessPlay.advancedRule.noUnderlineNote}</p>
         </div>
       )}
 

@@ -195,6 +195,8 @@ export function createFakeD1Database() {
             nickname,
             avatar_json: avatarJson,
             equipped_title_id: null,
+            sub_title_1: null,
+            sub_title_2: null,
             has_dopa_pass: 0,
             best_dopa_percent: 0,
             endless_beginner_best: 0,

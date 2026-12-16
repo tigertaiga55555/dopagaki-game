@@ -1,3 +1,4 @@
+import type { ChallengeDecidedByDict } from '../i18n/sections/challengeDecidedBy'
 import type { ChallengeDecidedBy } from './types'
 
 /**
@@ -6,10 +7,13 @@ import type { ChallengeDecidedBy } from './types'
  * 同じ表記ルールを使うための共通化（画面ごとに書式がズレないようにする）。
  */
 
-/** 0.71秒のような秒表記（小数2桁）。nullは「比較可能な正解サンプルが無い」ことを示す—。 */
-export function formatReactionSeconds(ms: number | null): string {
+/**
+ * 0.71秒のような秒表記（小数2桁）。nullは「比較可能な正解サンプルが無い」ことを示す—。
+ * [i18n再監査ラウンド] unit省略時は既存の日本語表記'秒'のまま(既存呼び出し元・テストの挙動を変えない)。
+ */
+export function formatReactionSeconds(ms: number | null, unit = '秒'): string {
   if (ms === null) return '—'
-  return `${(ms / 1000).toFixed(2)}秒`
+  return `${(ms / 1000).toFixed(2)}${unit}`
 }
 
 /** 54%のような整数%表記。 */
@@ -40,49 +44,44 @@ export function resultForViewer(
   return challengerResult === 'win' ? 'lose' : 'win'
 }
 
-const DECIDED_BY_LABEL: Record<ChallengeDecidedBy, string> = {
-  finalDopaPercent: '最終DOPA%',
-  baseDopaPercent: '通常獲得DOPA%',
-  accuracy: '正答率',
-  maxCombo: '最大COMBO',
-  medianCorrectReactionMs: '反応速度',
-  exactTie: '完全同値',
-  legacyScoreOnly: '記録(DOPA%)',
-  streak: '連続正解数',
-}
-
 /**
  * Ver.6 Phase 8: 「通常獲得DOPA%でWIN」「正答率でLOSE」等の理由文。decidedByが示す
  * 比較項目そのものは視点によって変わらない（事実は1つ）が、WIN/LOSEの表記はperspectiveに
  * 応じて反転する。DRAW（exactTie、またはENDLESS Challengeの同STREAK数=streak）は
  * どちらの視点でも同じ「DRAW」表記になる（以前の「ホスト防衛」表現は廃止した）。
+ *
+ * [i18n再監査ラウンド] 文言はDECIDED_BY_LABEL固定辞書ではなく、呼び出し元から渡される
+ * t.challengeDecidedBy（LocaleCode別）から取得する。
  */
 export function describeDecidedBy(
   decidedBy: ChallengeDecidedBy,
   challengerResult: 'win' | 'lose' | 'draw',
   perspective: ChallengeViewerPerspective,
+  t: ChallengeDecidedByDict,
 ): string {
   const viewerResult = resultForViewer(challengerResult, perspective)
   if (viewerResult === 'draw') {
-    return decidedBy === 'exactTie' ? '完全同値のためDRAW' : `${DECIDED_BY_LABEL[decidedBy]}が同数のためDRAW`
+    return decidedBy === 'exactTie' ? t.exactTieDrawNote : t.tiedCountDrawNote(t.labels[decidedBy])
   }
-  return `${DECIDED_BY_LABEL[decidedBy]}で${viewerResult === 'win' ? 'WIN' : 'LOSE'}`
+  return viewerResult === 'win' ? t.winBy(t.labels[decidedBy]) : t.loseBy(t.labels[decidedBy])
 }
 
 /**
  * Challenge専用画面でだけ使う、「通常獲得DOPA%」の意味を示す薄い補足文。
  * 比較表の可読性を優先し、呼び出し側では必ず小さく・薄い色で表示する。
  */
-export const BASE_DOPA_PERCENT_NOTE = '※通常獲得DOPA%は、ボーナス加算分を除いた値です'
+export function getBaseDopaPercentNote(t: ChallengeDecidedByDict): string {
+  return t.baseDopaPercentNote
+}
 
 /**
  * Ver.6 Phase 6（1対1リアルタイム対戦）: Battle（WIN/LOSE/DRAWの3択）向けの理由文。
- * decidedByの語彙（DECIDED_BY_LABEL）はChallengeと完全に共有し、Battle専用に
+ * decidedByの語彙（t.challengeDecidedBy.labels）はChallengeと完全に共有し、Battle専用に
  * 別の名称を作らない。exactTie（全項目完全同値）はChallengeの「ホスト防衛」ではなく
  * 中立な「DRAW」として扱う。
  */
-export function describeBattleDecidedBy(decidedBy: ChallengeDecidedBy, outcome: 'win' | 'lose' | 'draw'): string {
-  if (decidedBy === 'exactTie') return '全項目同値のためDRAW'
-  if (outcome === 'draw') return `${DECIDED_BY_LABEL[decidedBy]}は同値`
-  return `${DECIDED_BY_LABEL[decidedBy]}で${outcome === 'win' ? 'WIN' : 'LOSE'}`
+export function describeBattleDecidedBy(decidedBy: ChallengeDecidedBy, outcome: 'win' | 'lose' | 'draw', t: ChallengeDecidedByDict): string {
+  if (decidedBy === 'exactTie') return t.battleExactTieNote
+  if (outcome === 'draw') return t.battleTiedNote(t.labels[decidedBy])
+  return outcome === 'win' ? t.winBy(t.labels[decidedBy]) : t.loseBy(t.labels[decidedBy])
 }

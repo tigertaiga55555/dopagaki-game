@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FINAL_TRIAL_CONFIG, tierForQuestionNumber } from '../config/finalTrialConfig'
+import { useLocale } from '../i18n/LocaleContext'
+import type { PlayHudDict } from '../i18n/sections/playHud'
 import { pickFinalQuestion } from './finalQuestionPicker'
 import { ULTIMATE_QUESTION_POOL } from '../questions/final'
 import { pick } from './random'
@@ -105,12 +107,12 @@ export function finalSuccessIntensityFor(clearedNumber: number): 1 | 2 | 3 | 4 |
   return 5
 }
 
-function milestoneLabelFor(clearedNumber: number): string {
-  if (clearedNumber === 4) return '4 / 16 突破！'
-  if (clearedNumber === 8) return '折り返し突破！ 8 / 16'
-  if (clearedNumber === 12) return '12 / 16 突破！'
-  if (clearedNumber === 15) return '195% 到達！'
-  return `${clearedNumber} / ${FINAL_TRIAL_CONFIG.totalQuestions} CLEAR`
+function milestoneLabelFor(clearedNumber: number, t: PlayHudDict): string {
+  if (clearedNumber === 4) return t.finalTrialMilestone4Label
+  if (clearedNumber === 8) return t.finalTrialMilestoneHalfwayLabel
+  if (clearedNumber === 12) return t.finalTrialMilestone12Label
+  if (clearedNumber === 15) return t.finalTrialMilestone195Label
+  return t.finalTrialMilestoneClearLabel(clearedNumber, FINAL_TRIAL_CONFIG.totalQuestions)
 }
 
 export interface UseFinalTrialOptions {
@@ -128,6 +130,7 @@ export function useFinalTrial(
   initialQuestionNumber = 1,
   options?: UseFinalTrialOptions,
 ) {
+  const { t } = useLocale()
   const replayQuestionsRef = useRef(options?.replayQuestions)
   const replayIndexRef = useRef(0)
   const recordedRef = useRef<ChallengeProblemSetItem[]>([])
@@ -235,7 +238,7 @@ export function useFinalTrial(
       currentSpec: null,
       judgementKey: judgementKeyRef.current,
       lastClearedNumber: clearedNumber,
-      milestoneLabel: milestoneLabelFor(clearedNumber),
+      milestoneLabel: milestoneLabelFor(clearedNumber, t.playHud),
     }))
 
     if (successTimerRef.current) clearTimeout(successTimerRef.current)

@@ -828,12 +828,19 @@ async function handleUpsertPublicProfile(request: Request, env: Env): Promise<Re
   const body = (await request.json().catch(() => null)) as Partial<{ profile: PublicProfileSnapshot }> | null
   if (!body || !body.profile) return errorResponse({ ok: false, error: 'invalid_input', message: 'profile is required' })
   const repo = createD1FriendsRepository(env.CHALLENGE_DB)
+  // [称号3つ表示ラウンド] subTitleIdsはnickname等と違い「偽装すると実害が出る」種類の値
+  // （DOPA PASS限定機能の無断利用）のため、他の自己申告スナップショット列とは異なり
+  // 必ずサーバー側で検証する。クライアントが何を送ってきても、getPassState()が
+  // 確認した実際のDOPA PASS所有状態がfalseなら[null, null]へ強制する(CEO指示「無料
+  // ユーザーによるサブ称号偽装を防止」)。
+  const passState = await getPassState(env.CHALLENGE_DB, auth)
   // [国・地域設定ラウンド] countryCodeは自己申告だが、ISO 3166-1 alpha-2の既知コードでない
   // 値はnull(未設定)へ正規化する——他のスナップショット列(nickname等)と同じく偽装の実害が
   // 無いため検証自体は不要だが、無効な文字列がそのままDBに入りIntl.DisplayNames等の
   // 表示側で予期しない値を扱わされることだけは避ける。
   const sanitizedProfile: PublicProfileSnapshot = {
     ...body.profile,
+    subTitleIds: passState.owned ? (body.profile.subTitleIds ?? [null, null]) : [null, null],
     countryCode: isValidCountryCode(body.profile.countryCode) ? body.profile.countryCode : null,
   }
   await repo.upsertPublicProfile(auth.playerId, sanitizedProfile)

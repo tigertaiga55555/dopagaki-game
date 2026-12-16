@@ -9,7 +9,6 @@ import { resolveAvatarEmoji } from '../config/profileConfig'
 import { TITLE_DEFS_BY_ID } from '../config/titles'
 import { composeCardFlourish, getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { countryFlagEmoji } from '../i18n/countryCodes'
 import { useT } from '../i18n/LocaleContext'
@@ -140,7 +139,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
     isEndless && endlessDifficulty
       ? t.challengeLetter.receive.targetLineEndless(
           challenge.creatorNickname || null,
-          ENDLESS_DIFFICULTY_LABEL[endlessDifficulty],
+          t.endlessPlay.difficultyLabels[endlessDifficulty],
           challenge.creatorScore,
         )
       : t.challengeLetter.receive.targetLinePercent(challenge.creatorNickname || null, challenge.creatorScore)
@@ -195,7 +194,7 @@ export function ChallengeReceiveScreen({ challengeId, onAccept, onHome, onViewHi
         {isEndless && endlessDifficulty && endlessTheme ? (
           <>
             <p className="text-[10px] font-black tracking-widest text-white/40">
-              ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[endlessDifficulty]} ・{' '}
+              ENDLESS ・ {t.endlessPlay.difficultyLabels[endlessDifficulty]} ・{' '}
               <span className={endlessTheme.textClass}>{endlessTheme.mood}</span>
             </p>
             <p className="text-[10px] font-black tracking-widest text-white/40">TARGET</p>

@@ -83,6 +83,7 @@ function SequentialCards({ ids }: { ids: AchievementId[] }) {
 }
 
 function SummaryCard({ count }: { count: number }) {
+  const t = useT()
   const [visible, setVisible] = useState(true)
 
   useEffect(() => {
@@ -97,8 +98,8 @@ function SummaryCard({ count }: { count: number }) {
   return (
     <div className="anim-pop relative flex w-full max-w-xs flex-col items-center gap-0.5 overflow-hidden rounded-2xl border border-amber-300/40 bg-amber-400/10 px-4 py-2.5 text-center">
       <p className="text-[10px] font-black tracking-[0.2em] text-amber-300">ACHIEVEMENT UNLOCKED</p>
-      <p className="text-base font-black text-white">実績を{count}個解除！</p>
-      <p className="text-[10px] font-bold text-white/40">Achievement画面で確認できます</p>
+      <p className="text-base font-black text-white">{t.achievementUnlockBanner.multipleUnlockedLabel(count)}</p>
+      <p className="text-[10px] font-bold text-white/40">{t.achievementUnlockBanner.checkOnAchievementScreenNote}</p>
     </div>
   )
 }
@@ -115,7 +116,7 @@ function UnlockCard({ name, rarity, isSecret }: { name: string; rarity: TitleRar
       >
         <p className="relative text-[10px] font-black tracking-[0.2em] text-indigo-200">??? SECRET UNLOCKED ???</p>
         <p className="relative text-base font-black text-white">{name}</p>
-        <p className="relative text-[10px] font-bold text-indigo-200/70">隠された称号を獲得！</p>
+        <p className="relative text-[10px] font-bold text-indigo-200/70">{t.achievementUnlockBanner.secretTitleUnlockedLabel}</p>
       </div>
     )
   }
@@ -128,7 +129,7 @@ function UnlockCard({ name, rarity, isSecret }: { name: string; rarity: TitleRar
       >
         <p className="text-[10px] font-black tracking-[0.2em] text-amber-300">ACHIEVEMENT UNLOCKED</p>
         <p className="text-sm font-black text-white">{name}</p>
-        <p className="text-[10px] font-bold text-white/40">称号を獲得！</p>
+        <p className="text-[10px] font-bold text-white/40">{t.achievementUnlockBanner.titleUnlockedLabel}</p>
       </div>
     )
   }
@@ -153,7 +154,7 @@ function UnlockCard({ name, rarity, isSecret }: { name: string; rarity: TitleRar
         ))}
       <p className={`relative text-[10px] font-black tracking-[0.2em] ${theme.badgeTextClass}`}>{t.titleRarity[rarity]} ACHIEVEMENT</p>
       <p className="relative text-base font-black text-white">{name}</p>
-      <p className="relative text-[10px] font-bold text-white/60">称号を獲得！</p>
+      <p className="relative text-[10px] font-bold text-white/60">{t.achievementUnlockBanner.titleUnlockedLabel}</p>
     </div>
   )
 }

@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
 import { ChallengeInfoModal } from '../components/ChallengeInfoModal'
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { buildCreateEndlessChallengeInput } from '../challenge/endlessChallenge'
 import { remoteChallengeDataSource } from '../challenge/remoteChallengeDataSource'
+import { useLocale } from '../i18n/LocaleContext'
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { buildResultShareUrl } from '../share/resultShareUrl'
 import { grantShareRewardIfEligible, localShareRewardRepository, SHARE_REWARD_DAILY_CAP } from '../share/shareRewardRepository'
@@ -53,6 +53,7 @@ export function EndlessResultScreen({
   onChallengeSent,
   resultId,
 }: Props) {
+  const { t, locale } = useLocale()
   const theme = ENDLESS_THEME[difficulty]
   const [challengeBusy, setChallengeBusy] = useState(false)
   const [challengeError, setChallengeError] = useState(false)
@@ -111,7 +112,7 @@ export function EndlessResultScreen({
   function handleShareToX() {
     trackXShareClick('endless')
     const shareUrl = buildResultShareUrl(resultId)
-    shareResult({ mode: 'endless', difficulty, streak: score, resultId, shareUrl })
+    shareResult({ mode: 'endless', difficulty, streak: score, resultId, shareUrl, locale })
     const outcome = grantShareRewardIfEligible(hasPass, resultId)
     if (outcome.granted) trackXShareRewardGranted('endless')
     setShareRewardRevision((r) => r + 1)
@@ -131,9 +132,9 @@ export function EndlessResultScreen({
   async function handleShareResult() {
     trackShareClick()
     const shareUrl = buildResultShareUrl(resultId)
-    const outcome = await shareResultViaWebShare({ mode: 'endless', difficulty, streak: score, resultId, shareUrl })
-    if (outcome === 'copied') showToast('共有に非対応の環境のため、テキストとURLをコピーしました')
-    else if (outcome === 'failed') showToast('共有に失敗しました。もう一度お試しください。')
+    const outcome = await shareResultViaWebShare({ mode: 'endless', difficulty, streak: score, resultId, shareUrl, locale })
+    if (outcome === 'copied') showToast(t.resultShare.webShareUnsupportedCopiedToast)
+    else if (outcome === 'failed') showToast(t.resultShare.webShareFailedToast)
   }
 
   return (
@@ -145,7 +146,7 @@ export function EndlessResultScreen({
       <div className="flex flex-col items-center gap-1">
         <p className="text-xs font-black tracking-[0.3em] text-white/40">ENDLESS RESULT</p>
         <p className={`text-lg font-black ${theme.textClass}`}>
-          {ENDLESS_DIFFICULTY_LABEL[difficulty]} <span className="text-xs font-black tracking-[0.2em] opacity-80">{theme.mood}</span>
+          {t.endlessPlay.difficultyLabels[difficulty]} <span className="text-xs font-black tracking-[0.2em] opacity-80">{theme.mood}</span>
         </p>
       </div>
 
@@ -169,7 +170,7 @@ export function EndlessResultScreen({
       */}
       {onChallengeSent && (
         <div className="flex w-full max-w-xs flex-col items-center gap-2">
-          <p className={`text-sm font-black tracking-widest ${theme.textClass}`}>{score}連続を超えろ</p>
+          <p className={`text-sm font-black tracking-widest ${theme.textClass}`}>{t.endlessPlay.surpassStreakLabel(score)}</p>
           <div className="relative w-full">
             <button
               onClick={() => {
@@ -179,7 +180,7 @@ export function EndlessResultScreen({
               disabled={challengeBusy}
               className="w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-sm font-black text-[#2a1200] shadow-[0_5px_0_0_rgba(154,52,18,0.8)] transition-transform active:translate-y-1 active:shadow-[0_1px_0_0_rgba(154,52,18,0.8)] disabled:opacity-60"
             >
-              {challengeBusy ? '挑戦状を作成中…' : '⚔️ この記録で挑戦状を送る'}
+              {challengeBusy ? t.resultShare.challengeCreatingLabel : t.endlessPlay.challengeThisRecordButton}
             </button>
             {/* item 100: ボタン本体の押下範囲と干渉しない位置（右上の外側）に、ごく小さな？アイコン。 */}
             <button
@@ -187,13 +188,13 @@ export function EndlessResultScreen({
                 sfx.uiTap()
                 setShowChallengeInfo(true)
               }}
-              aria-label="挑戦状とは？"
+              aria-label={t.resultShare.challengeInfoAriaLabel}
               className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-[#1a0e2e] text-[11px] font-black text-white/70 active:scale-90"
             >
               ？
             </button>
           </div>
-          {challengeError && <p className="text-[10px] font-bold text-white/50">挑戦状の作成に失敗しました。もう一度お試しください。</p>}
+          {challengeError && <p className="text-[10px] font-bold text-white/50">{t.resultShare.challengeCreateFailedToast}</p>}
         </div>
       )}
 
@@ -207,11 +208,11 @@ export function EndlessResultScreen({
           }}
           className="w-full rounded-2xl bg-black py-3 text-sm font-black text-white transition-transform active:scale-[0.98]"
         >
-          𝕏 結果をシェア{!hasPass && canRewardThisShare && ' ❤️+1'}
+          {t.resultShare.xShareButton}{!hasPass && canRewardThisShare && ' ❤️+1'}
         </button>
         {!hasPass && (
           <p className="text-[10px] font-bold text-white/40">
-            {canRewardThisShare ? `シェアで+1 Heart（本日あと${Math.max(0, shareRewardRemainingToday)}回）` : '本日のHeart報酬は受取済み'}
+            {canRewardThisShare ? t.resultShare.shareRewardRemainingLabel(Math.max(0, shareRewardRemainingToday)) : t.resultShare.shareRewardClaimedLabel}
           </p>
         )}
       </div>
@@ -224,7 +225,7 @@ export function EndlessResultScreen({
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white transition-transform active:scale-[0.98]"
         >
-          結果を共有
+          {t.resultShare.webShareButton}
         </button>
         {toast && <p className="anim-pop text-center text-xs font-bold text-amber-200/90">{toast}</p>}
       </div>
@@ -237,7 +238,7 @@ export function EndlessResultScreen({
           }}
           className={`w-full rounded-2xl py-3.5 text-lg font-black tracking-widest text-white transition-transform active:translate-y-1 ${theme.buttonGradientClass} ${theme.buttonShadowClass}`}
         >
-          もう一度
+          {t.endlessPlay.retryButton}
         </button>
         <button
           onClick={() => {
@@ -246,7 +247,7 @@ export function EndlessResultScreen({
           }}
           className="w-full rounded-2xl bg-white/10 py-2.5 text-base font-bold text-white active:scale-95"
         >
-          難易度を選ぶ
+          {t.endlessPlay.changeDifficultyButton}
         </button>
         <button
           onClick={() => {
@@ -255,7 +256,7 @@ export function EndlessResultScreen({
           }}
           className="w-full rounded-2xl bg-transparent py-2 text-sm font-bold text-white/50 active:scale-95"
         >
-          ホームへ戻る
+          {t.navChrome.homeAriaLabel}
         </button>
       </div>
 

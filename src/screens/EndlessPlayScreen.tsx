@@ -3,8 +3,9 @@ import type { ReactNode } from 'react'
 import { Challenge500TimerBar } from '../components/Challenge500TimerBar'
 import { QuitButton } from '../components/QuitButton'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
-import { ENDLESS_BEGINNER_BGM_STAGE_INDEX, ENDLESS_BEGINNER_PHASE, ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
+import { ENDLESS_BEGINNER_BGM_STAGE_INDEX, ENDLESS_BEGINNER_PHASE } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
+import { useLocale } from '../i18n/LocaleContext'
 import { usePreCountdown } from '../engine/usePreCountdown'
 import { shouldShowEndlessTimerBar, useEndlessGame, type EndlessFinishPayload, type EndlessQuestionOutcome } from '../engine/useEndlessGame'
 import { CHALLENGE500_QUESTION_MODULES } from '../questions/challenge500'
@@ -109,6 +110,7 @@ function finalBgmIntensity(streak: number): number {
 type Phase = 'rule' | 'countdown' | 'playing'
 
 export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false, replayQuestions, targetStreak, battleHud, onStreakChange }: Props) {
+  const { t } = useLocale()
   const { snapshot, start, handleResult } = useEndlessGame(difficulty, onFinish, { qaMode, replayQuestions, targetStreak })
 
   useEffect(() => {
@@ -229,7 +231,7 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
         <QuitButton onQuit={onQuit} />
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <p className={`text-xs font-black tracking-[0.3em] ${theme.textClass}`}>
-            ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[difficulty]}
+            ENDLESS ・ {t.endlessPlay.difficultyLabels[difficulty]}
           </p>
           <p key={countdownValue ?? 'go'} className={`anim-pop text-8xl font-black text-white ${theme.glowClass}`}>
             {countdownValue ?? 'GO'}
@@ -247,7 +249,7 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
 
       <div className="relative z-10 flex items-start justify-between px-5 pt-3 pb-1">
         <p className={`text-[10px] font-bold tracking-widest ${theme.textClass}`}>
-          ENDLESS ・ {ENDLESS_DIFFICULTY_LABEL[difficulty]} ・ {theme.mood}
+          ENDLESS ・ {t.endlessPlay.difficultyLabels[difficulty]} ・ {theme.mood}
         </p>
         <div className="text-right">
           <p className="text-[10px] font-bold tracking-widest text-white/50">
@@ -264,7 +266,7 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
               const remainingToWin = targetStreak + 1 - snapshot.state.streak
               if (remainingToWin === 2) return <p className="text-[10px] font-black text-white/50">DRAW LINE</p>
               if (remainingToWin === 1) return <p className="text-[10px] font-black text-amber-300">WIN QUESTION</p>
-              if (remainingToWin === 5 || remainingToWin === 3) return <p className="text-[10px] font-black text-amber-200/80">あと{remainingToWin}</p>
+              if (remainingToWin === 5 || remainingToWin === 3) return <p className="text-[10px] font-black text-amber-200/80">{t.endlessPlay.remainingToWinLabel(remainingToWin)}</p>
               return null
             })()}
         </div>

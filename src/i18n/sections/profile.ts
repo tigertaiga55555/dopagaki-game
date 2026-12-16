@@ -13,6 +13,12 @@ export interface ProfileDict {
   noTitleEquipped: string
   /** この領域の確認モーダル・編集画面バックボタンで共有する「キャンセル」。 */
   cancelButton: string
+  /**
+   * [i18n再監査ラウンド] ProfileEditScreenのアイコン選択で使う5カテゴリの見出し。
+   * config/profileConfig.ts ICON_CATEGORIESのidをキーにする(idは既存avatar.iconIdの
+   * 互換性に影響しないため不変、labelだけをこちらの辞書から取る)。
+   */
+  iconCategoryLabels: Record<'neon' | 'face' | 'animal' | 'game' | 'fx', string>
 
   /** ProfileScreen/FriendProfileScreenで共有する統計ラベル群。 */
   stats: {

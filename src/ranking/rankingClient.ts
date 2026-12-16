@@ -47,6 +47,8 @@ export interface RankingProfileDto {
   nickname: string | null
   avatarJson: string | null
   equippedTitleId: string | null
+  /** [称号3つ表示ラウンド] サブ1/サブ2。hasDopaPassがfalseの間は常に[null, null]（サーバー側で検証済み）。 */
+  subTitleIds: [string | null, string | null]
   hasDopaPass: boolean
   /** [国・地域設定ラウンド] 自己申告のISO 3166-1 alpha-2コード。未設定はnull。 */
   countryCode: string | null

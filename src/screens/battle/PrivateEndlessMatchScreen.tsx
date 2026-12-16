@@ -4,6 +4,7 @@ import { connectToBattleRoom, type BattleSocket } from '../../battle/battleClien
 import { EndlessPlayScreen } from '../EndlessPlayScreen'
 import type { EndlessFinishPayload } from '../../engine/useEndlessGame'
 import type { EndlessBattleFinishResult, BattleOpponentProfile } from '../../battle/types'
+import { useLocale } from '../../i18n/LocaleContext'
 import { sfx } from '../../utils/sound'
 import type { ChallengeProblemSetItem, EndlessDifficulty } from '../../types'
 
@@ -18,8 +19,6 @@ interface Props {
 }
 
 type Phase = 'connecting' | 'lobby' | 'countdown' | 'playing' | 'waitingOpponent' | 'result'
-
-const DIFFICULTY_LABEL: Record<EndlessDifficulty, string> = { beginner: '初級', intermediate: '中級', advanced: '上級' }
 
 /**
  * 次フェーズ（DOPA PASS基盤ラウンド、item 15/16 PRIVATE ROOM ENDLESS）: PRIVATE ROOMの
@@ -42,6 +41,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
   const [finishResult, setFinishResult] = useState<{ result: EndlessBattleFinishResult; viewerIsPlayerA: boolean } | null>(null)
 
   const socketRef = useRef<BattleSocket | null>(null)
+  const { t } = useLocale()
 
   useEffect(() => {
     const socket = connectToBattleRoom(
@@ -145,7 +145,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
           }}
           className="w-full max-w-xs rounded-2xl bg-gradient-to-b from-fuchsia-500 to-purple-600 py-4 text-base font-black tracking-widest text-white active:scale-95"
         >
-          ロビーへ戻る
+          {t.battleShared.endlessBackToLobbyButton}
         </button>
       </div>
     )
@@ -154,9 +154,9 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
   if (phase === 'waitingOpponent') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-bold text-white/60">あなたの記録</p>
+        <p className="text-sm font-bold text-white/60">{t.battleShared.yourRecordLabel}</p>
         <p className="text-5xl font-black text-white">{myFinalStreak} STREAK</p>
-        <p className="text-sm font-bold text-white/40">相手の結果を待っています…</p>
+        <p className="text-sm font-bold text-white/40">{t.battleShared.waitingOpponentResultLabel}</p>
       </div>
     )
   }
@@ -169,7 +169,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
           <p className="text-2xl font-black tabular-nums text-rose-300">{opponentStreak}</p>
         </div>
         {opponentUnstable && (
-          <span className="rounded-full bg-amber-500/90 px-2 py-0.5 text-[9px] font-bold text-black">相手との接続が不安定です</span>
+          <span className="rounded-full bg-amber-500/90 px-2 py-0.5 text-[9px] font-bold text-black">{t.battleShared.opponentUnstableBadge}</span>
         )}
       </div>
     )
@@ -194,7 +194,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
           <p className="text-2xl font-black text-fuchsia-400">VS</p>
           <PlayerVsCard profile={opponent} label="RIVAL" />
         </div>
-        <p className="text-xs font-bold text-white/40">ENDLESS ・ {DIFFICULTY_LABEL[endlessDifficulty]}</p>
+        <p className="text-xs font-bold text-white/40">ENDLESS ・ {t.endlessPlay.difficultyLabels[endlessDifficulty]}</p>
         <div className="flex h-16 items-center justify-center">
           <p
             className={`text-5xl font-black tracking-[0.3em] text-white transition-opacity duration-200 ${
@@ -211,7 +211,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
   // 'connecting' | 'lobby'
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-      <PlayerVsCard profile={opponent} label="対戦相手" />
+      <PlayerVsCard profile={opponent} label={t.battleShared.opponentPlaceholderLabel} />
       {!iAmReady ? (
         <button
           onClick={() => {
@@ -223,7 +223,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
           READY
         </button>
       ) : (
-        <p className="text-xs font-bold text-white/40">相手のREADYを待っています…</p>
+        <p className="text-xs font-bold text-white/40">{t.battleShared.waitingOpponentReadyLabel}</p>
       )}
       <button
         onClick={() => {
@@ -232,7 +232,7 @@ export function PrivateEndlessMatchScreen({ matchId, endlessDifficulty, playerId
         }}
         className="text-xs font-bold text-white/30"
       >
-        やめる
+        {t.battleShared.quitButton}
       </button>
     </div>
   )

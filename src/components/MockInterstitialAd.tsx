@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocale } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -14,6 +15,7 @@ const CLOSE_DELAY_MS = 2000
  * だけが目的。閉じるボタンは一定時間後に出す（実際のインタースティシャルの挙動に寄せる）。
  */
 export function MockInterstitialAd({ onClose }: Props) {
+  const { t } = useLocale()
   const [canClose, setCanClose] = useState(false)
 
   useEffect(() => {
@@ -23,8 +25,8 @@ export function MockInterstitialAd({ onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black px-6 text-center">
-      <p className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">広告（QAモック）</p>
-      <p className="mb-8 text-2xl font-black text-white/70">インタースティシャル</p>
+      <p className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">{t.mockAd.label}</p>
+      <p className="mb-8 text-2xl font-black text-white/70">{t.mockAd.interstitialTitle}</p>
       {canClose ? (
         <button
           onClick={() => {
@@ -33,10 +35,10 @@ export function MockInterstitialAd({ onClose }: Props) {
           }}
           className="rounded-2xl bg-white/10 px-8 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.common.close}
         </button>
       ) : (
-        <p className="text-xs font-bold text-white/30">少々お待ちください…</p>
+        <p className="text-xs font-bold text-white/30">{t.mockAd.pleaseWaitLabel}</p>
       )}
     </div>
   )

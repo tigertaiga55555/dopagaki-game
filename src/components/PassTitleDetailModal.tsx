@@ -1,4 +1,5 @@
 import type { PassTitleDef } from '../config/passTitles'
+import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
  * （68/68 Achievement完了率には一切カウントしない、という設計を文言でも明示する）。
  */
 export function PassTitleDetailModal({ title, onClose, zIndexClassName = 'z-[90]' }: Props) {
+  const t = useT()
+  const resolved = (t.passTitleText as Record<string, { name: string; description: string } | undefined>)[title.id]
   return (
     <div className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-black/70 px-6`} onClick={onClose}>
       <div
@@ -26,11 +29,11 @@ export function PassTitleDetailModal({ title, onClose, zIndexClassName = 'z-[90]
         onClick={(event) => event.stopPropagation()}
       >
         <p className="mx-auto mb-2 inline-block rounded-full border border-amber-400/60 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-amber-300">
-          PASS限定
+          {t.titleChrome.passOnlyBadge}
         </p>
-        <h2 className="mb-1 text-lg font-black text-amber-200">{title.name}</h2>
-        <p className="mb-4 text-xs leading-relaxed text-white/50">{title.description}</p>
-        <p className="mb-5 text-xs font-black text-amber-300">永久保持（68/68 実績完了率にはカウントされません）</p>
+        <h2 className="mb-1 text-lg font-black text-amber-200">{resolved?.name ?? title.name}</h2>
+        <p className="mb-4 text-xs leading-relaxed text-white/50">{resolved?.description ?? title.description}</p>
+        <p className="mb-5 text-xs font-black text-amber-300">{t.titleChrome.passTitlePermanentNote}</p>
 
         <button
           onClick={() => {
@@ -39,7 +42,7 @@ export function PassTitleDetailModal({ title, onClose, zIndexClassName = 'z-[90]
           }}
           className="w-full rounded-2xl bg-white/10 py-3 text-sm font-black text-white active:scale-95"
         >
-          閉じる
+          {t.heart.closeButton}
         </button>
       </div>
     </div>
