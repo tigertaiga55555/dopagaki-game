@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
+import { useInputGateReady } from './useInputGateReady'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 const CARD_ICONS = ['🎬', '🎵', '🎮', '🍿', '✨', '🎧', '📸', '🎨']
@@ -32,11 +35,13 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { cards } = spec.data as { cards: string[] }
+  const t = useT()
   const [cardIndex, setCardIndex] = useState(0)
   const [flying, setFlying] = useState(false)
   const cardIndexRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
+  const ready = useInputGateReady()
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -58,11 +63,11 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   function handlePointerDown(e: ReactPointerEvent) {
-    if (doneRef.current || flying) return
+    if (!ready || doneRef.current || flying) return
     dragStartRef.current = { x: e.clientX, y: e.clientY }
   }
   function handlePointerUp(e: ReactPointerEvent) {
-    if (doneRef.current || flying || !dragStartRef.current) return
+    if (!ready || doneRef.current || flying || !dragStartRef.current) return
     const dx = e.clientX - dragStartRef.current.x
     const dy = e.clientY - dragStartRef.current.y
     dragStartRef.current = null
@@ -104,7 +109,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       }}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-5"
     >
-      <p className="text-2xl font-black text-white">↑ 上に3回スワイプ！</p>
+      <p className="text-2xl font-black text-white">{t.questionTextTop.shortVideoSwipe.instruction}</p>
       <div
         className="flex h-52 w-36 flex-col items-center justify-center gap-2 rounded-2xl bg-white/10 text-7xl"
         style={{
@@ -115,7 +120,9 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       >
         {cards[cardIndex]}
       </div>
-      <p className="text-lg font-black text-amber-200/90">{remaining > 0 ? `あと${remaining}回` : '完了！'}</p>
+      <p className="text-lg font-black text-amber-200/90">
+        {remaining > 0 ? t.questionTextTop.shortVideoSwipe.remainingCount(remaining) : t.questionTextTop.shortVideoSwipe.done}
+      </p>
     </div>
   )
 }

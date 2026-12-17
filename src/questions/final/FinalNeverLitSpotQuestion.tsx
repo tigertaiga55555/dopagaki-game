@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { shuffle } from '../../engine/random'
@@ -25,6 +26,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { lightSequence, target } = spec.data as { lightSequence: number[]; target: number }
   const [litIndex, setLitIndex] = useState(-1)
   const [revealDone, setRevealDone] = useState(false)
@@ -67,7 +69,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={revealDone ? '光らなかった場所を\n押せ！' : '光る場所を覚えろ！'}>
+    <QuestionShell instruction={revealDone ? t.questionTextFinalA.neverLitSpot.answer : t.questionTextFinalA.neverLitSpot.memorize}>
       <div className="grid grid-cols-3 gap-3">
         {[0, 1, 2, 3, 4].map((id) => (
           <button

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
@@ -33,10 +35,11 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { goal } = spec.data as { goal: { x: number; y: number } }
+  const t = useT()
   const [pos, setPos] = useState(START_POS)
   const [dragging, setDragging] = useState(false)
   const [landed, setLanded] = useState<'success' | 'fail' | null>(null)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const containerRef = useRef<HTMLDivElement>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
@@ -82,7 +85,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'丸をゴールへ\n運べ！'}>
+    <QuestionShell instruction={t.questionTextTop.dragGoal.instruction}>
       <div ref={containerRef} className="relative h-64 w-full max-w-xs touch-none select-none">
         <div
           className="absolute flex items-center justify-center rounded-2xl border-4 border-dashed border-emerald-300/70 bg-emerald-500/15 text-xs font-black text-emerald-200"

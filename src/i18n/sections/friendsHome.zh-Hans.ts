@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeZhHans: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: '你的好友代码',
+  shareCodeNote: '把这个代码告诉朋友，让他们添加你',
+  addByCodeLabel: '用代码添加好友',
+  roomCodePlaceholder: '例: AB23CD',
+  sendRequestButton: '申请',
+  alreadyFriendsMessage: '已经成为好友了！',
+  requestSentMessage: '已发送申请',
+  incomingRequestsLabel: (count) => `收到的申请（${count}）`,
+  acceptButton: '接受',
+  rejectButton: '拒绝',
+  friendsLabel: (count) => `好友（${count}）`,
+  noFriendsLabel: '还没有好友',
+  profileButton: '个人资料',
+  invitedSentToast: (nickname) => `已向${nickname}发送邀请`,
+  inviteButtonLabels:   {
+    locked: '🔒 邀请加入房间',
+    invited: '已邀请',
+    sending: '发送中…',
+    inviteToRoom: '邀请加入房间',
+    createAndInvite: '创建房间并邀请',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: '未找到该好友代码',
+    self_request: '无法向自己申请',
+    already_friends: '已经是好友',
+    already_pending: '已经申请过了',
+    not_configured: '目前无法使用此功能',
+  },
+  defaultSendRequestError: '申请发送失败',
+  inviteErrorReasons:   {
+    not_friends: '无法向非好友发送邀请',
+    already_member: '对方已是该房间成员',
+    room_closed: '该房间已结束',
+    full: '房间已满',
+    self_invite: '无法邀请自己',
+    not_configured: '邀请发送失败，请重试。',
+  },
+}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
@@ -32,8 +34,9 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { targetIndex, preDelayMs } = spec.data as { targetIndex: number; preDelayMs: number }
+  const t = useT()
   const [appeared, setAppeared] = useState(false)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const appearedAtRef = useRef<number | null>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
@@ -77,7 +80,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'出てきた丸を\n押せ！'}>
+    <QuestionShell instruction={t.questionTextTop.popTarget.instruction}>
       <div className="relative h-56 w-full max-w-xs">
         {SLOTS.map((slot, i) => (
           <button

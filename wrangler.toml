@@ -1,0 +1,166 @@
+name = "dopagaki-game"
+compatibility_date = "2026-10-21"
+main = "src/worker/index.ts"
+
+[vars]
+# iOS化・認証基盤ラウンド（設計書§9）: Worker実行時に「Production環境かどうか」を
+# 判定するための非シークレット変数。vite.config.tsのisProductionBuild()はクライアント
+# バンドル側の判定（ビルド時にWORKERS_CI_BRANCHを見る）であり、Workerランタイム側には
+# 対応する判定手段が無かったため追加した。QA専用のDOPA PASS付与エンドポイント
+# （/api/dev/grant-pass）はこの値が"preview"の時だけ動作する——本番用のwrangler.toml
+# 環境（将来CEOが追加する際）がこの値を"production"等へ変えるか省略するだけで、
+# 既存の確認用コードをそのまま残してもProductionでは到達不能になる。
+ENVIRONMENT = "preview"
+# Phase 9（セキュリティ強化ラウンド、item 6）: PreviewはApp Store Sandboxでの検証に使うため
+# Sandboxトランザクションの受理を明示的に許可する。本番用wrangler.toml環境（将来CEOが追加する
+# 際）はこの変数を省略すること——未設定時はappleIap.tsがSandboxトランザクションを拒否する。
+APPLE_IAP_ALLOW_SANDBOX = "true"
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+# ASSETSバインディング（次フェーズ、item 82）: Workerのfetchハンドラから、静的アセット
+# （SPA本体）への配信を明示的に呼び出せるようにする。/s/:idをrun_worker_firstへ追加した
+# ことで、Workerが自分で「クローラーでなければ普段通りSPAを返す」判断をしなければ
+# ならなくなったため必要（env.ASSETS.fetch(request)、worker/index.ts参照）。
+binding = "ASSETS"
+# Ver.6 Phase 5.1（Challengeバックエンド基盤）: /api/* だけをWorkerスクリプトへ渡す。
+# これ以外の全パス（既存のSPA本体）は従来どおり静的アセット優先のまま、一切挙動を変えない。
+#
+# 次フェーズ（ゲーム機能クローズラウンド、item 82）: /s/*（X結果シェアURL）もここへ追加した。
+# X等のリンクプレビュー用クローラーにだけ、OGPカード（og:title/description/image、
+# 実際のDOPA%/STREAK入り）をWorker側で返すため——/api/*以外は元々Workerを一切経由せず
+# 静的配信だけで完結していたため、この1行を追加しない限りクローラーへ出し分ける方法が無かった。
+# 実際の人間のブラウザは、Worker内でクローラー判定に外れた場合にenv.ASSETS.fetch(request)へ
+# フォールスルーすることで、従来と全く同じ完全なSPA体験（ResultShareLandingScreen.tsx・
+# resolveShareLandingDestination()の差し込み点つき）を引き続き受け取る——挙動は変えない。
+#
+# 次フェーズ（item 90-92）: /challenge/*も同じ理由で追加した。/challenge/:id（挑戦状の
+# OGPカード・動的画像）・/s/:id/image.png・/challenge/:id/image.png（いずれも動的og:image
+# PNG）をWorker側で返すため。ChallengeReceiveScreen.tsx（既存のSPA本体・Challenge機能
+# そのもの）は一切変更していない——クローラー以外は従来通りenv.ASSETS.fetchへフォールスルー。
+#
+# 次フェーズ（iOS化ラウンド、作業B-3、Universal Links準備）: /.well-known/apple-app-site-
+# associationも追加した。Appleの要件でこのパスはContent-Type: application/jsonで、拡張子
+# 無しのまま返す必要があり、静的アセット配信（Cloudflare Assetsの既定の拡張子無しファイルの
+# Content-Type推定）に委ねず、Worker側で明示的にヘッダーを制御するため（worker/index.ts参照）。
+run_worker_first = ["/api/*", "/s/*", "/challenge/*", "/.well-known/apple-app-site-association", "/legal/privacy", "/legal/terms", "/support"]
+
+[previews]
+
+# Ver.6 Phase 5.2（Challenge機能完成・バグ修正）: Challengeバックエンド用D1データベース
+# （Preview専用、Productionとは完全に分離した名前・バインディング）。
+#
+# 重要: このファイルに[previews]テーブルが存在する場合、`wrangler preview`は
+# トップレベルの[[d1_databases]]を一切継承しない（wrangler本体の仕様。
+# "Assets, compatibility settings, migrations, and placement stay at the top
+# level"だが、D1などのbindingはpreviewsブロックに明示しないとPreview Workerへ
+# 渡らない）。そのため、GitHub Actions（.github/workflows/cloudflare-preview-ver6.yml）
+# は、Preview D1データベース作成直後に[[previews.d1_databases]]ブロックを
+# このファイルのコピーへ一時的に追記してから`wrangler preview`を実行する
+# （database_idはCI実行ごとに動的取得し、このリポジトリには固定で書き込まない）。
+#
+# [[previews.d1_databases]]
+# binding = "CHALLENGE_DB"
+# database_name = "dopagaki-challenges-preview"
+# database_id = "<CI実行時にCloudflare D1 REST APIから取得した値>"
+
+# Ver.6 Phase 6（1対1リアルタイム対戦）: Durable Object（Matchmaker・BattleRoom）。
+# D1と異なりCloudflare API経由での事前作成は不要（class_nameをexportしてmigrationsタグを
+# 付けるだけで、wrangler preview/deploy時に自動的にプロビジョニングされる）。
+# ただし[previews]テーブルが存在する場合、トップレベルのbindingはここでも継承されない
+# （D1と同じ既知の挙動）ため、previews.durable_objects.bindingsにも明示的に複製する。
+[[durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+
+[[durable_objects.bindings]]
+name = "BATTLE_ROOM"
+class_name = "BattleRoom"
+
+# 次フェーズ（DOPA PASS基盤ラウンド、item 15 PRIVATE ROOM）: ロビーを管理する新規Durable Object。
+[[durable_objects.bindings]]
+name = "PRIVATE_ROOM"
+class_name = "PrivateRoom"
+
+# 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 28）: プレゼンス（ONLINE/PLAYING）を管理する
+# 単一グローバルDurable Object（Matchmakerと同じidFromName('global')パターン）。
+[[durable_objects.bindings]]
+name = "PRESENCE_HUB"
+class_name = "PresenceHub"
+
+[[previews.durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+
+[[previews.durable_objects.bindings]]
+name = "BATTLE_ROOM"
+class_name = "BattleRoom"
+
+[[previews.durable_objects.bindings]]
+name = "PRIVATE_ROOM"
+class_name = "PrivateRoom"
+
+[[previews.durable_objects.bindings]]
+name = "PRESENCE_HUB"
+class_name = "PresenceHub"
+
+# [本番準備ラウンド] iOS版Ver.6専用の独立した本番環境。既存Web版Ver.5（dopagakigame.com）の
+# デプロイとは完全に別物——このリポジトリのwrangler.tomlにはVer.5の設定自体が元々
+# 存在せず（Ver.5は別のデプロイ経路で運用されている）、このブロックを追加してもVer.5には
+# 一切影響しない。名前（dopagaki-game-production）・D1（dopagaki-challenges-production）
+# いずれも、Preview（"dopagaki-game"トップレベル名＋"ver6" wrangler preview名、
+# "dopagaki-challenges-preview"）と明確に別の識別子にしてある。
+#
+# [previews]セクションの先例どおり、環境固有のbinding（vars/durable_objects/d1_databases）
+# だけをここに複製する——assets/compatibility_date/migrationsはCloudflare公式ドキュメント
+# （上記[previews]コメント参照）どおりトップレベルのみで、環境ごとの複製は不要。
+[env.ios_production]
+name = "dopagaki-game-production"
+
+[env.ios_production.vars]
+# Phase 9の設計どおり、Production環境ではAPPLE_IAP_ALLOW_SANDBOXを一切定義しない
+# （未設定時はappleIap.tsがSandboxトランザクションを拒否する、既存の安全側デフォルト）。
+# App Store審査担当者がSandboxアカウントで購入テストを行う際は、CEOが審査期間中だけ
+# 一時的にWorker Secretとして`APPLE_IAP_ALLOW_SANDBOX=true`を設定し、承認後に速やかに
+# 削除する運用とする（最終報告に手順を明記）。
+ENVIRONMENT = "production"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "BATTLE_ROOM"
+class_name = "BattleRoom"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "PRIVATE_ROOM"
+class_name = "PrivateRoom"
+
+[[env.ios_production.durable_objects.bindings]]
+name = "PRESENCE_HUB"
+class_name = "PresenceHub"
+
+# database_idはCI実行時にCloudflare D1 REST APIから動的取得し、このリポジトリには
+# 固定で書き込まない（[previews.d1_databases]の先例と同じ方針）。
+#
+# [[env.ios_production.d1_databases]]
+# binding = "CHALLENGE_DB"
+# database_name = "dopagaki-challenges-production"
+# database_id = "<CI実行時にCloudflare D1 REST APIから取得した値>"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Matchmaker", "BattleRoom"]
+
+# 新しいDurable Objectクラスを既存タグ（v1）へ後から混ぜることはCloudflareが許可しないため、
+# 専用の新しいタグを追加する。
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["PrivateRoom"]
+
+# 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 28）: 同じ理由でPresenceHubも専用の新タグ。
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["PresenceHub"]

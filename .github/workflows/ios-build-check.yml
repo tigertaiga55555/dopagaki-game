@@ -1,0 +1,41 @@
+name: iOS Unsigned Build Check
+
+# iOS化・認証基盤ラウンド: Capacitor 9 + Node 24 + Xcode + SPM + iOS SDKの組み合わせが
+# 実際にビルドできることを、署名・証明書・App Store Connect関連のSecretsを一切使わずに
+# 確認するためだけのワークフロー。ios-testflight.yml（署名・TestFlightアップロードまで
+# 行う、6つのSecretsが揃うまでスキップする）とは完全に独立しており、このワークフローは
+# 常に（Secrets無しでも）実行できる。CODE_SIGNING_ALLOWED=NOでシミュレータ向けにビルド
+# するだけなので、実機配布可能なipaは生成しない——あくまで「ビルド自体が壊れていないか」の
+# 疎通確認。
+on:
+  workflow_dispatch: {}
+
+jobs:
+  unsigned-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Show available Xcode versions
+        run: ls /Applications | grep Xcode
+
+      - name: Unsigned debug build for iOS Simulator (no certificates required)
+        working-directory: ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build

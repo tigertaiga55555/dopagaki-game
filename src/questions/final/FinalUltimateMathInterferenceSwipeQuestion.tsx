@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { randInt, pick } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { sfx } from '../../utils/sound'
+import { useInputGateReady } from '../useInputGateReady'
+import { useQuestionStartRef } from '../useQuestionStartRef'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const DIRECTIONS = [
@@ -51,15 +54,17 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     required: number
   }
   const target = dirById(direction).opposite
+  const t = useT()
   const [swipedCount, setSwipedCount] = useState(0)
   const [flying, setFlying] = useState(false)
   const swipedCountRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ready = useInputGateReady()
 
   useEffect(() => {
     failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
@@ -76,12 +81,12 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   function handlePointerDown(e: ReactPointerEvent) {
-    if (guardRef.current!.isResolved || flying) return
+    if (!ready || guardRef.current!.isResolved || flying) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragStartRef.current = { x: e.clientX, y: e.clientY }
   }
   function handlePointerUp(e: ReactPointerEvent) {
-    if (guardRef.current!.isResolved || flying || !dragStartRef.current) return
+    if (!ready || guardRef.current!.isResolved || flying || !dragStartRef.current) return
     const dx = e.clientX - dragStartRef.current.x
     const dy = e.clientY - dragStartRef.current.y
     dragStartRef.current = null
@@ -122,12 +127,12 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-4 px-6 text-center"
     >
       <p className="whitespace-pre-line text-2xl font-black leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
-        文字は無視！{'\n'}矢印と逆方向へ{'\n'}答えの回数スワイプ！
+        {t.questionTextFinalB.ultimateMathInterferenceSwipe.instruction}
       </p>
       <p className="text-xl font-black text-white/70">
         {a} ＋ {b} ＝ ？
       </p>
-      <p className="text-lg font-black text-white/40">{dirById(wordDirId).word}</p>
+      <p className="text-lg font-black text-white/40">{t.questionTextFinalB.ultimateMathInterferenceSwipe.directionWord[wordDirId]}</p>
       <div
         className="flex h-32 w-32 items-center justify-center rounded-3xl bg-white/10 text-7xl font-black text-white"
         style={{
@@ -138,7 +143,9 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       >
         {dirById(direction).arrow}
       </div>
-      <p className="text-lg font-black text-amber-200/90">{remaining > 0 ? `あと${remaining}回` : '完了！'}</p>
+      <p className="text-lg font-black text-amber-200/90">
+        {remaining > 0 ? t.questionTextFinalB.ultimateMathInterferenceSwipe.remainingLabel(remaining) : t.questionTextFinalB.ultimateMathInterferenceSwipe.doneLabel}
+      </p>
     </div>
   )
 }

@@ -1,4 +1,7 @@
 import { getBottomStatusLine, getResultCardVariant } from '../components/ResultCard'
+import { renderCrimeRecord, renderResultComment } from '../engine/resultTextRender'
+import { DICTIONARIES } from '../i18n/LocaleContext'
+import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 import type { FinalResultV4 } from '../types'
 
 /**
@@ -37,8 +40,11 @@ const PAGE_BG = '#0b0620'
 type Variant = 'normal' | 'overdrive' | 'max'
 
 function getVariantId(result: FinalResultV4): Variant {
-  const { isOverdrive, isMax } = getResultCardVariant(result)
-  if (isMax) return 'max'
+  // Ver.6 Phase 1: isMax単体ではなくisPremium（200%ちょうど／300-400チェックポイント終了／
+  // 500%完全クリアの3者共通）を使う。視覚的な豪華さ（ゴールド装飾）は共有し、
+  // ヘッダー文言だけをbuildContent側でtier別に出し分ける。
+  const { isOverdrive, isPremium } = getResultCardVariant(result)
+  if (isPremium) return 'max'
   if (isOverdrive) return 'overdrive'
   return 'normal'
 }
@@ -244,34 +250,39 @@ interface CardContent {
   commentLines: string[]
 }
 
-function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4): CardContent {
+function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4, locale: LocaleCode): CardContent {
   const variant = getVariantId(result)
-  const { isFinalTrial, isMax, isOverdrive } = getResultCardVariant(result)
+  const { isFinalTrial, isMax, isOverdrive, isChallenge500Progress, isChallenge500Clear, isPremium } = getResultCardVariant(result)
 
-  const headerText = isMax
-    ? '🏆 PERFECT CLEAR!! 🏆'
-    : isFinalTrial
-      ? '⚡ FINAL DOPA TRIAL ⚡'
-      : isOverdrive
-        ? '⚡ DOPA OVERDRIVE ⚡'
-        : 'ドパガキゲーム'
-  const headerColor = isMax ? '#ffffff' : isOverdrive ? '#fcd34d' : '#f0abfc'
-  const headerSize = isMax ? 14 : 12
+  const headerText = isChallenge500Clear
+    ? '🏆 DOPA 500% ABSOLUTE CLEAR 🏆'
+    : isChallenge500Progress
+      ? '⚡ 限界突破チャレンジ ⚡'
+      : isMax
+        ? '🏆 PERFECT CLEAR!! 🏆'
+        : isFinalTrial
+          ? '⚡ FINAL DOPA TRIAL ⚡'
+          : isOverdrive
+            ? '⚡ DOPA OVERDRIVE ⚡'
+            : gameDisplayName(locale)
+  const headerColor = isPremium ? '#ffffff' : isOverdrive ? '#fcd34d' : '#f0abfc'
+  const headerSize = isPremium ? 14 : 12
 
   const percentColor = isOverdrive ? '#fcd34d' : result.percent >= 100 ? '#fde68a' : '#ffffff'
-  const percentGlow = isMax ? 'rgba(250,204,21,0.9)' : 'rgba(217,70,239,0.5)'
+  const percentGlow = isPremium ? 'rgba(250,204,21,0.9)' : 'rgba(217,70,239,0.5)'
   const typeColor = isOverdrive ? '#fde68a' : '#f0abfc'
 
   const crimeInnerWidth = CONTENT_WIDTH - 24 // p-3(12px)*2
   ctx.font = font(400, 12)
   const crimeLines: CrimeLine[] = []
-  for (const raw of result.crimeRecords) {
+  for (const entry of result.crimeRecords) {
+    const raw = renderCrimeRecord(entry, DICTIONARIES[locale].crimeRecord)
     const wrapped = wrapTextForCanvas(ctx, raw, crimeInnerWidth - 14) // "・"ぶんの幅を差し引く
     wrapped.forEach((line, i) => crimeLines.push({ text: line, bullet: i === 0 }))
   }
 
   ctx.font = font(700, 14)
-  const commentLines = wrapTextForCanvas(ctx, `「${result.comment}」`, CONTENT_WIDTH)
+  const commentLines = wrapTextForCanvas(ctx, `「${renderResultComment(result.comment, DICTIONARIES[locale].resultComment)}」`, CONTENT_WIDTH)
 
   return { variant, headerText, headerColor, headerSize, percentColor, percentGlow, typeColor, crimeLines, commentLines }
 }
@@ -338,6 +349,23 @@ function layoutCard(
       drawCenteredText(
         ctx,
         `FINAL DOPA TRIAL ${result.finalTrial.trialsCleared} / 16`,
+        centerX,
+        cardTop + cursor,
+        900,
+        14,
+        'rgba(255,255,255,0.7)',
+        0.5,
+      )
+    }
+  }
+
+  // Ver.6 Phase 1: 限界突破チャレンジ（200〜500%）の進捗（チェックポイント or 完全クリア）
+  if (result.challenge500) {
+    cursor += 6 + 14
+    if (draw) {
+      drawCenteredText(
+        ctx,
+        result.challenge500.cleared ? 'CHALLENGE COMPLETE' : `CHECKPOINT ${result.challenge500.floor}%`,
         centerX,
         cardTop + cursor,
         900,
@@ -546,14 +574,14 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
  * foreignObject）を一切経由しない。ライブ画面のResultScreen/ResultCardには一切触れない
  * （このファイルはそれらを読み込むが、描画は完全に独立している）。
  */
-export async function renderResultSharePng(result: FinalResultV4): Promise<Blob> {
+export async function renderResultSharePng(result: FinalResultV4, locale: LocaleCode = 'ja'): Promise<Blob> {
   const pixelRatio = typeof window !== 'undefined' ? Math.min(3, Math.max(2, window.devicePixelRatio || 1)) : 2
 
   const measureCanvas = document.createElement('canvas')
   const measureCtx = measureCanvas.getContext('2d')
   if (!measureCtx) throw new Error('Canvas 2D contextの取得に失敗しました')
 
-  const content = buildContent(measureCtx, result)
+  const content = buildContent(measureCtx, result, locale)
   const variant = getVariantId(result)
   const margin = getOuterMargin(variant)
   const { height: cardHeight, crimeBoxRange } = layoutCard(measureCtx, result, content, 'measure', 0, 0)

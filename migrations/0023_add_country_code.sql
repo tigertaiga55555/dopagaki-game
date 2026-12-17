@@ -1,0 +1,23 @@
+-- [国・地域設定ラウンド] CEO指示「プロフィールの国・地域設定」。ISO 3166-1 alpha-2の
+-- 2文字コード(例: 'JP')をNULL許容で保存する。プレイヤー自身の自己申告であり、
+-- GPS/IPアドレスによる検出は行わない(CEO指示)——既存のnickname/avatar_json/
+-- equipped_title_idと全く同じ「クライアントが自発的にアップロードした時点の
+-- スナップショット」方式で扱う(has_dopa_passのようなサーバー権威の検証は不要——
+-- 国・地域に「偽装すると実害が出る」種類の価値は無いため)。
+--
+-- player_public_profiles: フレンド一覧・フレンドの公開プロフィール・世界対戦の
+-- 対戦相手紹介等で参照される(worker/friendsRepository.ts)。
+--
+-- ranking_best: ソロ系4カテゴリ(maxDopaPercent/endlessBeginner/endlessIntermediate/
+-- endlessAdvanced)はnickname/avatar_json/equipped_title_idと同様、提出時点の
+-- スナップショットをこのテーブル自身に持つ(player_public_profilesへのJOINには
+-- 依存しない設計、worker/rankingRepository.tsのコメント参照)ため、ランキング一覧に
+-- 国旗を出すには独立してこちらにも列が必要。世界対戦系2カテゴリ
+-- (worldBattleWins/worldBattleMaxStreak)はplayer_battle_stats→player_public_profiles
+-- のJOINで表示しているため、player_public_profiles側の列だけで足りる。
+--
+-- CHECK制約を増やさない単純なADD COLUMNのため、0010/0021と同じ理由でテーブル再作成は
+-- 不要。既存行は全てNULL(未設定)のままになるが、次回の自己ベスト更新/プロフィール同期で
+-- 自然に埋まる(既存のhas_dopa_pass追加と同じ経過措置)。
+ALTER TABLE player_public_profiles ADD COLUMN country_code TEXT;
+ALTER TABLE ranking_best ADD COLUMN country_code TEXT;

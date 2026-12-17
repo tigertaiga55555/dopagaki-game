@@ -1,4 +1,5 @@
 import { MILESTONE_TEXT } from '../config/messagesV4'
+import { useLocale } from '../i18n/LocaleContext'
 
 /**
  * Ver.4.7: 黄金DOPA OVERDRIVE演出の共有プレゼンテーション層。
@@ -156,6 +157,7 @@ export function GoldenClearOverlay({
    */
   revealStage?: 'percent' | 'perfectClear' | 'title' | 'full'
 }) {
+  const { t } = useLocale()
   if (!show) return null
   const showPerfect = showPerfectClearWording && revealStage !== 'percent'
   const showTitle = !showPerfectClearWording || revealStage === 'title' || revealStage === 'full'
@@ -179,7 +181,7 @@ export function GoldenClearOverlay({
             </p>
           )}
           {showTitle && <p className="anim-pop relative mt-2 text-xl font-black tracking-widest text-amber-200">{title}</p>}
-          {showKanji && <p className="anim-pop relative text-sm font-bold tracking-widest text-white/70">完全攻略</p>}
+          {showKanji && <p className="anim-pop relative text-sm font-bold tracking-widest text-white/70">{t.playHud.perfectClearKanjiLabel}</p>}
         </>
       ) : (
         showTitle && <p className="anim-pop relative mt-2 text-xl font-black tracking-widest text-amber-200">{title}</p>
