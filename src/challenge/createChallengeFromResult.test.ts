@@ -30,7 +30,7 @@ function baseResult(overrides: Partial<FinalResultV4> = {}): FinalResultV4 {
     rawPercent: 87,
     overdriveActive: false,
     type: { id: 'test', name: 'テスト' },
-    comment: '',
+    comment: { kind: 'default' },
     crimeRecords: [],
     maxCombo: 5,
     fastestReactionMs: 400,
@@ -70,8 +70,8 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
   })
 
   it('recordedProblemSetが無ければnullを返す（挑戦状を送れない）', () => {
-    expect(buildCreateChallengeInput(baseResult())).toBeNull()
-    expect(buildCreateChallengeInput(baseResult({ recordedProblemSet: [] }))).toBeNull()
+    expect(buildCreateChallengeInput(baseResult(), 'ja')).toBeNull()
+    expect(buildCreateChallengeInput(baseResult({ recordedProblemSet: [] }), 'ja')).toBeNull()
   })
 
   it('Ver.6 Phase 5.3: challengePerformanceが無ければnullを返す（推測値で埋めて送信しない）', () => {
@@ -79,13 +79,13 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
       recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }],
       challengePerformance: undefined,
     })
-    expect(buildCreateChallengeInput(result)).toBeNull()
+    expect(buildCreateChallengeInput(result, 'ja')).toBeNull()
   })
 
   it('Ver.6 Phase 5.3: result.challengePerformanceがそのままCreateChallengeInput.performanceになる', () => {
     const performance = { finalDopaPercent: 95, baseDopaPercent: 85, accuracy: 0.8, maxCombo: 12, medianCorrectReactionMs: 420 }
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }], challengePerformance: performance })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.performance).toEqual(performance)
   })
 
@@ -94,7 +94,7 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
     updateNickname('テストプレイヤー')
     updateIcon('flame')
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }] })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input).not.toBeNull()
     expect(input?.creatorNickname).toBe('テストプレイヤー')
     expect(input?.creatorIcon).toEqual({ kind: 'preset', iconId: 'flame' })
@@ -104,7 +104,7 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
 
   it('item 157-159: creatorSubTitleIdsはProfile.subTitleIdsのスナップショットそのまま（デフォルトは[null, null]）', () => {
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }] })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.creatorSubTitleIds).toEqual([null, null])
   })
 
@@ -112,13 +112,13 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
     const profile = getProfile()
     localStorage.setItem('dopagaki:profileV1', JSON.stringify({ ...profile, subTitleIds: ['title-sub1', 'title-sub2'] }))
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }] })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.creatorSubTitleIds).toEqual(['title-sub1', 'title-sub2'])
   })
 
   it('item 157-159: creatorHasPassはDOPA PASS非所有ならfalse', () => {
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }] })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.creatorHasPass).toBe(false)
   })
 
@@ -127,7 +127,7 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
     localStorage.setItem('dopagaki:dopaPassStateV1', JSON.stringify({ owned: true, grantedAt: now, isLaunchCampaignPurchaser: false }))
     expect(qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS')).toBe(true)
     const result = baseResult({ recordedProblemSet: [{ type: 'color', targetTimeMs: 900, data: {} }] })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.creatorHasPass).toBe(true)
   })
 
@@ -137,7 +137,7 @@ describe('buildCreateChallengeInput (Ver.6 Phase 5.2: Profile snapshot)', () => 
       { type: 'maxNumber', targetTimeMs: 1100, data: { b: 2 } },
     ]
     const result = baseResult({ percent: 95, recordedProblemSet: items })
-    const input = buildCreateChallengeInput(result)
+    const input = buildCreateChallengeInput(result, 'ja')
     expect(input?.mode).toBe('normal')
     expect(input?.problemSet).toEqual({ version: 1, items })
     expect(input?.conditions).toEqual({ mode: 'normal' })

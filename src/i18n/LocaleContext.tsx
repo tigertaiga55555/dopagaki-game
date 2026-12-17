@@ -1,31 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Dictionary } from './dictionary'
 import { gameDisplayName, NATIVE_LOCALE_NAMES, SUPPORTED_LOCALES, type LocaleCode, type LocalePreference } from './localeCodes'
-import { ja } from './locales/ja'
-import { en } from './locales/en'
-import { ko } from './locales/ko'
-import { zhHans } from './locales/zh-Hans'
-import { zhHant } from './locales/zh-Hant'
-import { es } from './locales/es'
-import { pt } from './locales/pt'
-import { id } from './locales/id'
 import { resolveInitialLocale, setStoredLocalePreference } from './localePreference'
 
 /**
  * [i18n再監査ラウンド] Reactコンポーネント外（share/shareResult.ts等の純粋関数）からも
  * 言語ごとの翻訳辞書を直接参照できるようにexportする。useLocale()/useT()はフックが
  * 使える場所専用、こちらはフックを使えない場所専用の入口として併存させる。
+ *
+ * [多言語対応OGP追加ラウンド] 実体はdictionaries.ts（React非依存の純粋データファイル）へ
+ * 切り出し、ここではworker側からの誤importを避けつつ既存の呼び出し元
+ * （import { DICTIONARIES } from '../i18n/LocaleContext'）との後方互換のためre-exportするだけ。
  */
-export const DICTIONARIES: Record<LocaleCode, Dictionary> = {
-  ja,
-  en,
-  ko,
-  'zh-Hans': zhHans,
-  'zh-Hant': zhHant,
-  es,
-  pt,
-  id,
-}
+import { DICTIONARIES } from './dictionaries'
+export { DICTIONARIES } from './dictionaries'
 
 interface LocaleContextValue {
   locale: LocaleCode

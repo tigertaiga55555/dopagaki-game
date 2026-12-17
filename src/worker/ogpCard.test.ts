@@ -102,25 +102,40 @@ describe('buildChallengeOgpHtml（item 92: /challenge/:idのOGPカード——�
       creatorNickname: 'ドパ太郎',
       mode: 'normal',
       creatorScore: 95,
+      creatorLocale: null,
     })
     expect(html).toContain('挑戦状')
     expect(html).toContain('ドパ太郎')
-    expect(html).toContain('95%')
+    expect(html).toContain('95')
     expect(html).toContain('https://example.workers.dev/challenge/chal-1/image.png')
     expect(html).toContain('https://example.workers.dev/challenge/chal-1')
   })
 
-  it('ENDLESS Challenge: 難易度+STREAKを含む', () => {
+  it('ENDLESS Challenge: 難易度+記録数を含む', () => {
     const html = buildChallengeOgpHtml('https://example.workers.dev', 'chal-2', {
       creatorNickname: 'ドパ次郎',
       mode: 'endless',
       creatorScore: 41,
       endlessDifficulty: 'advanced',
+      creatorLocale: null,
     })
     expect(html).toContain('挑戦状')
     expect(html).toContain('上級')
     expect(html).toContain('41')
-    expect(html).toContain('STREAK')
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocale指定時はその言語の文言になる（既存のchallengeLetter辞書を再利用）', () => {
+    const html = buildChallengeOgpHtml('https://example.workers.dev', 'chal-en', {
+      creatorNickname: 'Taro',
+      mode: 'normal',
+      creatorScore: 95,
+      creatorLocale: 'en',
+    })
+    expect(html).toContain('CHALLENGE')
+    expect(html).toContain('Taro')
+    expect(html).toContain('95')
+    expect(html).toContain('DOPA GAME')
+    expect(html).toContain('lang="en"')
   })
 
   it('通常の結果シェア（buildResultOgpHtml）とは異なる文言（「挑戦状」フレーミング）になる——通常カードと視覚的に区別できる', () => {
@@ -130,6 +145,7 @@ describe('buildChallengeOgpHtml（item 92: /challenge/:idのOGPカード——�
       creatorNickname: 'ドパ太郎',
       mode: 'normal',
       creatorScore: 95,
+      creatorLocale: null,
     })
     expect(resultHtml).not.toContain('挑戦状')
     expect(challengeHtml).toContain('挑戦状')
@@ -140,6 +156,7 @@ describe('buildChallengeOgpHtml（item 92: /challenge/:idのOGPカード——�
       creatorNickname: '<script>alert(1)</script>',
       mode: 'normal',
       creatorScore: 10,
+      creatorLocale: null,
     })
     expect(html).not.toContain('<script>alert')
   })

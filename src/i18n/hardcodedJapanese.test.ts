@@ -58,13 +58,13 @@ const ALLOWLISTED_FILES: Record<string, string> = {
   'src/config/resultTypesV4.ts':
     'DopagakiTypeDef.nameは表示に使われない(ResultCard.tsx内に「表示にはもう使わない」との既存コメントあり)。実際の表示はconfig/dopaType.tsの9段階バンド+t.achievementText経由。',
   'src/config/dopaType.ts':
-    'nameはworker/ogpCard.ts(サーバー側OGP、下記の理由で対象外)のgetDopaTypeName()と、ResultCard.tsx内のt.achievementText未ヒット時の防御的フォールバックのみが参照する。通常経路では常にachievementTextが先に解決するため実際に表示されることはない。',
+    '[多言語対応OGP追加ラウンド] nameフィールド自体はgetDopaTypeName(percent, locale)内部のt.achievementText未ヒット時の防御的フォールバックとしてのみ参照される（通常経路では常にachievementTextが先に解決するため実際に表示されることはない）。worker/ogpCard.ts・worker/ogImageHtml.tsも本ラウンドでgetDopaTypeName()へlocaleを渡すよう変更済みのため、サーバー側OGPも含めどの経路からも日本語固定では呼ばれない。',
   'src/config/difficultyConfig.ts': 'DIFFICULTY_PHASES[].labelは表示に使われていない(grep済み、死んでいる)。',
   'src/config/visualConfig.ts': 'VISUAL_LEVELS[].labelも同様に死んでいる。',
   'src/config/homeConfig.ts': 'subJaフィールドはテストファイルのみが参照し、実際の画面には出ない。',
   'src/config/ads.ts': 'slotNameはAdMobの内部プレースメント識別子(aria-label経由で多少露出するが、ユーザー向け文言ではない)。',
   'src/config/endlessConfig.ts':
-    'ENDLESS_DIFFICULTY_LABELは本ラウンドでクライアント側の全参照箇所をt.endlessPlay.difficultyLabelsへ置き換え済み。残る参照元はworker/ogImageHtml.ts・worker/ogpCard.ts(サーバー側OGP、対象外)とテストのみ。',
+    'ENDLESS_DIFFICULTY_LABELはクライアント側の全参照箇所をt.endlessPlay.difficultyLabelsへ置き換え済み。[多言語対応OGP追加ラウンド] worker/ogImageHtml.ts・worker/ogpCard.ts（サーバー側OGP）も同じくt.endlessPlay.difficultyLabelsを参照するよう置き換え済みのため、残る参照元はendlessConfig.test.tsのみ（完全に死んでいるが、config/endlessTheme.ts等の難易度別配色定義と対になる既存の列挙としてファイル自体は残す）。',
   'src/config/messagesV4.ts':
     'TITLE_TEXT/getRetryLabel/getNearMissComment/buildShareTextは呼び出し元ゼロの確認済みデッドコード。MILESTONE_TEXT.hundredPercent/hundredPercentSubは本番画面(PlayScreen.tsx)ではt.playHud経由に置き換え済みで、残る参照元はdev/OverdrivePreviewScreen.tsxのみ。finalRush/overdriveは元々英語表記のブランド用語。SHARE_HASHTAGはCEO指示により非翻訳(「#ドパガキ」を全8言語で維持)。',
   'src/config/passTitles.ts': 'PASS限定称号の表示もTitleBadge.tsx等を通じてt.titleText[id]経由(achievements.ts/titles.tsと同じ構造)。',
@@ -73,8 +73,6 @@ const ALLOWLISTED_FILES: Record<string, string> = {
   'src/config/worldBattleConfig.ts': 'WORLD_BATTLE_RULESET_LABELはBattleHomeScreen.tsxがt.battleHome.worldBattleRuleLabelへ置き換え済みで死んでいる。',
   'src/engine/inversion/words.ts':
     '8言語分のINVERSION_PAIRS_BY_LOCALEそのもの——翻訳漏れではなく正しく機能しているロケール別データ定義(各言語の実装ファイル)。',
-  'src/engine/resultEngineV4.ts':
-    'buildComment/buildCrimeRecords/buildFinalTrialComment/buildChallenge500Commentの動的生成文は、本ラウンドでは意図的に未着手(最終報告で開示する最大の既知残課題)。useRushGame.ts等の複数フック層を経由する構造上のリスクを理由に見送った。',
   'src/i18n/localeCodes.ts':
     'gameDisplayName()のlocale==="ja"分岐は意図通りの実装(日本語版のみ「ドパガキゲーム」、他7言語は「DOPA GAME」というCEO確定仕様そのもの)。LOCALE_LABELSの「日本語」「简体中文」「繁體中文」は言語ピッカーで各言語を自国表記で見せる一般的UXで、翻訳対象ではない。',
   'src/main.tsx': 'ErrorBoundary確認用の開発者向け診断文字列。意図的に投げる例外のmessageで、通常operationでは実行されずユーザーには見えない。',
@@ -86,11 +84,8 @@ const ALLOWLISTED_FILES: Record<string, string> = {
     'showForceCorrect(「強制正解」ボタン)はsrc/dev/FinalTrialPreviewScreen.tsxからのみtrueが渡される、Preview専用のQAデバッグボタン(grep済み、本番では常にfalseで非表示)。',
   'src/utils/rankingRepository.ts': 'RANKING_CATEGORIES[].label/unitはRankingScreen.tsx/RankingPlayerProfileModal.tsxが既にt.ranking.categoryLabels/categoryUnits経由で表示しており、このフィールド自体は死んでいる。',
   'src/utils/shareCanvas.ts': '呼び出し元ゼロの確認済みデッドコード(share/shareResult.ts+shareImage.tsに置き換え済み)。',
-  'src/worker/legalPages.ts': 'サーバー側で生成する法務ページ(プライバシーポリシー等)。リクエスト時点で訪問者のlocaleを知る手段がない既知の制限(前ラウンドから継続して開示済み)。',
-  'src/worker/ogImageHtml.ts': 'サーバー側で動的生成するOGP画像のHTML。同上の理由でlocaleを知る手段がない。',
-  'src/worker/ogpCard.ts': 'サーバー側で生成するOGPカードのメタタグ文言。同上。',
-  'src/worker/rankingRepository.ts':
-    '"(名前未設定)"は、ranking_bestにnicknameがNULLで保存されている(実運用では起こらないはずの)異常系のみに現れる防御的フォールバック。サーバーはこの関数の呼び出し元の閲覧者localeを知らず、またnicknameは複数のtop-list型でstring(non-nullable)として扱われているため、クライアント側フォールバックへ置き換えるには型変更を伴う。発生頻度が極めて低いため本ラウンドでは意図的に未対応(最終報告で開示)。',
+  'src/worker/legalPages.ts':
+    'サーバー側で生成する法務ページ(プライバシーポリシー等)。リクエスト時点で訪問者のlocaleを知る手段がない既知の制限(前ラウンドから継続して開示済み——今回の多言語対応OGP追加ラウンドでも法務ページの多言語化はユーザー指示により明示的に対象外)。',
   'src/challenge/formatPerformance.ts':
     'formatReactionSeconds(ms, unit = "秒")のデフォルト引数。unitを明示的に渡さない既存呼び出し元(テスト含む)の挙動(従来の日本語表記)を変えないための後方互換デフォルト値——呼び出し元のPerformanceComparisonTable.tsxは既にlocaleに応じた単位を明示的に渡している。',
 }

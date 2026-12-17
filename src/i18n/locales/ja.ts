@@ -29,6 +29,9 @@ import { roomInviteBannerJa } from '../sections/roomInviteBanner.ja'
 import { titleChromeJa } from '../sections/titleChrome.ja'
 import { achievementUnlockBannerJa } from '../sections/achievementUnlockBanner.ja'
 import { playHudJa } from '../sections/playHud.ja'
+import { resultCommentJa } from '../sections/resultComment.ja'
+import { crimeRecordJa } from '../sections/crimeRecord.ja'
+import { ogShareJa } from '../sections/ogShare.ja'
 import { challengeDecidedByJa } from '../sections/challengeDecidedBy.ja'
 import { mockAdJa } from '../sections/mockAd.ja'
 
@@ -95,6 +98,9 @@ export const ja: Dictionary = {
   titleChrome: titleChromeJa,
   achievementUnlockBanner: achievementUnlockBannerJa,
   playHud: playHudJa,
+  resultComment: resultCommentJa,
+  crimeRecord: crimeRecordJa,
+  ogShare: ogShareJa,
   challengeDecidedBy: challengeDecidedByJa,
   mockAd: mockAdJa,
 }

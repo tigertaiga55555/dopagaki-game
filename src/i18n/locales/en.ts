@@ -29,6 +29,9 @@ import { roomInviteBannerEn } from '../sections/roomInviteBanner.en'
 import { titleChromeEn } from '../sections/titleChrome.en'
 import { achievementUnlockBannerEn } from '../sections/achievementUnlockBanner.en'
 import { playHudEn } from '../sections/playHud.en'
+import { resultCommentEn } from '../sections/resultComment.en'
+import { crimeRecordEn } from '../sections/crimeRecord.en'
+import { ogShareEn } from '../sections/ogShare.en'
 import { challengeDecidedByEn } from '../sections/challengeDecidedBy.en'
 import { mockAdEn } from '../sections/mockAd.en'
 
@@ -90,6 +93,9 @@ export const en: Dictionary = {
   titleChrome: titleChromeEn,
   achievementUnlockBanner: achievementUnlockBannerEn,
   playHud: playHudEn,
+  resultComment: resultCommentEn,
+  crimeRecord: crimeRecordEn,
+  ogShare: ogShareEn,
   challengeDecidedBy: challengeDecidedByEn,
   mockAd: mockAdEn,
 }

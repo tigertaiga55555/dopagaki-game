@@ -1,6 +1,7 @@
 import { PRESET_ICONS } from '../config/profileConfig'
 import { TITLE_DEFS } from '../config/titles'
 import { isValidCountryCode } from '../i18n/countryCodes'
+import { isSupportedLocale } from '../i18n/localeCodes'
 import type {
   ChallengeConditions,
   ChallengeMode,
@@ -159,6 +160,9 @@ export function validateCreateChallengeInput(raw: unknown): ValidationResult {
   // [国・地域設定ラウンド拡張] 自己申告で偽装の実害が無いため拒否はしない——不正/未知のコードは
   // 黙ってnull(未設定)へ正規化するだけ(validateRankingSubmitFieldsと同じ方針)。
   const creatorCountryCode = isValidCountryCode(input.creatorCountryCode) ? input.creatorCountryCode : null
+  // [多言語対応OGP追加ラウンド] creatorCountryCode同様、自己申告で偽装の実害が無いため拒否はしない——
+  // 不正/未知の値は黙ってnull(='ja'扱い)へ正規化するだけ。
+  const creatorLocale = isSupportedLocale(input.creatorLocale) ? input.creatorLocale : null
   if (typeof input.mode !== 'string' || !CHALLENGE_MODES.includes(input.mode as ChallengeMode)) {
     return { ok: false, message: 'mode is invalid' }
   }
@@ -198,6 +202,7 @@ export function validateCreateChallengeInput(raw: unknown): ValidationResult {
       creatorSubTitleIds: input.creatorSubTitleIds as [string | null, string | null],
       creatorHasPass: input.creatorHasPass as boolean,
       creatorCountryCode,
+      creatorLocale,
       mode: input.mode as ChallengeMode,
       problemSet: input.problemSet as ChallengeProblemSet,
       conditions: input.conditions as ChallengeConditions,

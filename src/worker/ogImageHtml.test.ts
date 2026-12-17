@@ -30,6 +30,24 @@ describe('buildRushResultImageHtml（item 90: DOPA RUSH動的結果画像）', (
   })
 })
 
+describe('[多言語対応OGP追加ラウンド] buildRushResultImageHtml: locale指定時はその言語で表示される', () => {
+  it('locale未指定時は従来通り日本語固定になる（後方互換）', () => {
+    const html = buildRushResultImageHtml(92)
+    expect(html).toContain('野生型ドパガキ')
+    expect(html).toContain('ドパガキゲーム')
+    expect(html).toContain('60秒の超高速ミニゲーム')
+  })
+
+  it('locale="en"を渡すと、DOPA TYPE名・タグラインが英語になる（DOPA RUSH自体は固有名詞のため不変）', () => {
+    const html = buildRushResultImageHtml(92, 'en')
+    expect(html).toContain('DOPA RUSH')
+    expect(html).toContain('92%')
+    expect(html).not.toContain('野生型ドパガキ')
+    expect(html).not.toContain('ドパガキゲーム')
+    expect(html).toContain('DOPA GAME')
+  })
+})
+
 describe('buildEndlessResultImageHtml（item 91: ENDLESS動的結果画像）', () => {
   it('初級・16連続を渡すと、"初級"と"16"と"STREAK"を含むHTMLを返す', () => {
     const html = buildEndlessResultImageHtml('beginner', 16)
@@ -65,6 +83,21 @@ describe('buildResultImageHtml（item 90-91: payloadからモードに応じて�
     expect(html).toContain('上級')
     expect(html).toContain('23')
     expect(html).toContain('STREAK')
+  })
+
+  it('[多言語対応OGP追加ラウンド] payload.localeが指定されていれば、その言語で画像テキストが組み立てられる', () => {
+    const rushHtml = buildResultImageHtml(buildRushSharePayload(77, 'n3', 'en'))
+    expect(rushHtml).not.toContain('ドパガキゲーム')
+    expect(rushHtml).toContain('DOPA GAME')
+
+    const endlessHtml = buildResultImageHtml(buildEndlessSharePayload('advanced', 23, 'n4', 'en'))
+    expect(endlessHtml).toContain('Advanced')
+    expect(endlessHtml).not.toContain('上級')
+  })
+
+  it('[多言語対応OGP追加ラウンド] payload.localeが無い（既存リンク相当）場合は従来通り日本語固定になる', () => {
+    const html = buildResultImageHtml(buildRushSharePayload(77, 'n5'))
+    expect(html).toContain('ドパガキゲーム')
   })
 })
 
@@ -172,6 +205,22 @@ describe('buildChallengeImageHtml（item 92, 147: 挑戦状専用の画像、通
     const html = buildChallengeImageHtml('ドパ太郎', 'normal', 50)
     expect(html).toContain('#ef4444')
     expect(html).toContain('#f59e0b')
+    expect(html).toContain('挑戦状')
+    expect(html).toContain('ドパガキゲーム')
+  })
+
+  it('[多言語対応OGP追加ラウンド] locale="en"を渡すと、バッジ・記録文・アプリ名が英語になる（DOPA RUSH/ENDLESS/STREAKは固有名詞のため不変）', () => {
+    const html = buildChallengeImageHtml('Taro', 'normal', 95, undefined, 'en')
+    expect(html).toContain('CHALLENGE')
+    expect(html).toContain('Can you beat Taro&#39;s record?')
+    expect(html).toContain('DOPA GAME')
+    expect(html).toContain('DOPA RUSH')
+    expect(html).not.toContain('挑戦状')
+    expect(html).not.toContain('ドパガキゲーム')
+  })
+
+  it('[多言語対応OGP追加ラウンド] locale省略時は従来通り日本語固定になる（後方互換）', () => {
+    const html = buildChallengeImageHtml('ドパ太郎', 'normal', 95)
     expect(html).toContain('挑戦状')
     expect(html).toContain('ドパガキゲーム')
   })

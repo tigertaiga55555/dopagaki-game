@@ -29,6 +29,9 @@ import { roomInviteBannerKo } from '../sections/roomInviteBanner.ko'
 import { titleChromeKo } from '../sections/titleChrome.ko'
 import { achievementUnlockBannerKo } from '../sections/achievementUnlockBanner.ko'
 import { playHudKo } from '../sections/playHud.ko'
+import { resultCommentKo } from '../sections/resultComment.ko'
+import { crimeRecordKo } from '../sections/crimeRecord.ko'
+import { ogShareKo } from '../sections/ogShare.ko'
 import { challengeDecidedByKo } from '../sections/challengeDecidedBy.ko'
 import { mockAdKo } from '../sections/mockAd.ko'
 
@@ -90,6 +93,9 @@ export const ko: Dictionary = {
   titleChrome: titleChromeKo,
   achievementUnlockBanner: achievementUnlockBannerKo,
   playHud: playHudKo,
+  resultComment: resultCommentKo,
+  crimeRecord: crimeRecordKo,
+  ogShare: ogShareKo,
   challengeDecidedBy: challengeDecidedByKo,
   mockAd: mockAdKo,
 }

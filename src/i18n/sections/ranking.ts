@@ -20,6 +20,13 @@ export interface RankingDict {
   localBestFallback: (value: number, unit: string) => string
   empty: string
   noTitleSet: string
+  /**
+   * [多言語化追加対応ラウンド] worker/rankingRepository.tsのgetBattleTop()が返す
+   * nicknameがnull(プレイヤーがプロフィールを一度も作成していない、低頻度の異常系)の場合の
+   * 表示用フォールバック。サーバー側は閲覧者のlocaleを知らないためnullをそのまま返し、
+   * 表示文字列化はクライアント側(RankingScreen.tsx)がこのキーで行う。
+   */
+  nicknameNotSet: string
   viewOtherRecords: string
   categoryLabels: Record<RankingCategoryId, string>
   categoryUnits: Record<RankingCategoryId, string>

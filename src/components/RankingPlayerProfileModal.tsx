@@ -16,7 +16,8 @@ import type { RankingCategoryId } from '../types'
 
 interface Props {
   identityKey: string
-  nickname: string
+  /** [多言語化追加対応ラウンド] 低頻度の異常系(プロフィール未作成)でnullになりうる。表示側がlocale別フォールバックを当てる。 */
+  nickname: string | null
   avatarEmoji: string
   countryCode: string | null
   hasDopaPass: boolean
@@ -94,7 +95,7 @@ export function RankingPlayerProfileModal({
 
         <p className="mt-3 flex items-center justify-center gap-1.5 truncate text-base font-black text-white">
           {resolvedCountryCode && <span className="text-base leading-none">{countryFlagEmoji(resolvedCountryCode)}</span>}
-          {nickname}
+          {nickname ?? t.ranking.nicknameNotSet}
         </p>
 
         {resolvedHasDopaPass && (

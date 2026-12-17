@@ -29,6 +29,9 @@ import type { RoomInviteBannerDict } from './sections/roomInviteBanner'
 import type { TitleChromeDict } from './sections/titleChrome'
 import type { AchievementUnlockBannerDict } from './sections/achievementUnlockBanner'
 import type { PlayHudDict } from './sections/playHud'
+import type { ResultCommentDict } from './sections/resultComment'
+import type { CrimeRecordDict } from './sections/crimeRecord'
+import type { OgShareDict } from './sections/ogShare'
 import type { ChallengeDecidedByDict } from './sections/challengeDecidedBy'
 import type { MockAdDict } from './sections/mockAd'
 
@@ -108,6 +111,9 @@ export interface Dictionary {
   titleChrome: TitleChromeDict
   achievementUnlockBanner: AchievementUnlockBannerDict
   playHud: PlayHudDict
+  resultComment: ResultCommentDict
+  crimeRecord: CrimeRecordDict
   challengeDecidedBy: ChallengeDecidedByDict
   mockAd: MockAdDict
+  ogShare: OgShareDict
 }

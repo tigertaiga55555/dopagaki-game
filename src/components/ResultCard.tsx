@@ -1,21 +1,10 @@
-import type { AchievementId, FinalResultV4 } from '../types'
+import type { FinalResultV4 } from '../types'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
-import { getDopaType } from '../config/dopaType'
+import { getDopaTypeName } from '../config/dopaType'
 import { FINAL_TRIAL_CONFIG } from '../config/finalTrialConfig'
+import { renderCrimeRecord, renderResultComment } from '../engine/resultTextRender'
 import { DICTIONARIES } from '../i18n/LocaleContext'
 import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
-
-/**
- * [i18n再監査ラウンド] DOPA TYPE名(config/dopaType.tsのDOPA%帯)は、既にachievementText
- * 辞書(dopaTypeReason等のid)へ全言語分の翻訳が存在するため、新しい辞書を増やさず
- * こちらを参照する(dopaType.ts自体は既存ロジック・日本語名ともに一切変更しない——
- * サーバー側OGP(worker/ogpCard.ts等、locale不明)は従来通りgetDopaTypeNameを使い続ける)。
- */
-function getDopaTypeDisplayName(percent: number, locale: LocaleCode): string {
-  const tier = getDopaType(percent)
-  const entry = DICTIONARIES[locale].achievementText[tier.id as AchievementId]
-  return entry?.name ?? tier.name
-}
 
 interface Props {
   result: FinalResultV4
@@ -182,7 +171,7 @@ export function ResultCard({ result, locale }: Props) {
         エンジン内部では変更していないが、表示にはもう使わない。
       */}
       <p className={`relative mt-3 text-center text-lg font-black ${isOverdrive ? 'text-amber-200' : 'text-fuchsia-300'}`}>
-        {getDopaTypeDisplayName(result.percent, locale)}
+        {getDopaTypeName(result.percent, locale)}
       </p>
 
       {result.finalTrial && (
@@ -219,15 +208,17 @@ export function ResultCard({ result, locale }: Props) {
       {result.crimeRecords.length > 0 && (
         <div className="mt-4 space-y-1 rounded-2xl bg-white/5 p-3 text-left">
           <p className="text-[11px] font-bold text-white/40">{DICTIONARIES[locale].rushResult.statLabels.crimeRecord}</p>
-          {result.crimeRecords.map((line) => (
-            <p key={line} className="whitespace-pre-line text-xs text-white/80">
-              ・{line}
+          {result.crimeRecords.map((entry, index) => (
+            <p key={`${entry.kind}-${index}`} className="whitespace-pre-line text-xs text-white/80">
+              ・{renderCrimeRecord(entry, DICTIONARIES[locale].crimeRecord)}
             </p>
           ))}
         </div>
       )}
 
-      <p className="mt-4 whitespace-pre-line text-center text-sm font-bold text-white/70">「{result.comment}」</p>
+      <p className="mt-4 whitespace-pre-line text-center text-sm font-bold text-white/70">
+        「{renderResultComment(result.comment, DICTIONARIES[locale].resultComment)}」
+      </p>
 
       <p className="mt-5 text-center text-[11px] font-bold text-white/40">{getBottomStatusLine(result.percent, locale)}</p>
     </div>

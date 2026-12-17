@@ -1626,7 +1626,9 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       const challenge = await createD1ChallengeRepository(env.CHALLENGE_DB).getById(challengeId)
       if (!challenge) return new Response('not found', { status: 404 })
       const endlessDifficulty = challenge.mode === 'endless' ? challenge.conditions.endlessDifficulty : undefined
-      return renderOgImagePng(buildChallengeImageHtml(challenge.creatorNickname, challenge.mode, challenge.creatorScore, endlessDifficulty))
+      return renderOgImagePng(
+        buildChallengeImageHtml(challenge.creatorNickname, challenge.mode, challenge.creatorScore, endlessDifficulty, challenge.creatorLocale ?? 'ja'),
+      )
     }
 
     const challengeShareMatch = /^\/challenge\/([^/]+)\/?$/.exec(url.pathname)
@@ -1641,6 +1643,7 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
             mode: challenge.mode,
             creatorScore: challenge.creatorScore,
             endlessDifficulty,
+            creatorLocale: challenge.creatorLocale,
           })
           return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
         }

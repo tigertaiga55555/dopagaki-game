@@ -40,3 +40,41 @@ describe('resultSharePayload（item 61-66: X結果シェアのURLペイロード
     expect(encoded).not.toMatch(/[+/=]/)
   })
 })
+
+describe('[多言語対応OGP追加ラウンド] localeの後方互換エンコード/デコード', () => {
+  it('DOPA RUSH: locale込みでエンコード→デコードすると、localeも含めて完全に復元できる', () => {
+    const payload = buildRushSharePayload(428, 'nonce-locale-1', 'en')
+    const encoded = encodeResultSharePayload(payload)
+    expect(decodeResultSharePayload(encoded)).toEqual(payload)
+  })
+
+  it.each(['ja', 'en', 'ko', 'zh-Hans', 'zh-Hant', 'es', 'pt', 'id'] as const)('ENDLESS: locale=%sでも往復できる', (locale) => {
+    const payload = buildEndlessSharePayload('intermediate', 12, 'nonce-locale-2', locale)
+    const encoded = encodeResultSharePayload(payload)
+    expect(decodeResultSharePayload(encoded)).toEqual(payload)
+  })
+
+  it('[後方互換] このラウンド以前に発行済みの4パート形式（locale無し）のrush IDは、従来通りlocale=undefinedとしてデコードできる', () => {
+    // toRaw相当を手動で組み立てる（旧バージョンのtoRawが生成していた形式そのもの）。
+    const legacyEncoded = encodeURIComponentLikeBase64('1.r.428.legacy-nonce')
+    const decoded = decodeResultSharePayload(legacyEncoded)
+    expect(decoded).toEqual({ v: 1, mode: 'rush', percent: 428, nonce: 'legacy-nonce' })
+  })
+
+  it('[後方互換] このラウンド以前に発行済みの5パート形式（locale無し）のendless IDは、従来通りlocale=undefinedとしてデコードできる', () => {
+    const legacyEncoded = encodeURIComponentLikeBase64('1.e.i.12.legacy-nonce-2')
+    const decoded = decodeResultSharePayload(legacyEncoded)
+    expect(decoded).toEqual({ v: 1, mode: 'endless', difficulty: 'intermediate', streak: 12, nonce: 'legacy-nonce-2' })
+  })
+
+  it('壊れた/未知のlocaleパートは、リンク全体を無効にせずlocale=undefinedへフォールバックする（偽装/改ざんでも結果自体は壊さない）', () => {
+    const encoded = encodeURIComponentLikeBase64('1.r.428.nonce-3.xx-totally-fake')
+    const decoded = decodeResultSharePayload(encoded)
+    expect(decoded).toEqual({ v: 1, mode: 'rush', percent: 428, nonce: 'nonce-3' })
+  })
+
+  /** resultSharePayload.ts内部のtoBase64Urlと同じ変換（テストから直接rawを組み立てるためだけの複製）。 */
+  function encodeURIComponentLikeBase64(raw: string): string {
+    return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  }
+})

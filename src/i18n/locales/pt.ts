@@ -29,6 +29,9 @@ import { roomInviteBannerPt } from '../sections/roomInviteBanner.pt'
 import { titleChromePt } from '../sections/titleChrome.pt'
 import { achievementUnlockBannerPt } from '../sections/achievementUnlockBanner.pt'
 import { playHudPt } from '../sections/playHud.pt'
+import { resultCommentPt } from '../sections/resultComment.pt'
+import { crimeRecordPt } from '../sections/crimeRecord.pt'
+import { ogSharePt } from '../sections/ogShare.pt'
 import { challengeDecidedByPt } from '../sections/challengeDecidedBy.pt'
 import { mockAdPt } from '../sections/mockAd.pt'
 
@@ -90,6 +93,9 @@ export const pt: Dictionary = {
   titleChrome: titleChromePt,
   achievementUnlockBanner: achievementUnlockBannerPt,
   playHud: playHudPt,
+  resultComment: resultCommentPt,
+  crimeRecord: crimeRecordPt,
+  ogShare: ogSharePt,
   challengeDecidedBy: challengeDecidedByPt,
   mockAd: mockAdPt,
 }

@@ -1,8 +1,30 @@
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { getDopaTypeName } from '../config/dopaType'
 import { decodeResultSharePayload, type ResultSharePayload } from '../share/resultSharePayload'
+import { DICTIONARIES } from '../i18n/dictionaries'
+import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 import type { ChallengeMode } from '../challenge/types'
 import type { EndlessDifficulty } from '../types'
+
+/**
+ * [多言語対応OGP追加ラウンド] og:localeメタタグ用のBCP47相当値。LocaleCode（アプリ内部の
+ * 8言語コード）とは別に、X/Facebook等のクローラーが期待する地域付きロケール表記へ
+ * 変換するためだけの対応表（ゲームロジック・翻訳辞書には一切影響しない表示用の値）。
+ */
+const OG_LOCALE_TAG: Record<LocaleCode, string> = {
+  ja: 'ja_JP',
+  en: 'en_US',
+  ko: 'ko_KR',
+  'zh-Hans': 'zh_CN',
+  'zh-Hant': 'zh_TW',
+  es: 'es_ES',
+  pt: 'pt_PT',
+  id: 'id_ID',
+}
+
+/** html lang属性用。LocaleCodeはそのままBCP47として有効なためそのまま使う。 */
+function htmlLangAttr(locale: LocaleCode): string {
+  return locale
+}
 
 /**
  * 次フェーズ（ゲーム機能クローズラウンド、item 82）: X等のリンクプレビュー用クローラーに
@@ -35,16 +57,22 @@ export function escapeHtml(value: string): string {
  * 必ず含め、「お前」表現は使わない。
  */
 export function buildResultOgpCopy(payload: ResultSharePayload): { title: string; description: string } {
+  // [多言語対応OGP追加ラウンド] payload.localeが無い（このラウンド以前に発行済みの既存リンク）場合は
+  // 常に'ja'として扱う——従来の日本語固定の見た目を1件も変えない、完全な後方互換。
+  const locale = payload.locale ?? 'ja'
+  const t = DICTIONARIES[locale]
+  const appName = gameDisplayName(locale)
   if (payload.mode === 'rush') {
+    // getDopaTypeName(percent, locale)は既にachievementText解決済みの表示名を返す（config/dopaType.ts参照）。
     return {
-      title: `ドパガキ度${payload.percent}％まで到達！ドパガキゲーム`,
-      description: `60秒の超高速ミニゲームで${payload.percent}％に到達。${getDopaTypeName(payload.percent)}。あなたは何％までいける？`,
+      title: `${payload.percent}% — ${appName}`,
+      description: t.rushResult.shareText(payload.percent, getDopaTypeName(payload.percent, locale)),
     }
   }
-  const difficultyLabel = ENDLESS_DIFFICULTY_LABEL[payload.difficulty]
+  const difficultyLabel = t.endlessPlay.difficultyLabels[payload.difficulty]
   return {
-    title: `ENDLESS ${difficultyLabel} ${payload.streak} STREAK！ドパガキゲーム`,
-    description: `ENDLESS（${difficultyLabel}）で${payload.streak}連続正解。どこまで耐えられる？`,
+    title: `ENDLESS ${difficultyLabel} ${payload.streak} STREAK — ${appName}`,
+    description: t.endlessPlay.shareText(difficultyLabel, payload.streak),
   }
 }
 
@@ -53,11 +81,11 @@ export function buildResultOgpCopy(payload: ResultSharePayload): { title: string
  * 共通部分（/s/:id・/challenge/:idの両方から使う）。meta refreshで実際のSPAページへ即座に
  * 誘導するのも共通（誤検知で人間のブラウザが来ても詰まらせない）。
  */
-function renderOgpHtmlDocument(args: { title: string; description: string; pageUrl: string; imageUrl: string }): string {
+function renderOgpHtmlDocument(args: { title: string; description: string; pageUrl: string; imageUrl: string; locale: LocaleCode }): string {
   const safeTitle = escapeHtml(args.title)
   const safeDescription = escapeHtml(args.description)
   return `<!doctype html>
-<html lang="ja">
+<html lang="${htmlLangAttr(args.locale)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -69,7 +97,7 @@ function renderOgpHtmlDocument(args: { title: string; description: string; pageU
 <meta property="og:image" content="${args.imageUrl}" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:locale" content="ja_JP" />
+<meta property="og:locale" content="${OG_LOCALE_TAG[args.locale]}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${safeTitle}" />
 <meta name="twitter:description" content="${safeDescription}" />
@@ -107,6 +135,7 @@ export function buildResultOgpHtml(origin: string, resultId: string): string | n
     description,
     pageUrl: `${origin}/s/${encodedId}`,
     imageUrl: `${origin}/s/${encodedId}/image.png`,
+    locale: payload.locale ?? 'ja',
   })
 }
 
@@ -116,27 +145,33 @@ export interface ChallengeOgpSource {
   mode: ChallengeMode
   creatorScore: number
   endlessDifficulty?: EndlessDifficulty
+  /** [多言語対応OGP追加ラウンド] このmigration（0026）以前に作成されたChallengeはnull（'ja'として扱う）。 */
+  creatorLocale: LocaleCode | null
 }
 
 /**
  * 次フェーズ（item 92）: /challenge/:idのOGPカード。通常の結果シェア（/s/:id）とは別の
  * 「挑戦状」フレーミングの文言にする——ゲームロジック（作成/参加/勝敗/履歴/URL構造）には
  * 一切触れない、OGPの文言・画像だけの差分。
+ *
+ * [多言語対応OGP追加ラウンド] 文言は新規に翻訳を増やさず、既存のchallengeLetter辞書
+ * （XシェアやSentChallengesScreen等、既に全8言語分揃っている「挑戦状」フレーミングの文言）を
+ * そのまま再利用する——同じ意味の文言を2重に翻訳・管理しない。
  */
 export function buildChallengeOgpHtml(origin: string, challengeId: string, source: ChallengeOgpSource): string {
+  const locale = source.creatorLocale ?? 'ja'
+  const t = DICTIONARIES[locale]
   const isEndless = source.mode === 'endless' && source.endlessDifficulty !== undefined
-  const statText = isEndless
-    ? `ENDLESS ${ENDLESS_DIFFICULTY_LABEL[source.endlessDifficulty!]} ${source.creatorScore} STREAKに挑戦`
-    : `${source.creatorScore}%に挑戦`
-  const title = `挑戦状！${statText}——ドパガキゲーム`
-  const description = `この記録、超えられる？${source.creatorNickname}が出した${
-    isEndless ? `ENDLESS（${ENDLESS_DIFFICULTY_LABEL[source.endlessDifficulty!]}）${source.creatorScore} STREAK` : `${source.creatorScore}%`
-  }に挑戦しよう。`
+  const description = isEndless
+    ? t.challengeLetter.sent.shareTextEndless(source.creatorNickname, t.endlessPlay.difficultyLabels[source.endlessDifficulty!], source.creatorScore)
+    : t.challengeLetter.sent.shareTextPercent(source.creatorNickname, t.challengeLetter.modeLabel[source.mode], source.creatorScore)
+  const title = `${t.ogShare.challengeBadge} — ${gameDisplayName(locale)}`
   const encodedId = encodeURIComponent(challengeId)
   return renderOgpHtmlDocument({
     title,
     description,
     pageUrl: `${origin}/challenge/${encodedId}`,
     imageUrl: `${origin}/challenge/${encodedId}/image.png`,
+    locale,
   })
 }

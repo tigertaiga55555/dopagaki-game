@@ -29,6 +29,9 @@ import { roomInviteBannerId } from '../sections/roomInviteBanner.id'
 import { titleChromeId } from '../sections/titleChrome.id'
 import { achievementUnlockBannerId } from '../sections/achievementUnlockBanner.id'
 import { playHudId } from '../sections/playHud.id'
+import { resultCommentId } from '../sections/resultComment.id'
+import { crimeRecordId } from '../sections/crimeRecord.id'
+import { ogShareId } from '../sections/ogShare.id'
 import { challengeDecidedById } from '../sections/challengeDecidedBy.id'
 import { mockAdId } from '../sections/mockAd.id'
 
@@ -90,6 +93,9 @@ export const id: Dictionary = {
   titleChrome: titleChromeId,
   achievementUnlockBanner: achievementUnlockBannerId,
   playHud: playHudId,
+  resultComment: resultCommentId,
+  crimeRecord: crimeRecordId,
+  ogShare: ogShareId,
   challengeDecidedBy: challengeDecidedById,
   mockAd: mockAdId,
 }

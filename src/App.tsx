@@ -139,7 +139,7 @@ function initialNavStack(): ScreenName[] {
 }
 
 export default function App() {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   /**
    * 次フェーズ（FRIENDS/ナビ刷新ラウンド、item 32-34）: ブラウザのhistory.back()に一切
    * 依存しない、本物のナビゲーションスタック（ユーザー指示：history.back()は外部ページや
@@ -501,7 +501,7 @@ export default function App() {
       recordEligiblePlayCompleted()
       setResult(result)
       // 次フェーズ（item 61-66）: このプレイ専用の共有ID（nonce込み）を1回だけ生成する。
-      setResultShareId(encodeResultSharePayload(buildRushSharePayload(result.percent, createShareNonce())))
+      setResultShareId(encodeResultSharePayload(buildRushSharePayload(result.percent, createShareNonce(), locale)))
       // [オンラインランキング正式実装] 自己ベスト更新時にだけ、取得済みのrunTokenを消費して提出する。
       if (result.isNewBest && rushRunTokenRef.current) {
         const token = rushRunTokenRef.current
@@ -510,7 +510,7 @@ export default function App() {
       }
       replaceScreen('result')
     },
-    [replaceScreen],
+    [replaceScreen, locale],
   )
 
   /**
@@ -571,7 +571,7 @@ export default function App() {
       recordEligiblePlayCompleted()
       setEndlessResult(payload)
       // 次フェーズ（item 61-66）: handleFinishと同じ契約。
-      setResultShareId(encodeResultSharePayload(buildEndlessSharePayload(endlessDifficulty, payload.score, createShareNonce())))
+      setResultShareId(encodeResultSharePayload(buildEndlessSharePayload(endlessDifficulty, payload.score, createShareNonce(), locale)))
       // [オンラインランキング正式実装] handleFinishと同じ契約。
       if (payload.isNewBest && endlessRunTokenRef.current) {
         const token = endlessRunTokenRef.current
@@ -580,7 +580,7 @@ export default function App() {
       }
       replaceScreen('endlessResult')
     },
-    [replaceScreen, endlessDifficulty, endlessRankingCategory],
+    [replaceScreen, endlessDifficulty, endlessRankingCategory, locale],
   )
 
   /**

@@ -7,6 +7,7 @@ export const rankingZhHans: RankingDict = {
   localBestFallback: (value, unit) => `设备内个人最佳：${value}${unit}`,
   empty: '还没有人留下记录',
   noTitleSet: '未设置称号',
+  nicknameNotSet: '未设置昵称',
   viewOtherRecords: '查看其他记录',
   categoryLabels: {
     maxDopaPercent: '最高DOPA%',

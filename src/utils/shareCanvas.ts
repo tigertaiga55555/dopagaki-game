@@ -1,4 +1,6 @@
 import { getBottomStatusLine, getResultCardVariant } from '../components/ResultCard'
+import { renderCrimeRecord, renderResultComment } from '../engine/resultTextRender'
+import { DICTIONARIES } from '../i18n/LocaleContext'
 import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 import type { FinalResultV4 } from '../types'
 
@@ -273,13 +275,14 @@ function buildContent(ctx: CanvasRenderingContext2D, result: FinalResultV4, loca
   const crimeInnerWidth = CONTENT_WIDTH - 24 // p-3(12px)*2
   ctx.font = font(400, 12)
   const crimeLines: CrimeLine[] = []
-  for (const raw of result.crimeRecords) {
+  for (const entry of result.crimeRecords) {
+    const raw = renderCrimeRecord(entry, DICTIONARIES[locale].crimeRecord)
     const wrapped = wrapTextForCanvas(ctx, raw, crimeInnerWidth - 14) // "・"ぶんの幅を差し引く
     wrapped.forEach((line, i) => crimeLines.push({ text: line, bullet: i === 0 }))
   }
 
   ctx.font = font(700, 14)
-  const commentLines = wrapTextForCanvas(ctx, `「${result.comment}」`, CONTENT_WIDTH)
+  const commentLines = wrapTextForCanvas(ctx, `「${renderResultComment(result.comment, DICTIONARIES[locale].resultComment)}」`, CONTENT_WIDTH)
 
   return { variant, headerText, headerColor, headerSize, percentColor, percentGlow, typeColor, crimeLines, commentLines }
 }

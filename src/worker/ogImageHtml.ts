@@ -1,7 +1,8 @@
-import { ENDLESS_DIFFICULTY_LABEL } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { getDopaTypeName } from '../config/dopaType'
 import { escapeHtml } from './ogpCard'
+import { DICTIONARIES } from '../i18n/dictionaries'
+import { gameDisplayName, type LocaleCode } from '../i18n/localeCodes'
 import type { ChallengeMode } from '../challenge/types'
 import type { EndlessDifficulty } from '../types'
 import type { ResultSharePayload } from '../share/resultSharePayload'
@@ -57,7 +58,8 @@ const CHALLENGE_BORDER = 'linear-gradient(90deg, #ef4444, #f59e0b)'
  * 補足文言を置くと詰まって見えることを#102で確認済みのため、ここでもmargin-topで
  * 明示的な余白を確保する（配色・バッジ・フォント・紫黒金デザインは変更していない）。
  */
-export function buildRushResultImageHtml(percent: number): string {
+export function buildRushResultImageHtml(percent: number, locale: LocaleCode = 'ja'): string {
+  const t = DICTIONARIES[locale]
   /**
    * 次フェーズ（item 108, 111、実機で発見）: satori（resvg-wasm経由でのラスタライズ）は、
    * 巨大なfont-sizeを持つ「テキストだけを直接含むdisplay:flexの葉要素」について、
@@ -69,33 +71,38 @@ export function buildRushResultImageHtml(percent: number): string {
   const body = `<div style="display:flex;flex-direction:column;align-items:center;gap:22px;">
 ${pillBadge('DOPA RUSH', RUSH_BORDER)}
 <div style="display:flex;"><div style="display:flex;font-size:220px;font-weight:900;color:#fbbf24;line-height:1;">${percent}%</div></div>
-<div style="display:flex;"><div style="display:flex;font-size:40px;font-weight:900;color:#ffffff;">${escapeHtml(getDopaTypeName(percent))}</div></div>
-<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);">ドパガキゲーム — 60秒の超高速ミニゲーム</div>
+<div style="display:flex;"><div style="display:flex;font-size:40px;font-weight:900;color:#ffffff;">${escapeHtml(getDopaTypeName(percent, locale))}</div></div>
+<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);">${escapeHtml(`${gameDisplayName(locale)} — ${t.ogShare.rushTaglineSuffix}`)}</div>
 </div>`
   return frame(RUSH_BORDER, RUSH_BG, body)
 }
 
 /** ENDLESS（通常結果シェア）。STREAK数値を最も目立たせ、難易度を実resultから反映する。DOPA RUSHとは色調・バッジ構成で明確に区別する。 */
-export function buildEndlessResultImageHtml(difficulty: EndlessDifficulty, streak: number): string {
+export function buildEndlessResultImageHtml(difficulty: EndlessDifficulty, streak: number, locale: LocaleCode = 'ja'): string {
+  const t = DICTIONARIES[locale]
   const theme = ENDLESS_THEME[difficulty]
   const accentRgb = `rgb(${theme.colorRgb})`
   const accentGradient = `linear-gradient(90deg, rgb(${theme.colorRgb}), rgba(${theme.colorRgb}, 0.55))`
   const body = `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;">
 <div style="display:flex;align-items:center;gap:18px;">
 ${pillBadge('ENDLESS', 'linear-gradient(90deg, #fbbf24, #f97316)', '#1a0e05')}
-<div style="display:flex;padding:14px 30px;border-radius:999px;background:rgba(${theme.colorRgb},0.18);border:4px solid ${accentRgb};color:${accentRgb};font-size:30px;font-weight:900;letter-spacing:4px;">${escapeHtml(ENDLESS_DIFFICULTY_LABEL[difficulty])}</div>
+<div style="display:flex;padding:14px 30px;border-radius:999px;background:rgba(${theme.colorRgb},0.18);border:4px solid ${accentRgb};color:${accentRgb};font-size:30px;font-weight:900;letter-spacing:4px;">${escapeHtml(t.endlessPlay.difficultyLabels[difficulty])}</div>
 </div>
 <div style="display:flex;font-size:230px;font-weight:900;color:${accentRgb};line-height:1;margin-top:10px;">${streak}</div>
 <div style="display:flex;font-size:56px;font-weight:900;color:#ffffff;letter-spacing:8px;">STREAK</div>
-<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);margin-top:6px;">ドパガキゲーム — 1ミスまで、どこまで続けられる？</div>
+<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);margin-top:6px;">${escapeHtml(`${gameDisplayName(locale)} — ${t.ogShare.endlessTaglineSuffix}`)}</div>
 </div>`
   return frame(accentGradient, RUSH_BG, body)
 }
 
-/** resultId（decodeResultSharePayloadの結果）から、モードに応じて正しい画像HTMLを組み立てる。 */
+/**
+ * resultId（decodeResultSharePayloadの結果）から、モードに応じて正しい画像HTMLを組み立てる。
+ * [多言語対応OGP追加ラウンド] payload.localeが無い（既存リンク）場合は常に'ja'として扱う。
+ */
 export function buildResultImageHtml(payload: ResultSharePayload): string {
-  if (payload.mode === 'rush') return buildRushResultImageHtml(payload.percent)
-  return buildEndlessResultImageHtml(payload.difficulty, payload.streak)
+  const locale = payload.locale ?? 'ja'
+  if (payload.mode === 'rush') return buildRushResultImageHtml(payload.percent, locale)
+  return buildEndlessResultImageHtml(payload.difficulty, payload.streak, locale)
 }
 
 /**
@@ -142,18 +149,20 @@ export function buildChallengeImageHtml(
   mode: ChallengeMode,
   creatorScore: number,
   endlessDifficulty?: EndlessDifficulty,
+  locale: LocaleCode = 'ja',
 ): string {
+  const t = DICTIONARIES[locale]
   const isEndless = mode === 'endless' && endlessDifficulty !== undefined
   const unitLabel = isEndless ? 'STREAK' : '%'
-  const modeLabel = isEndless ? `ENDLESS ${escapeHtml(ENDLESS_DIFFICULTY_LABEL[endlessDifficulty!])}` : 'DOPA RUSH'
+  const modeLabel = isEndless ? `ENDLESS ${escapeHtml(t.endlessPlay.difficultyLabels[endlessDifficulty!])}` : 'DOPA RUSH'
 
   const body = `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-${pillBadge('挑戦状', CHALLENGE_BORDER)}
-<div style="display:flex;font-size:34px;font-weight:900;color:#ffffff;">${escapeHtml(creatorNickname)}の記録、超えられる？</div>
+${pillBadge(t.ogShare.challengeBadge, CHALLENGE_BORDER)}
+<div style="display:flex;font-size:34px;font-weight:900;color:#ffffff;">${escapeHtml(t.ogShare.challengeQuestion(creatorNickname))}</div>
 <div style="display:flex;"><div style="display:flex;font-size:150px;font-weight:900;color:#fbbf24;line-height:1;">${creatorScore}</div></div>
 <div style="display:flex;font-size:44px;font-weight:900;color:#ffffff;letter-spacing:4px;">${unitLabel}</div>
 <div style="display:flex;font-size:30px;font-weight:900;color:#fca5a5;letter-spacing:2px;">${modeLabel}</div>
-<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);">ドパガキゲーム</div>
+<div style="display:flex;font-size:26px;font-weight:700;color:rgba(255,255,255,0.55);">${escapeHtml(gameDisplayName(locale))}</div>
 </div>`
   return frame(CHALLENGE_BORDER, CHALLENGE_BG, body, '12px 68px 12px', 'flex-start')
 }

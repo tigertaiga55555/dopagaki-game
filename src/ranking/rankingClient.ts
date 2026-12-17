@@ -12,7 +12,8 @@ export interface RankingEntryDto {
   rank: number
   identityKey: string
   value: number
-  nickname: string
+  /** [多言語化追加対応ラウンド] 低頻度の異常系(プロフィール未作成)でnullになりうる。表示側がlocale別フォールバックを当てる。 */
+  nickname: string | null
   avatarJson: string
   equippedTitleId: string | null
   /** [ランキング×プロフィール連携ラウンド] DOPA PASS所有者のアイコンを金枠で囲むためのフラグ。 */

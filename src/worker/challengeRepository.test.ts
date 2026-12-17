@@ -37,6 +37,7 @@ function sampleInput(overrides: Partial<CreateChallengeInput> = {}): CreateChall
     creatorSubTitleIds: [null, null],
     creatorHasPass: false,
     creatorCountryCode: null,
+    creatorLocale: null,
     mode: 'challenge500',
     problemSet: { version: 1, items: [{ type: 'numberPick', data: { answer: 3 } }] },
     conditions: { mode: 'challenge500' },
@@ -108,6 +109,22 @@ describe('createD1ChallengeRepository (Ver.6 Phase 5.1: Challenge D1リポジト
     await repo.create('challenge-4', 1700000000003, { ...sampleInput(), creatorEquippedTitle: null })
     const fetched = await repo.getById('challenge-4')
     expect(fetched?.creatorEquippedTitle).toBeNull()
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocaleが正しく保存・復元される（OGPの表示言語用スナップショット）', async () => {
+    const db = createFakeD1Database()
+    const repo = createD1ChallengeRepository(db as never)
+    await repo.create('challenge-locale-1', 1700000000010, { ...sampleInput(), creatorLocale: 'en' })
+    const fetched = await repo.getById('challenge-locale-1')
+    expect(fetched?.creatorLocale).toBe('en')
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocale=null（このmigration以前の既存行相当）はnullのまま復元される', async () => {
+    const db = createFakeD1Database()
+    const repo = createD1ChallengeRepository(db as never)
+    await repo.create('challenge-locale-2', 1700000000011, { ...sampleInput(), creatorLocale: null })
+    const fetched = await repo.getById('challenge-locale-2')
+    expect(fetched?.creatorLocale).toBeNull()
   })
 
   it('Ver.6 Phase 5.3: performanceの5項目が正しく保存・復元される（medianCorrectReactionMs=nullも含む)', async () => {

@@ -80,6 +80,7 @@ export function EndlessResultScreen({
     difficulty,
     score,
     { version: 1, items: recordedProblemSet },
+    locale,
   )
 
   /**

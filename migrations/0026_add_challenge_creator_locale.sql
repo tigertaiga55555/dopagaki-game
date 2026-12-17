@@ -1,0 +1,12 @@
+-- [多言語対応OGP追加ラウンド] /challenge/:idのOGPカード（meta description・動的PNG画像）を
+-- 「共有元（Challenge作成者）の表示言語」で表示できるようにするための列追加。
+-- 既存のcreator_sub_title_1/2（0010）・creator_country_code（0024）と全く同じ
+-- 「作成時点のクライアントローカル状態のスナップショット」方式——creator_has_pass等と
+-- 違いサーバー権威の検証は不要（偽装しても実害が無い自己申告のため、0024と同じ理由で
+-- CHECK制約は追加しない）。
+--
+-- CHECK制約を増やさない単純なADD COLUMNのため、0010/0021/0023/0024と同じ理由で
+-- テーブル再作成は不要。既存行（このmigration以前に作成されたChallenge）はNULLの
+-- ままになる——推測で埋めない（worker/ogpCard.ts側はNULLを'ja'として扱う、既存の
+-- 挙動を一切壊さない後方互換）。
+ALTER TABLE challenges ADD COLUMN creator_locale TEXT;

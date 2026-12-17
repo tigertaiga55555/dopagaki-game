@@ -465,6 +465,13 @@ describe('getBattleTop', () => {
     expect(top).toHaveLength(1)
     expect(top[0].rank).toBe(1)
   })
+
+  it('[多言語化追加対応ラウンド] player_public_profilesの行が無い(プロフィール未作成)場合、nicknameは日本語固定文字列ではなくnullを返す(表示文字列化はクライアント側のlocale別フォールバックに委ねる)', async () => {
+    const db = createAuthFakeD1Database()
+    db._seedBattleStats('pid-no-profile', 5, 1, 100)
+    const top = await getBattleTop(db as never, 'worldBattleWins', 100)
+    expect(top[0].nickname).toBeNull()
+  })
 })
 
 describe('getRankingProfile', () => {

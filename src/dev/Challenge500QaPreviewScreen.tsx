@@ -45,7 +45,7 @@ export function Challenge500QaPreviewScreen() {
       rawPercent: 200,
       overdriveActive: true,
       type: getOverdriveTitle(200),
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 50,
       fastestReactionMs: 430,

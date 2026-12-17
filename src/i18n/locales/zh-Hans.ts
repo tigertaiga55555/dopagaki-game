@@ -29,6 +29,9 @@ import { roomInviteBannerZhHans } from '../sections/roomInviteBanner.zh-Hans'
 import { titleChromeZhHans } from '../sections/titleChrome.zh-Hans'
 import { achievementUnlockBannerZhHans } from '../sections/achievementUnlockBanner.zh-Hans'
 import { playHudZhHans } from '../sections/playHud.zh-Hans'
+import { resultCommentZhHans } from '../sections/resultComment.zh-Hans'
+import { crimeRecordZhHans } from '../sections/crimeRecord.zh-Hans'
+import { ogShareZhHans } from '../sections/ogShare.zh-Hans'
 import { challengeDecidedByZhHans } from '../sections/challengeDecidedBy.zh-Hans'
 import { mockAdZhHans } from '../sections/mockAd.zh-Hans'
 
@@ -90,6 +93,9 @@ export const zhHans: Dictionary = {
   titleChrome: titleChromeZhHans,
   achievementUnlockBanner: achievementUnlockBannerZhHans,
   playHud: playHudZhHans,
+  resultComment: resultCommentZhHans,
+  crimeRecord: crimeRecordZhHans,
+  ogShare: ogShareZhHans,
   challengeDecidedBy: challengeDecidedByZhHans,
   mockAd: mockAdZhHans,
 }

@@ -7,6 +7,7 @@ export const rankingId: RankingDict = {
   localBestFallback: (value, unit) => `Rekor terbaik di perangkat: ${value}${unit}`,
   empty: 'Belum ada yang mencatat rekor',
   noTitleSet: 'Gelar belum diatur',
+  nicknameNotSet: 'Nama panggilan belum diatur',
   viewOtherRecords: 'Lihat catatan lainnya',
   categoryLabels: {
     maxDopaPercent: 'DOPA% Terbaik',
