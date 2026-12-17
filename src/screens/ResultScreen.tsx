@@ -42,7 +42,7 @@ export function ResultScreen({ result, resultId, onRetry, onHome, onChallengeSen
   const [toast, setToast] = useState<string | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const newlyUnlocked = result.newlyUnlockedAchievements ?? []
-  const challengeInput = buildCreateChallengeInput(result)
+  const challengeInput = buildCreateChallengeInput(result, locale)
   const hasPass = qaLocalEntitlementRepository.hasEntitlement('UNLIMITED_HEART')
   // 次フェーズ（item 61-66）: Heart付与後にボタンの文言（「本日あと◯回」⇄「受取済み」）を
   // 即座に再評価させるための再読み込みトリガー（localStorageはReact stateではないため、

@@ -144,7 +144,7 @@ describe('computeChallenge500Result: 限界突破チャレンジのChallengePerf
       rawPercent: 200,
       overdriveActive: true,
       type: { id: 'test', name: 'テスト' },
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 0,
       fastestReactionMs: null,
@@ -271,7 +271,7 @@ describe('official フラグ（Ver.6 Phase 10実績拡張ラウンド）: Challe
       rawPercent: 200,
       overdriveActive: true,
       type: { id: 'test', name: 'テスト' },
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 0,
       fastestReactionMs: null,
@@ -301,7 +301,7 @@ describe('official フラグ（Ver.6 Phase 10実績拡張ラウンド）: Challe
       rawPercent: 200,
       overdriveActive: true,
       type: { id: 'test', name: 'テスト' },
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 0,
       fastestReactionMs: null,
@@ -324,7 +324,7 @@ describe('official フラグ（Ver.6 Phase 10実績拡張ラウンド）: Challe
       rawPercent: 200,
       overdriveActive: true,
       type: { id: 'test', name: 'テスト' },
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 0,
       fastestReactionMs: null,
@@ -346,7 +346,7 @@ describe('official フラグ（Ver.6 Phase 10実績拡張ラウンド）: Challe
       rawPercent: 200,
       overdriveActive: true,
       type: { id: 'test', name: 'テスト' },
-      comment: '',
+      comment: { kind: 'default' },
       crimeRecords: [],
       maxCombo: 0,
       fastestReactionMs: null,
@@ -360,5 +360,151 @@ describe('official フラグ（Ver.6 Phase 10実績拡張ラウンド）: Challe
     const result = computeChallenge500Result(earlyMissState, base, true)
     expect(result.newlyUnlockedAchievements).not.toContain('dopaFinalWipeout')
     expect(isAchievementUnlocked('dopaFinalWipeout')).toBe(false)
+  })
+})
+
+/**
+ * [多言語化追加対応ラウンド] buildComment/buildCrimeRecords/buildFinalTrialComment/
+ * buildChallenge500Commentの閾値判定ロジックは一切変更していないことを検証する——
+ * 戻り値がstring(日本語固定)からResultCommentDescriptor/CrimeRecordEntry[](構造化データ)に
+ * 変わっただけで、「どの percent/state でどのパターンに分類されるか」という判定結果自体は
+ * 旧実装(文字列を直接比較していた頃)と同じでなければならない。
+ */
+describe('computeFinalResult: result.comment(ResultCommentDescriptor)の閾値判定(多言語化対応で構造化しても判定結果は不変)', () => {
+  beforeEach(() => {
+    installFakeLocalStorage()
+  })
+
+  function finish(finalPercent: number, overdriveActive = false) {
+    return computeFinalResult({ rawPercent: finalPercent, finalPercent, overdriveActive, stats: createStats() }, undefined, false)
+  }
+
+  it('99%(あと1%) → nearMissOne', () => {
+    expect(finish(99).comment).toEqual({ kind: 'nearMissOne' })
+  })
+  it('95〜98%(あと少しで100%) → nearMissClose', () => {
+    expect(finish(95).comment).toEqual({ kind: 'nearMissClose' })
+    expect(finish(98).comment).toEqual({ kind: 'nearMissClose' })
+  })
+  it('100%超(OVERDRIVE中) → over100', () => {
+    expect(finish(110, true).comment).toEqual({ kind: 'over100' })
+  })
+  it('ちょうど100% → exactly100', () => {
+    expect(finish(100).comment).toEqual({ kind: 'exactly100' })
+  })
+  it('90〜94% → great', () => {
+    expect(finish(90).comment).toEqual({ kind: 'great' })
+  })
+  it('75〜89% → good', () => {
+    expect(finish(75).comment).toEqual({ kind: 'good' })
+  })
+  it('50〜74% → okay', () => {
+    expect(finish(50).comment).toEqual({ kind: 'okay' })
+  })
+  it('50%未満 → default', () => {
+    expect(finish(49).comment).toEqual({ kind: 'default' })
+    expect(finish(0).comment).toEqual({ kind: 'default' })
+  })
+})
+
+describe('computeFinalTrialResult: result.comment(ResultCommentDescriptor)の閾値判定', () => {
+  beforeEach(() => {
+    installFakeLocalStorage()
+  })
+
+  function finishTrial(trialsCleared: number, cleared200: boolean) {
+    return computeFinalTrialResult(
+      {
+        finalPercent: cleared200 ? 200 : 120 + trialsCleared,
+        trialsCleared,
+        cleared200,
+        trialPerformance: { accuracy: 1, maxCombo: 0, reactionMsList: [] },
+      },
+      createStats(),
+      undefined,
+      false,
+    )
+  }
+
+  it('200%到達(ノーミス完全攻略) → finalTrialCleared200', () => {
+    expect(finishTrial(16, true).comment).toEqual({ kind: 'finalTrialCleared200' })
+  })
+  it('trialsCleared=0(Q1で即MISS) → finalTrialZeroCleared', () => {
+    expect(finishTrial(0, false).comment).toEqual({ kind: 'finalTrialZeroCleared' })
+  })
+  it('途中のN問到達 → finalTrialProgress(N)', () => {
+    expect(finishTrial(9, false).comment).toEqual({ kind: 'finalTrialProgress', trialsCleared: 9 })
+  })
+})
+
+describe('computeChallenge500Result: result.comment(ResultCommentDescriptor)の閾値判定', () => {
+  const baseResult: FinalResultV4 = {
+    percent: 200,
+    rawPercent: 200,
+    overdriveActive: true,
+    type: { id: 'test', name: 'テスト' },
+    comment: { kind: 'default' },
+    crimeRecords: [],
+    maxCombo: 0,
+    fastestReactionMs: null,
+    accuracy: 0,
+    isFirstPlay: false,
+    isNewBest: false,
+    bestPercent: 200,
+    playCount: 1,
+  }
+
+  it('500%完全クリア → challenge500Cleared', () => {
+    const state: Challenge500State = { percent: 500, floor: 490, ended: true, cleared: true, reached490: true }
+    expect(computeChallenge500Result(state, baseResult, false).comment).toEqual({ kind: 'challenge500Cleared' })
+  })
+  it('400%の壁を越えて力尽きた → challenge500Floor400', () => {
+    const state: Challenge500State = { percent: 420, floor: 400, ended: true, cleared: false, reached490: false }
+    expect(computeChallenge500Result(state, baseResult, false).comment).toEqual({ kind: 'challenge500Floor400' })
+  })
+  it('300%の壁を越えて力尽きた → challenge500Floor300', () => {
+    const state: Challenge500State = { percent: 320, floor: 300, ended: true, cleared: false, reached490: false }
+    expect(computeChallenge500Result(state, baseResult, false).comment).toEqual({ kind: 'challenge500Floor300' })
+  })
+  it('200%台で力尽きた → challenge500Floor200', () => {
+    const state: Challenge500State = { percent: 240, floor: 200, ended: true, cleared: false, reached490: false }
+    expect(computeChallenge500Result(state, baseResult, false).comment).toEqual({ kind: 'challenge500Floor200' })
+  })
+})
+
+describe('computeFinalResult: result.crimeRecords(CrimeRecordEntry[])の重み付け選出ロジックは不変', () => {
+  beforeEach(() => {
+    installFakeLocalStorage()
+  })
+
+  it('該当項目が無ければ空配列', () => {
+    const result = computeFinalResult({ rawPercent: 80, finalPercent: 80, overdriveActive: false, stats: createStats() }, undefined, false)
+    expect(result.crimeRecords).toEqual([])
+  })
+
+  it('最も重みの大きい項目(comboLostToNoPress)が1件目に来る(重み90、他の候補より常に上位)', () => {
+    const stats = createStats()
+    stats.comboLostToNoPress = 7
+    stats.maxCombo = 5 // 重み20+5=25 < comboLostToNoPressの90
+    const result = computeFinalResult({ rawPercent: 80, finalPercent: 80, overdriveActive: false, stats }, undefined, false)
+    expect(result.crimeRecords[0]).toEqual({ kind: 'comboLostToNoPress', combo: 7 })
+  })
+
+  it('該当項目を上位2件までに絞る', () => {
+    const stats = createStats()
+    stats.comboLostToNoPress = 3 // weight 90
+    stats.noPressTotal = 10
+    stats.noPressFails = 4 // weight 70+20=90
+    stats.maxCombo = 10 // weight 20+10=30
+    const result = computeFinalResult({ rawPercent: 80, finalPercent: 80, overdriveActive: false, stats }, undefined, false)
+    expect(result.crimeRecords).toHaveLength(2)
+    expect(result.crimeRecords.map((e) => e.kind)).not.toContain('maxCombo')
+  })
+
+  it('fastestReaction: msの値がそのままCrimeRecordEntryに渡る(表示文字列化は呼び出し側の責務)', () => {
+    const stats = createStats()
+    stats.fastestReactionMs = 423
+    const result = computeFinalResult({ rawPercent: 80, finalPercent: 80, overdriveActive: false, stats }, undefined, false)
+    expect(result.crimeRecords).toContainEqual({ kind: 'fastestReaction', ms: 423 })
   })
 })

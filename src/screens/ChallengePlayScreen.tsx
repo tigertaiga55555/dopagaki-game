@@ -45,7 +45,7 @@ export function ChallengePlayScreen({ challenge, onFinish, onFinishEndless, onQu
     rawPercent: 200,
     overdriveActive: true,
     type: getOverdriveTitle(200),
-    comment: '',
+    comment: { kind: 'default' },
     crimeRecords: [],
     maxCombo: 0,
     fastestReactionMs: null,

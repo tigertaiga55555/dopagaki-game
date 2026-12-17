@@ -7,6 +7,7 @@ export const rankingEs: RankingDict = {
   localBestFallback: (value, unit) => `Mejor marca local: ${value}${unit}`,
   empty: 'Aún no hay registros',
   noTitleSet: 'Sin título',
+  nicknameNotSet: 'Sin apodo',
   viewOtherRecords: 'Ver otros registros',
   categoryLabels: {
     maxDopaPercent: 'Mejor DOPA%',

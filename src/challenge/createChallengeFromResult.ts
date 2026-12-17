@@ -1,5 +1,6 @@
 import { qaLocalEntitlementRepository } from '../payment/entitlementRepository'
 import { getProfile } from '../utils/profileStorage'
+import type { LocaleCode } from '../i18n/localeCodes'
 import type { ChallengeMode, CreateChallengeInput } from './types'
 import type { FinalResultV4 } from '../types'
 
@@ -21,7 +22,7 @@ export function deriveChallengeMode(result: FinalResultV4): ChallengeMode {
  * Profile情報（player_id/nickname/avatar/equippedTitleId）はutils/profileStorage.ts
  * から読むだけで、Challenge専用の別管理は一切しない（ユーザー指示どおり）。
  */
-export function buildCreateChallengeInput(result: FinalResultV4): CreateChallengeInput | null {
+export function buildCreateChallengeInput(result: FinalResultV4, locale: LocaleCode): CreateChallengeInput | null {
   const problemSet = result.recordedProblemSet
   // Ver.6 Phase 5.3（Challenge勝敗判定強化）: challengePerformanceが無い場合も
   // 「挑戦状を送る」自体を成立させない（推測値で埋めて送信することは絶対にしない）。
@@ -40,6 +41,8 @@ export function buildCreateChallengeInput(result: FinalResultV4): CreateChalleng
     creatorHasPass: qaLocalEntitlementRepository.hasEntitlement('DOPA_PASS'),
     // [国・地域設定ラウンド拡張] creatorEquippedTitleと同じスナップショット方式。
     creatorCountryCode: profile.countryCode,
+    // [多言語対応OGP追加ラウンド] creatorEquippedTitleと同じスナップショット方式。
+    creatorLocale: locale,
     mode,
     problemSet: { version: 1, items: problemSet },
     conditions: { mode },

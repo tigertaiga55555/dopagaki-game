@@ -244,13 +244,63 @@ export interface PlayStats {
   bonusGainRaw: number
 }
 
+/**
+ * [多言語化追加対応ラウンド] 結果コメントの「どのパターンが該当するか」だけを表す構造化
+ * データ。engine/resultEngineV4.tsはこのkey(+必要な数値パラメータ)だけを判定して返し、
+ * 実際の表示文字列化はi18n/sections/resultComment.tsの辞書をlocaleで引いて行う
+ * (engine/resultTextRender.ts renderResultComment())——内部の閾値判定ロジックと表示文言を
+ * 分離し、同じ判定結果を選択言語でそのまま表示できる構造にする。
+ */
+export type ResultCommentDescriptor =
+  | { kind: 'nearMissOne' }
+  | { kind: 'nearMissClose' }
+  | { kind: 'over100' }
+  | { kind: 'exactly100' }
+  | { kind: 'great' }
+  | { kind: 'good' }
+  | { kind: 'okay' }
+  | { kind: 'default' }
+  | { kind: 'finalTrialCleared200' }
+  | { kind: 'finalTrialZeroCleared' }
+  | { kind: 'finalTrialProgress'; trialsCleared: number }
+  | { kind: 'challenge500Cleared' }
+  | { kind: 'challenge500Floor400' }
+  | { kind: 'challenge500Floor300' }
+  | { kind: 'challenge500Floor200' }
+
+/**
+ * [多言語化追加対応ラウンド] 「犯行記録」1件ぶんの構造化データ(どのパターン+数値
+ * パラメータ)。engine/resultEngineV4.ts buildCrimeRecords()の重み付け選出ロジック
+ * (該当項目の判定・上位2件への絞り込み)は一切変更せず、ここで返す配列の要素を
+ * string(日本語固定)からこの構造化データへ変えるだけ。表示文字列化は
+ * i18n/sections/crimeRecord.tsの辞書をlocaleで引いて行う
+ * (engine/resultTextRender.ts renderCrimeRecord())。
+ */
+export type CrimeRecordEntry =
+  | { kind: 'comboLostToNoPress'; combo: number }
+  | { kind: 'noPressFails'; total: number; fails: number }
+  | { kind: 'maxTapsInOneSecond'; taps: number }
+  | { kind: 'fastestReaction'; ms: number }
+  | { kind: 'maxCombo'; combo: number }
+  | { kind: 'earlyPress'; count: number }
+  | { kind: 'overPress'; count: number }
+  | { kind: 'stopAt100'; stopped: number }
+  | { kind: 'notificationClearRed'; count: number; ms: number }
+  | { kind: 'sequenceTap'; ms: number }
+  | { kind: 'findTarget'; icon: string; ms: number }
+  | { kind: 'releaseZoneOver'; ms: number }
+  | { kind: 'shortVideoSkip'; ms: number }
+  | { kind: 'colorWordFooled'; count: number }
+  | { kind: 'notifRush'; count: number; ms: number }
+  | { kind: 'rapidStopRedTaps'; count: number }
+
 export interface FinalResultV4 {
   percent: number
   rawPercent: number
   overdriveActive: boolean
   type: DopagakiTypeDef
-  comment: string
-  crimeRecords: string[]
+  comment: ResultCommentDescriptor
+  crimeRecords: CrimeRecordEntry[]
   maxCombo: number
   fastestReactionMs: number | null
   accuracy: number

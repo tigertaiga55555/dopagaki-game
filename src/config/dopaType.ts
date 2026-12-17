@@ -1,3 +1,7 @@
+import { DICTIONARIES } from '../i18n/dictionaries'
+import type { LocaleCode } from '../i18n/localeCodes'
+import type { AchievementId } from '../types'
+
 /**
  * 次フェーズ（ゲーム機能クローズラウンド、item 104-105）: DOPA RUSHの最終DOPA%に応じた
  * 「DOPA TYPE」名称の単一定義。結果画面（ResultCard.tsx）／Xシェア本文
@@ -41,6 +45,16 @@ export function getDopaType(percent: number): DopaTypeTier {
   return DOPA_TYPE_TIERS.find((tier) => percent >= tier.min && percent <= tier.max) ?? DOPA_TYPE_TIERS[DOPA_TYPE_TIERS.length - 1]
 }
 
-export function getDopaTypeName(percent: number): string {
-  return getDopaType(percent).name
+/**
+ * [多言語対応OGP追加ラウンド] 従来はDOPA_TYPE_TIERS.nameの日本語を常にそのまま返していたが、
+ * 既にachievementText辞書（dictionaries.ts、React非依存でworker/からも安全にimport可能）に
+ * 全8言語分の翻訳が存在する（ResultCard.tsx側が先に発見していた既存資産）ため、localeを
+ * 渡せばそちらを優先して返すようにした。localeを省略した場合のデフォルトは'ja'——
+ * これにより、このラウンド以前からの全呼び出し元（dopaType.test.ts等）は一切変更不要で
+ * 従来通りの日本語が返り続ける（破壊的変更ゼロ）。
+ */
+export function getDopaTypeName(percent: number, locale: LocaleCode = 'ja'): string {
+  const tier = getDopaType(percent)
+  const entry = DICTIONARIES[locale].achievementText[tier.id as AchievementId]
+  return entry?.name ?? tier.name
 }

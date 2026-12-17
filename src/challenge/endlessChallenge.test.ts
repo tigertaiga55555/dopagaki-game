@@ -17,20 +17,20 @@ const problemSet = { version: 1 as const, items: [{ type: 'numberPick', data: { 
 describe('buildCreateEndlessChallengeInput (Ver.6 Phase 10: 最低STREAK条件の完全撤廃)', () => {
   it('0 STREAKでも必ずCreateChallengeInputを返す（nullにはならない）', () => {
     for (const difficulty of ['beginner', 'intermediate', 'advanced'] as const) {
-      const input = buildCreateEndlessChallengeInput(host, difficulty, 0, problemSet)
+      const input = buildCreateEndlessChallengeInput(host, difficulty, 0, problemSet, 'ja')
       expect(input).not.toBeNull()
       expect(input.creatorScore).toBe(0)
     }
   })
 
   it('旧来の最低STREAK未満（初級9/中級4/上級2）でも必ず作成できる', () => {
-    expect(buildCreateEndlessChallengeInput(host, 'beginner', 9, problemSet).creatorScore).toBe(9)
-    expect(buildCreateEndlessChallengeInput(host, 'intermediate', 4, problemSet).creatorScore).toBe(4)
-    expect(buildCreateEndlessChallengeInput(host, 'advanced', 2, problemSet).creatorScore).toBe(2)
+    expect(buildCreateEndlessChallengeInput(host, 'beginner', 9, problemSet, 'ja').creatorScore).toBe(9)
+    expect(buildCreateEndlessChallengeInput(host, 'intermediate', 4, problemSet, 'ja').creatorScore).toBe(4)
+    expect(buildCreateEndlessChallengeInput(host, 'advanced', 2, problemSet, 'ja').creatorScore).toBe(2)
   })
 
   it('mode=endless・performance=null・creatorScore=STREAK数のCreateChallengeInputを返す', () => {
-    const input = buildCreateEndlessChallengeInput(host, 'advanced', 37, problemSet)
+    const input = buildCreateEndlessChallengeInput(host, 'advanced', 37, problemSet, 'ja')
     expect(input).toEqual({
       creatorPlayerId: 'pid-host',
       creatorNickname: 'ホスト太郎',
@@ -39,6 +39,7 @@ describe('buildCreateEndlessChallengeInput (Ver.6 Phase 10: 最低STREAK条件�
       creatorSubTitleIds: [null, null],
       creatorHasPass: false,
       creatorCountryCode: null,
+      creatorLocale: 'ja',
       mode: 'endless',
       problemSet,
       conditions: { mode: 'endless', endlessDifficulty: 'advanced' },
@@ -53,13 +54,13 @@ describe('buildCreateEndlessChallengeInput (Ver.6 Phase 10: 最低STREAK条件�
       subTitleIds: ['title-sub1', null],
       hasPass: true,
     }
-    const input = buildCreateEndlessChallengeInput(passHost, 'advanced', 10, problemSet)
+    const input = buildCreateEndlessChallengeInput(passHost, 'advanced', 10, problemSet, 'ja')
     expect(input.creatorSubTitleIds).toEqual(['title-sub1', null])
     expect(input.creatorHasPass).toBe(true)
   })
 
   it('難易度ごとにconditions.endlessDifficultyが正しく設定される', () => {
-    const beginnerInput = buildCreateEndlessChallengeInput(host, 'beginner', 0, problemSet)
+    const beginnerInput = buildCreateEndlessChallengeInput(host, 'beginner', 0, problemSet, 'ja')
     expect(beginnerInput.conditions).toEqual({ mode: 'endless', endlessDifficulty: 'beginner' })
   })
 })

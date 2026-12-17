@@ -1924,6 +1924,20 @@ describe('worker fetch handler: GET /s/:id（item 82: OGP/X Card）', () => {
     expect(html).not.toContain('og:title')
   })
 
+  it('[多言語対応OGP追加ラウンド] resultIdにlocale付きpayloadを渡すと、その言語のOGPカードを返す', async () => {
+    const resultId = encodeResultSharePayload(buildRushSharePayload(428, 'nonce-route-locale-1', 'en'))
+    const assets = fakeAssetsFetcher()
+    const res = await worker.fetch(
+      new Request(`https://example.workers.dev/s/${resultId}`, { headers: { 'User-Agent': 'Twitterbot/1.0' } }),
+      { ASSETS: assets as never } as never,
+    )
+    const html = await res.text()
+    expect(html).toContain('428')
+    expect(html).toContain('DOPA GAME')
+    expect(html).not.toContain('ドパガキゲーム')
+    expect(html).toContain('lang="en"')
+  })
+
   it('ASSETSバインディングが無い環境では、404 JSONへ安全にフォールバックする', async () => {
     const resultId = encodeResultSharePayload(buildRushSharePayload(428, 'nonce-route-3'))
     const res = await worker.fetch(new Request(`https://example.workers.dev/s/${resultId}`), {} as never)
@@ -2005,6 +2019,36 @@ describe('worker fetch handler: GET /challenge/:id（item 92: 挑戦状のOGP/X 
     expect(assets.calls).toHaveLength(1)
     const html = await res.text()
     expect(html).not.toContain('挑戦状')
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocaleが設定されたChallengeは、その言語のOGPカードを返す', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never }
+    const challenge = await createSampleChallenge(env, { creatorLocale: 'en' })
+    const assets = fakeAssetsFetcher()
+    const res = await worker.fetch(
+      new Request(`https://example.com/challenge/${challenge.id}`, { headers: { 'User-Agent': 'Twitterbot/1.0' } }),
+      { ...env, ASSETS: assets as never } as never,
+    )
+    const html = await res.text()
+    expect(html).toContain('CHALLENGE')
+    expect(html).toContain('DOPA GAME')
+    expect(html).not.toContain('挑戦状')
+    expect(html).toContain('lang="en"')
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocale未設定（このmigration以前相当）のChallengeは従来通り日本語のOGPカードを返す', async () => {
+    const db = createFakeD1Database()
+    const env = { CHALLENGE_DB: db as never }
+    const challenge = await createSampleChallenge(env)
+    const assets = fakeAssetsFetcher()
+    const res = await worker.fetch(
+      new Request(`https://example.com/challenge/${challenge.id}`, { headers: { 'User-Agent': 'Twitterbot/1.0' } }),
+      { ...env, ASSETS: assets as never } as never,
+    )
+    const html = await res.text()
+    expect(html).toContain('挑戦状')
+    expect(html).toContain('lang="ja"')
   })
 
   it('GET /challenge/:id/image.pngは200でPNG Responseを返す', async () => {

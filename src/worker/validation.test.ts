@@ -71,6 +71,17 @@ describe('validateCreateChallengeInput (Ver.6 Phase 5.1: Challenge作成入力�
     expect(result.value?.creatorHasPass).toBe(true)
   })
 
+  it('[多言語対応OGP追加ラウンド] creatorLocaleは既知の8言語ならそのまま正規化される', () => {
+    const result = validateCreateChallengeInput({ ...validInput(), creatorLocale: 'en' })
+    expect(result.ok).toBe(true)
+    expect(result.value?.creatorLocale).toBe('en')
+  })
+
+  it('[多言語対応OGP追加ラウンド] creatorLocaleが未知の値/省略ならnullへ正規化される（拒否はしない、自己申告で偽装の実害が無いためcreatorCountryCodeと同方針）', () => {
+    expect(validateCreateChallengeInput({ ...validInput(), creatorLocale: 'xx-totally-fake' }).value?.creatorLocale).toBeNull()
+    expect(validateCreateChallengeInput(validInput()).value?.creatorLocale).toBeNull()
+  })
+
   it('bodyがオブジェクトでなければinvalid', () => {
     expect(validateCreateChallengeInput('not an object').ok).toBe(false)
     expect(validateCreateChallengeInput(null).ok).toBe(false)

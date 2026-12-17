@@ -6,6 +6,7 @@ import type {
   CreateChallengeAttemptInput,
   CreateChallengeInput,
 } from '../challenge/types'
+import { isSupportedLocale } from '../i18n/localeCodes'
 
 /**
  * Ver.6 Phase 5.1（Challengeバックエンド基盤）: D1（SQLite互換）への実際のクエリだけを
@@ -42,6 +43,8 @@ interface ChallengeRow {
   creator_has_pass: number
   /** [国・地域設定ラウンド拡張] このmigration（0024）以前の既存行はNULL。 */
   creator_country_code: string | null
+  /** [多言語対応OGP追加ラウンド] このmigration（0026）以前の既存行はNULL。 */
+  creator_locale: string | null
   mode: string
   problem_set: string
   conditions: string
@@ -86,6 +89,9 @@ function rowToRecord(row: ChallengeRow): ChallengeRecord {
     creatorSubTitleIds: [row.creator_sub_title_1 ?? null, row.creator_sub_title_2 ?? null],
     creatorHasPass: row.creator_has_pass === 1,
     creatorCountryCode: row.creator_country_code ?? null,
+    // [多言語対応OGP追加ラウンド] 改ざん・未知の値はnull(='ja'扱い)へ正規化する(creatorCountryCodeとは
+    // 異なりLocaleCodeは閉じた8言語の集合のため、DB値をそのまま信用しない)。
+    creatorLocale: isSupportedLocale(row.creator_locale) ? row.creator_locale : null,
     mode: row.mode as ChallengeRecord['mode'],
     problemSet: JSON.parse(row.problem_set),
     conditions: JSON.parse(row.conditions),
@@ -103,11 +109,11 @@ export function createD1ChallengeRepository(db: D1Database): ChallengeRepository
           `INSERT INTO challenges
             (id, creator_player_id, creator_nickname, creator_icon_kind, creator_icon_value,
              creator_equipped_title, creator_sub_title_1, creator_sub_title_2, creator_has_pass,
-             creator_country_code,
+             creator_country_code, creator_locale,
              mode, problem_set, conditions, creator_score, created_at,
              performance_final_dopa_percent, performance_base_dopa_percent, performance_accuracy,
              performance_max_combo, performance_median_reaction_ms)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -120,6 +126,7 @@ export function createD1ChallengeRepository(db: D1Database): ChallengeRepository
           input.creatorSubTitleIds[1],
           input.creatorHasPass ? 1 : 0,
           input.creatorCountryCode,
+          input.creatorLocale,
           input.mode,
           JSON.stringify(input.problemSet),
           JSON.stringify(input.conditions),

@@ -7,6 +7,7 @@ export const rankingJa: RankingDict = {
   localBestFallback: (value, unit) => `端末内の自己ベスト: ${value}${unit}`,
   empty: 'まだ誰も記録していません',
   noTitleSet: '称号未設定',
+  nicknameNotSet: '（名前未設定）',
   viewOtherRecords: 'その他の記録を見る',
   categoryLabels: {
     maxDopaPercent: '最高DOPA%',

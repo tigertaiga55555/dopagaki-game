@@ -7,6 +7,7 @@ export const rankingKo: RankingDict = {
   localBestFallback: (value, unit) => `기기 내 자기 최고 기록: ${value}${unit}`,
   empty: '아직 아무도 기록하지 않았습니다',
   noTitleSet: '칭호 미설정',
+  nicknameNotSet: '닉네임 미설정',
   viewOtherRecords: '다른 기록 보기',
   categoryLabels: {
     maxDopaPercent: '최고 DOPA%',

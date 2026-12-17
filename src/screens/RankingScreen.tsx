@@ -9,6 +9,7 @@ import { RANKING_TOP_LIMIT } from '../config/rankingConfig'
 import { resolveTitleDef } from '../config/titleLabel'
 import { getSecretTheme, getTitleRarityTheme } from '../config/titleRarityTheme'
 import { useT } from '../i18n/LocaleContext'
+import type { Dictionary } from '../i18n/dictionary'
 import { RANKING_CATEGORIES, localRankingDataSource } from '../utils/rankingRepository'
 import { formatRankLabel } from '../ranking/rankDisplay'
 import { fetchMyRanking, fetchRankingTop, type RankingEntryDto } from '../ranking/rankingClient'
@@ -26,14 +27,27 @@ interface Props {
  * わかるようにしたい」への対応。一覧の各行は既にタップでRankingPlayerProfileModal（詳細な
  * バッジ＋タップで実績内容を見られる）を開けるため、ここでは行自体に新たなタップ対象を
  * 追加せず、テキスト色をレアリティ/SECRETテーマに合わせるだけに留める(過剰な演出を避ける)。
+ *
+ * [多言語対応OGP追加ラウンド、実機検証で発見] 以前はresolved.def.name（TITLE_DEFS/
+ * PASS_TITLE_DEFSの未翻訳の日本語defソース）をそのまま表示しており、TitleBadge.tsx・
+ * SubTitleBadge.tsx・RankingTitleDetailModal.tsxが既に揃って守っている
+ * 「t.titleText/t.passTitleText（翻訳済み辞書）経由で表示する」という規約から、この
+ * 一覧行だけが外れていた——閲覧者の言語設定に関わらず全プレイヤーの称号名が常に
+ * 日本語で表示される実際のバグだった（コードレビューでは文字列リテラルではなく
+ * プロパティアクセスのため見つからず、実機確認で初めて気づいた）。TitleSlotPickerModal.tsxの
+ * resolveTitleName()と同じ解決ロジックをtパラメータ付きで踏襲する。
  */
-function titleRowDisplay(equippedTitleId: string | null): { label: string; colorClass: string } | null {
+export function titleRowDisplay(equippedTitleId: string | null, t: Dictionary): { label: string; colorClass: string } | null {
   const resolved = resolveTitleDef(equippedTitleId)
   if (!resolved) return null
-  if (resolved.kind === 'pass') return { label: resolved.def.name, colorClass: 'text-amber-200' }
+  if (resolved.kind === 'pass') {
+    const label = (t.passTitleText as Record<string, { name: string } | undefined>)[resolved.def.id]?.name ?? resolved.def.name
+    return { label, colorClass: 'text-amber-200' }
+  }
+  const label = (t.titleText as Record<string, { name: string } | undefined>)[resolved.def.id]?.name ?? resolved.def.name
   const isSecret = getAchievementDefById(resolved.def.id)?.secret === true
   const colorClass = isSecret ? getSecretTheme().unlockedTextClass : getTitleRarityTheme(resolved.def.rarity).badgeTextClass
-  return { label: resolved.def.name, colorClass }
+  return { label, colorClass }
 }
 
 function parseAvatar(avatarJson: string): AvatarRef {
@@ -161,7 +175,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
           {topState.status === 'ready' && (
             <ul className="divide-y divide-white/5">
               {topState.entries.map((entry) => {
-                const titleDisplay = titleRowDisplay(entry.equippedTitleId)
+                const titleDisplay = titleRowDisplay(entry.equippedTitleId, t)
                 const isMe = myState.status === 'ready' && entry.rank === myState.rank && entry.value === myState.value
                 return (
                   <li key={`${entry.identityKey}-${entry.rank}`}>
@@ -183,7 +197,7 @@ export function RankingScreen({ onBack, onHome }: Props) {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1 truncate text-sm font-bold text-white">
                           {entry.countryCode && <span className="shrink-0 text-xs leading-none">{countryFlagEmoji(entry.countryCode)}</span>}
-                          <span className="truncate">{entry.nickname}</span>
+                          <span className="truncate">{entry.nickname ?? t.ranking.nicknameNotSet}</span>
                         </span>
                         {titleDisplay && <span className={`block truncate text-[10px] font-bold ${titleDisplay.colorClass}`}>{titleDisplay.label}</span>}
                       </span>

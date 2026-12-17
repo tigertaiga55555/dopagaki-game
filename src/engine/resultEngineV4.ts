@@ -1,4 +1,3 @@
-import { getNearMissComment } from '../config/messagesV4'
 import { NORMAL_TYPES, TYPE_THRESHOLDS, getOverdriveTitle } from '../config/resultTypesV4'
 import { OVERDRIVE_CONFIG } from '../config/overdriveConfig'
 import {
@@ -15,7 +14,7 @@ import type { Challenge500State } from './challenge500Engine'
 import type { RushFinishPayload } from './useRushGame'
 import type { FinalTrialFinishPayload } from './useFinalTrial'
 import type { ChallengePerformance, ChallengeProblemSetItem } from '../challenge/types'
-import type { DopagakiTypeDef, FinalResultV4, PlayStats, QuestionTypeId } from '../types'
+import type { CrimeRecordEntry, DopagakiTypeDef, FinalResultV4, PlayStats, QuestionTypeId, ResultCommentDescriptor } from '../types'
 
 const SPEED_TYPES = new Set<QuestionTypeId>([
   'color',
@@ -106,104 +105,105 @@ function determineType(finalPercent: number, overdriveActive: boolean, stats: Pl
   return NORMAL_TYPES.balanced
 }
 
-function buildCrimeRecords(stats: PlayStats): string[] {
-  const candidates: { text: string; weight: number }[] = []
+function buildCrimeRecords(stats: PlayStats): CrimeRecordEntry[] {
+  const candidates: { entry: CrimeRecordEntry; weight: number }[] = []
 
   if (stats.comboLostToNoPress > 0) {
-    candidates.push({ text: `${stats.comboLostToNoPress}COMBOでフェイクに敗北`, weight: 90 })
+    candidates.push({ entry: { kind: 'comboLostToNoPress', combo: stats.comboLostToNoPress }, weight: 90 })
   }
   if (stats.noPressTotal > 0 && stats.noPressFails > 0) {
-    candidates.push({ text: `「押すな」を${stats.noPressTotal}回中${stats.noPressFails}回押しました`, weight: 70 + stats.noPressFails * 5 })
-  }
-  if (stats.maxTapsInOneSecond >= 4) {
-    candidates.push({ text: `1秒で${stats.maxTapsInOneSecond}回タップ`, weight: 30 + stats.maxTapsInOneSecond })
-  }
-  if (stats.fastestReactionMs !== null) {
-    candidates.push({ text: `最速反応 ${(stats.fastestReactionMs / 1000).toFixed(2)}秒`, weight: 40 })
-  }
-  if (stats.maxCombo >= 5) {
-    candidates.push({ text: `最大COMBO ${stats.maxCombo}`, weight: 20 + stats.maxCombo })
-  }
-  if (stats.earlyPressCount > 0) {
-    // 結果画像追加修正: 「GOやSKIPを待てずに1回フライングしました」がSNS共有画像の実寸幅で
-    // 「...フライングしまし」「た」のように単語の途中で不自然に折り返されていたため、
-    // 「回」の直後（回数の桁数に依存しない自然な区切り）へ明示改行を入れる。
     candidates.push({
-      text: `GOやSKIPを待てずに${stats.earlyPressCount}回\nフライングしました`,
-      weight: 55 + stats.earlyPressCount * 6,
+      entry: { kind: 'noPressFails', total: stats.noPressTotal, fails: stats.noPressFails },
+      weight: 70 + stats.noPressFails * 5,
     })
   }
+  if (stats.maxTapsInOneSecond >= 4) {
+    candidates.push({ entry: { kind: 'maxTapsInOneSecond', taps: stats.maxTapsInOneSecond }, weight: 30 + stats.maxTapsInOneSecond })
+  }
+  if (stats.fastestReactionMs !== null) {
+    candidates.push({ entry: { kind: 'fastestReaction', ms: stats.fastestReactionMs }, weight: 40 })
+  }
+  if (stats.maxCombo >= 5) {
+    candidates.push({ entry: { kind: 'maxCombo', combo: stats.maxCombo }, weight: 20 + stats.maxCombo })
+  }
+  if (stats.earlyPressCount > 0) {
+    candidates.push({ entry: { kind: 'earlyPress', count: stats.earlyPressCount }, weight: 55 + stats.earlyPressCount * 6 })
+  }
   if (stats.overPressCount > 0) {
-    candidates.push({ text: `指定回数を${stats.overPressCount}回オーバーして押しました`, weight: 50 + stats.overPressCount * 5 })
+    candidates.push({ entry: { kind: 'overPress', count: stats.overPressCount }, weight: 50 + stats.overPressCount * 5 })
   }
   if (stats.stopAt100Samples.length > 0) {
     const worst = stats.stopAt100Samples.reduce((a, b) => (b.diff > a.diff ? b : a))
-    if (worst.diff > 0) candidates.push({ text: `100で止めろ→${worst.stopped}で停止しました`, weight: 30 + worst.diff })
+    if (worst.diff > 0) candidates.push({ entry: { kind: 'stopAt100', stopped: worst.stopped }, weight: 30 + worst.diff })
   }
   if (stats.notificationClearSamples.length > 0) {
     const fastest = stats.notificationClearSamples.reduce((a, b) => (b.ms < a.ms ? b : a))
-    candidates.push({ text: `赤い通知${fastest.count}個を${(fastest.ms / 1000).toFixed(2)}秒で全消し`, weight: 25 })
+    candidates.push({ entry: { kind: 'notificationClearRed', count: fastest.count, ms: fastest.ms }, weight: 25 })
   }
   if (stats.sequenceTapSamples.length > 0) {
     const fastest = stats.sequenceTapSamples.reduce((a, b) => (b.ms < a.ms ? b : a))
-    candidates.push({ text: `1→4を${(fastest.ms / 1000).toFixed(2)}秒で処理`, weight: 25 })
+    candidates.push({ entry: { kind: 'sequenceTap', ms: fastest.ms }, weight: 25 })
   }
   if (stats.findTargetSamples.length > 0) {
     const fastest = stats.findTargetSamples.reduce((a, b) => (b.ms < a.ms ? b : a))
-    candidates.push({ text: `${fastest.icon}を${(fastest.ms / 1000).toFixed(2)}秒で発見`, weight: 25 })
+    candidates.push({ entry: { kind: 'findTarget', icon: fastest.icon, ms: fastest.ms }, weight: 25 })
   }
   if (stats.releaseZoneOverMs.length > 0) {
     const worst = Math.max(...stats.releaseZoneOverMs)
-    candidates.push({ text: `緑ゾーンを${worst}msオーバー`, weight: 25 })
+    candidates.push({ entry: { kind: 'releaseZoneOver', ms: worst }, weight: 25 })
   }
   if (stats.shortVideoSamples.length > 0) {
     const fastest = stats.shortVideoSamples.reduce((a, b) => (b.ms < a.ms ? b : a))
-    candidates.push({ text: `ショート動画3本を${(fastest.ms / 1000).toFixed(2)}秒でスキップ`, weight: 25 })
+    candidates.push({ entry: { kind: 'shortVideoSkip', ms: fastest.ms }, weight: 25 })
   }
   if (stats.colorWordFooledCount > 0) {
-    candidates.push({ text: `文字の色に${stats.colorWordFooledCount}回騙されました`, weight: 45 + stats.colorWordFooledCount * 6 })
+    candidates.push({ entry: { kind: 'colorWordFooled', count: stats.colorWordFooledCount }, weight: 45 + stats.colorWordFooledCount * 6 })
   }
   if (stats.notifRushSamples.length > 0) {
     const fastest = stats.notifRushSamples.reduce((a, b) => (b.ms < a.ms ? b : a))
-    candidates.push({ text: `通知${fastest.count}個を${(fastest.ms / 1000).toFixed(2)}秒で全消し`, weight: 25 })
+    candidates.push({ entry: { kind: 'notifRush', count: fastest.count, ms: fastest.ms }, weight: 25 })
   }
   if (stats.rapidStopRedTaps > 0) {
-    candidates.push({ text: `STOP中に${stats.rapidStopRedTaps}回押しました`, weight: 55 + stats.rapidStopRedTaps * 6 })
+    candidates.push({ entry: { kind: 'rapidStopRedTaps', count: stats.rapidStopRedTaps }, weight: 55 + stats.rapidStopRedTaps * 6 })
   }
 
   candidates.sort((a, b) => b.weight - a.weight)
-  return candidates.slice(0, 2).map((c) => c.text)
+  return candidates.slice(0, 2).map((c) => c.entry)
 }
 
-function buildComment(percent: number): string {
-  const nearMiss = getNearMissComment(percent)
-  if (nearMiss) return nearMiss
-  if (percent > 100) return '見てはいけないものを\n見た気がする。'
-  if (percent >= 100) return '本当に100％とった……？'
-  if (percent >= 90) return 'かなり刺激に強い。'
-  if (percent >= 75) return 'なかなかのドパガキ度。'
-  if (percent >= 50) return 'まずまずの滑り出し。'
-  return 'まだ本気を出していないはず。'
+/**
+ * [多言語化追加対応ラウンド] 閾値判定ロジック自体は変更せず、該当する文言パターンの
+ * keyだけを返す(表示文字列化はengine/resultTextRender.ts renderResultComment()が
+ * i18n辞書を使って行う)。
+ */
+function buildComment(percent: number): ResultCommentDescriptor {
+  if (percent >= 99 && percent < 100) return { kind: 'nearMissOne' }
+  if (percent >= 95 && percent < 99) return { kind: 'nearMissClose' }
+  if (percent > 100) return { kind: 'over100' }
+  if (percent >= 100) return { kind: 'exactly100' }
+  if (percent >= 90) return { kind: 'great' }
+  if (percent >= 75) return { kind: 'good' }
+  if (percent >= 50) return { kind: 'okay' }
+  return { kind: 'default' }
 }
 
 /**
  * Ver.5.0: FINAL DOPA TRIAL専用のコメント。120は「途中失敗」ではなく「これから挑む」トリガー値のため、trialsCleared=0（Q1で即MISS）でも「挑んだ」ことを称える文にする。
- * 結果画面追加修正: ResultCard側でwhitespace-pre-lineを効かせているため、CSSの機械的な
- * 自動折返し任せにせず、助詞・句読点が行頭に来ない・括弧が単独行にならない自然な位置へ
- * 改行を明示的に埋め込む（実機390px幅で確認済み）。
+ * [多言語化追加対応ラウンド] 文言そのものはi18n辞書(resultComment)へ移した。ここでは
+ * どのパターンかだけを返す。
  */
-function buildFinalTrialComment(trialsCleared: number, cleared200: boolean): string {
-  if (cleared200) return '一度もミスなく、\n完全にゲームを攻略した。'
-  if (trialsCleared === 0) return 'FINAL DOPA TRIALの\n扉を開けた、\nその先で力尽きた。'
-  return `FINAL DOPA TRIAL\n${trialsCleared} / 16 まで到達し、\nそこで力尽きた。`
+function buildFinalTrialComment(trialsCleared: number, cleared200: boolean): ResultCommentDescriptor {
+  if (cleared200) return { kind: 'finalTrialCleared200' }
+  if (trialsCleared === 0) return { kind: 'finalTrialZeroCleared' }
+  return { kind: 'finalTrialProgress', trialsCleared }
 }
 
-/** Ver.6 Phase 1: 限界突破チャレンジ（200〜500%）専用のコメント。 */
-function buildChallenge500Comment(state: Challenge500State): string {
-  if (state.cleared) return '200％の先にある\nすべてを攻略した。\nもう戻れない。'
-  if (state.floor >= 400) return '400％の壁を越え、\nそこで限界を迎えた。'
-  if (state.floor >= 300) return '300％の壁を越え、\nそこで限界を迎えた。'
-  return '200％の先へ挑み、\nそこで限界を迎えた。'
+/** Ver.6 Phase 1: 限界突破チャレンジ（200〜500%）専用のコメント。文言はi18n辞書(resultComment)へ移した。 */
+function buildChallenge500Comment(state: Challenge500State): ResultCommentDescriptor {
+  if (state.cleared) return { kind: 'challenge500Cleared' }
+  if (state.floor >= 400) return { kind: 'challenge500Floor400' }
+  if (state.floor >= 300) return { kind: 'challenge500Floor300' }
+  return { kind: 'challenge500Floor200' }
 }
 
 /**

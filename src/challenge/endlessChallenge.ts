@@ -1,3 +1,4 @@
+import type { LocaleCode } from '../i18n/localeCodes'
 import type { AvatarRef, EndlessDifficulty } from '../types'
 import type { ChallengeConditions, ChallengeProblemSet, CreateChallengeInput } from './types'
 
@@ -33,6 +34,7 @@ export function buildCreateEndlessChallengeInput(
   difficulty: EndlessDifficulty,
   hostStreak: number,
   problemSet: ChallengeProblemSet,
+  locale: LocaleCode,
 ): CreateChallengeInput {
   const conditions: ChallengeConditions = { mode: 'endless', endlessDifficulty: difficulty }
   return {
@@ -43,6 +45,8 @@ export function buildCreateEndlessChallengeInput(
     creatorSubTitleIds: host.subTitleIds,
     creatorHasPass: host.hasPass,
     creatorCountryCode: host.countryCode,
+    // [多言語対応OGP追加ラウンド] 他のcreator_*スナップショットと同じ方式。
+    creatorLocale: locale,
     mode: 'endless',
     problemSet,
     conditions,

@@ -1,3 +1,4 @@
+import type { LocaleCode } from '../i18n/localeCodes'
 import type { AvatarRef, ChallengePerformance, ChallengeProblemSetItem, EndlessDifficulty } from '../types'
 
 /**
@@ -67,6 +68,15 @@ export interface ChallengeRecord {
    * （0024）以前に作成された既存Challengeはnull（後方互換、推測で埋めない）。
    */
   creatorCountryCode: string | null
+  /**
+   * [多言語対応OGP追加ラウンド] 作成時点のクライアント表示言語（useLocale()）のスナップショット。
+   * creatorEquippedTitle/creatorCountryCode等と全く同じ「作成時点のローカル状態」方式——
+   * 後から作成者が言語を切り替えてもこの値は変わらない。/challenge/:idのOGPカードを
+   * 「共有元の言語」で表示するためだけに使い、Challengeの作成/参加/勝敗判定ロジックには
+   * 一切関与しない。このmigration（0026）以前に作成された既存Challengeはnull
+   * （後方互換、推測で埋めない——OGP生成側はnullを'ja'として扱う）。
+   */
+  creatorLocale: LocaleCode | null
   mode: ChallengeMode
   problemSet: ChallengeProblemSet
   conditions: ChallengeConditions

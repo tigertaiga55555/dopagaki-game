@@ -326,7 +326,13 @@ export interface RankingEntry {
   rank: number
   identityKey: string
   value: number
-  nickname: string
+  /**
+   * [多言語化追加対応ラウンド] getBattleTop()経由(player_public_profilesへのLEFT JOIN)では、
+   * プロフィールを一度も作成していないプレイヤーの行でnullになりうる(低頻度の異常系)。
+   * サーバー側は閲覧者のlocaleを知らないため、固定の日本語フォールバック文字列で埋めずnullの
+   * まま返す——表示文字列化はクライアント側(RankingScreen.tsx、t.ranking.nicknameNotSet)が行う。
+   */
+  nickname: string | null
   avatarJson: string
   equippedTitleId: string | null
   /** [国・地域設定ラウンド] ISO 3166-1 alpha-2コード。自己申告・未設定の場合null(CEO指示)。 */
@@ -501,7 +507,7 @@ export async function getBattleTop(db: D1Database, category: string, limit: numb
       identityKey: `device:${r.player_id}`,
       value: r.value,
       achievedAt: r.achieved_at,
-      nickname: r.nickname ?? '(名前未設定)',
+      nickname: r.nickname,
       avatarJson: r.avatar_json ?? '{}',
       equippedTitleId: r.equipped_title_id,
       countryCode: r.country_code,
