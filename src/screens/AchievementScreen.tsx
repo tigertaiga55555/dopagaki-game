@@ -15,6 +15,7 @@ import { trackTitleEquipped } from '../utils/analytics'
 import { equipTitleToSlot, findSlotForTitle, getProfile, unequipTitleFromSlot } from '../utils/profileStorage'
 import { useT } from '../i18n/LocaleContext'
 import { sfx } from '../utils/sound'
+import { syncPublicProfile } from '../utils/publicProfileSync'
 import type { AchievementCategory, AchievementId, TitleId } from '../types'
 import type { TitleSlot } from '../utils/profileStorage'
 import type { Dictionary } from '../i18n/dictionary'
@@ -120,6 +121,12 @@ export function AchievementScreen({ onBack, onHome }: Props) {
       trackTitleEquipped(pickerTitleId)
       setProfile(result.profile)
       setRevision((r) => r + 1)
+      // [称号同期不具合修正ラウンド] 装着直後にサーバーへ同期する。syncPublicProfile()は
+      // これまでアプリ起動時/ProfileEditScreen保存時/DOPA PASS購入直後の3箇所でしか
+      // 呼ばれておらず、この画面での装着変更だけが抜けていた——次回アプリ完全再起動まで
+      // サブ称号がサーバーへ届かず、他プラットフォーム/他端末から見ると古い装着状態の
+      // ままになる実バグだった(CEO報告により発覚)。
+      syncPublicProfile()
     }
     setPickerTitleId(null)
   }
@@ -127,6 +134,7 @@ export function AchievementScreen({ onBack, onHome }: Props) {
   function handleUnequipSlot(slot: TitleSlot) {
     const next = unequipTitleFromSlot(slot)
     trackTitleEquipped(null)
+    syncPublicProfile()
     setProfile(next)
     setRevision((r) => r + 1)
     setPickerTitleId(null)
