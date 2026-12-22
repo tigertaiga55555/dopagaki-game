@@ -24,7 +24,8 @@ const STATUS_BAR_HEIGHT = 96
 // Side-margin colour matching the game background in iPhone recordings (#0d071c).
 // ffmpeg's pad filter converts with BT.601 while the video is BT.709, so this is the pre-compensated value.
 const BG = '0x0d051b'
-const VIDEO = ['-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+// The level is fixed because irregular frame spacing in a recording can make x264 pick one that iPhones refuse to play.
+const VIDEO = ['-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high', '-level:v', '4.2', '-pix_fmt', 'yuv420p',
   '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
 const TV709 = 'out_range=tv:out_color_matrix=bt709'
 
