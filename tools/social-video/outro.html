@@ -1,35 +1,24 @@
 <!doctype html>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
 <style>
-  @font-face { font-family: 'NSJ'; font-weight: 900; src: url('fonts/noto-sans-jp-latin-900-normal.woff2'); unicode-range: U+0000-00FF; }
-  @font-face { font-family: 'NSJ'; font-weight: 900; src: url('fonts/noto-sans-jp-japanese-900-normal.woff2'); unicode-range: U+0100-FFFF; }
-  * { margin: 0; box-sizing: border-box; }
-  body {
-    width: 1080px; height: 1920px; overflow: hidden; color: #fff; text-align: center;
-    font: 900 64px/1 'NSJ'; white-space: nowrap;
-    background:
-      radial-gradient(900px 760px at 50% 26%, rgba(168, 40, 240, 0.42), transparent 72%),
-      radial-gradient(760px 700px at 96% 88%, rgba(40, 90, 255, 0.28), transparent 72%),
-      radial-gradient(640px 560px at 0% 78%, rgba(217, 40, 220, 0.2), transparent 72%),
-      #0b0620;
-  }
-  body > * { position: absolute; left: 0; right: 0; margin: auto; }
-  #icon { top: 258px; width: 316px; height: 316px; border-radius: 74px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14), 0 0 90px rgba(150, 60, 255, 0.75); }
-  #name { top: 632px; text-shadow: 0 0 44px rgba(217, 90, 255, 0.75); }
-  #before { top: 850px; font-size: 80px; }
+  #icon { top: 196px; width: 290px; height: 290px; border-radius: 68px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14), 0 0 90px rgba(150, 60, 255, 0.75); }
+  #name { top: 532px; text-shadow: 0 0 44px rgba(217, 90, 255, 0.75); }
+  #before { top: 736px; font-size: 78px; }
   #bar {
-    top: 968px; width: 936px; height: 170px; border-radius: 85px; padding: 0 44px;
+    top: 846px; width: 936px; height: 170px; border-radius: 85px; padding: 0 44px;
     display: flex; align-items: center; gap: 28px; background: #fff; color: #170a35; font-size: 94px;
   }
-  #bar svg { flex: none; }
+  svg { flex: none; }
   #typed { display: flex; align-items: center; }
   #caret { width: 7px; height: 88px; margin-left: 12px; border-radius: 4px; background: #a21cf0; }
-  #after { top: 1184px; font-size: 104px; color: #ffd84a; text-shadow: 0 0 40px rgba(255, 190, 40, 0.55); }
+  #after { top: 1056px; font-size: 104px; color: #ffd84a; text-shadow: 0 0 40px rgba(255, 190, 40, 0.55); }
   #free {
-    top: 1364px; width: fit-content; padding: 27px 60px 31px; border-radius: 36px; font-size: 62px;
+    top: 1222px; width: fit-content; padding: 27px 60px 31px; border-radius: 36px; font-size: 62px;
     background: linear-gradient(#d946ef, #6b21a8); box-shadow: 0 12px 0 rgba(88, 28, 135, 0.95), 0 0 50px 6px rgba(216, 180, 254, 0.4);
   }
-  .spark { right: auto; margin: 0; font-family: 'DejaVu Sans', sans-serif; }
+  #web { top: 1404px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 56px; }
+  #webLabel { font-size: 42px; padding: 11px 22px 13px; border-radius: 16px; background: rgba(255, 255, 255, 0.16); color: #e9d5ff; }
 </style>
 <img id="icon" src="../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png" />
 <div id="name"></div>
@@ -42,41 +31,23 @@
 </div>
 <div id="after"></div>
 <div id="free"></div>
+<div id="web"><span id="webLabel"></span><span id="url"></span></div>
+<script src="theme.js"></script>
 <script>
-  const $ = (id) => document.getElementById(id)
-  const clamp = (v) => Math.min(1, Math.max(0, v))
-  const TYPE_START = 0.12, TYPE_END = 0.62
+  const TYPE_START = 0.1, TYPE_END = 0.55
   let copy
-  const sparks = [[90, 210, '#ffc93c', 40], [930, 330, '#e25cff', 46], [150, 500, '#e25cff', 30], [905, 560, '#ffffff', 26],
-    [70, 1400, '#ffc93c', 36], [975, 1390, '#ffc93c', 44], [170, 1590, '#e25cff', 44], [860, 1640, '#ffc93c', 34], [520, 1740, '#e25cff', 28]]
-    .map(([x, y, color, size]) => {
-      const el = document.createElement('div')
-      el.className = 'spark'
-      el.textContent = '✦'
-      el.style.cssText = `left:${x}px;top:${y}px;color:${color};font-size:${size}px`
-      document.body.prepend(el)
-      return el
-    })
+  const twinkle = addSparks([[90, 170, '#ffc93c', 40], [930, 260, '#e25cff', 46], [150, 430, '#e25cff', 30], [905, 480, '#ffffff', 26],
+    [70, 1280, '#ffc93c', 36], [975, 1270, '#ffc93c', 44], [170, 1590, '#e25cff', 44], [860, 1640, '#ffc93c', 34], [520, 1740, '#e25cff', 28]])
 
   window.setup = async (c) => {
     copy = c
-    for (const id of ['name', 'before', 'after', 'free']) $(id).textContent = c[id]
-    await Promise.all([document.fonts.load("900 64px 'NSJ'", 'A'), document.fonts.load("900 64px 'NSJ'", 'ド'), $('icon').decode()])
-    const probe = document.createElement('span')
-    probe.style.cssText = 'position:absolute;left:0;right:auto;font-size:100px;visibility:hidden'
-    probe.textContent = c.name
-    document.body.append(probe)
-    $('name').style.fontSize = Math.min(150, (940 / probe.offsetWidth) * 100) + 'px'
-    probe.remove()
-  }
-
-  // Back-out easing: a quick pop that starts slightly small and overshoots.
-  const pop = (t, start, from) => {
-    const p = clamp((t - start) / 0.24) - 1
-    return from + (1 - from) * (1 + 2.7 * p ** 3 + 1.7 * p ** 2)
+    for (const id of ['name', 'before', 'after', 'free', 'webLabel', 'url']) $(id).textContent = c[id]
+    await Promise.all([loadFonts(), $('icon').decode()])
+    $('name').style.fontSize = fitSize(c.name, 940, 150) + 'px'
   }
 
   window.renderAt = (t) => {
+    twinkle(t)
     $('icon').style.transform = `scale(${pop(t, 0, 0.8)})`
     $('name').style.transform = `scale(${pop(t, 0.02, 0.9)})`
     const chars = [...copy.name]
@@ -90,6 +61,6 @@
     $('after').style.opacity = clamp(done / 0.06)
     $('after').style.transform = `scale(${pop(t, TYPE_END, 0.7)})`
     $('free').style.transform = `scale(${pop(t, 0.06, 0.85)})`
-    sparks.forEach((el, i) => { el.style.opacity = 0.45 + 0.4 * Math.sin(t * 5 + i * 1.9) })
+    $('web').style.transform = `scale(${pop(t, 0.1, 0.85)})`
   }
 </script>

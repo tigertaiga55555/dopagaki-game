@@ -1,0 +1,14 @@
+@font-face { font-family: 'NSJ'; font-weight: 900; src: url('fonts/noto-sans-jp-latin-900-normal.woff2'); unicode-range: U+0000-00FF; }
+@font-face { font-family: 'NSJ'; font-weight: 900; src: url('fonts/noto-sans-jp-japanese-900-normal.woff2'); unicode-range: U+0100-FFFF; }
+* { margin: 0; box-sizing: border-box; }
+body {
+  width: 1080px; height: 1920px; overflow: hidden; color: #fff; text-align: center;
+  font: 900 64px/1 'NSJ'; white-space: nowrap;
+  background:
+    radial-gradient(900px 760px at 50% 26%, rgba(168, 40, 240, 0.42), transparent 72%),
+    radial-gradient(760px 700px at 96% 88%, rgba(40, 90, 255, 0.28), transparent 72%),
+    radial-gradient(640px 560px at 0% 78%, rgba(217, 40, 220, 0.2), transparent 72%),
+    #0b0620;
+}
+body > * { position: absolute; left: 0; right: 0; margin: auto; }
+.spark { right: auto; margin: 0; font-family: 'DejaVu Sans', sans-serif; }

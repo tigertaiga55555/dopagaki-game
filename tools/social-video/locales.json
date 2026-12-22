@@ -3,12 +3,16 @@
     "name": "ドパガキゲーム",
     "before": "App Storeで",
     "after": "と検索！",
-    "free": "基本プレイ無料"
+    "free": "基本プレイ無料",
+    "webLabel": "Web版",
+    "url": "dopagakigame.com"
   },
   "en": {
     "name": "DOPA GAME",
     "before": "Search for",
     "after": "on the App Store!",
-    "free": "FREE TO PLAY"
+    "free": "FREE TO PLAY",
+    "webLabel": "WEB",
+    "url": "dopagakigame.com"
   }
 }

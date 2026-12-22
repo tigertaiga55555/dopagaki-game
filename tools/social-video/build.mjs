@@ -1,87 +1,192 @@
-// Usage:
-//   node tools/social-video/build.mjs outro <locale>
-//   node tools/social-video/build.mjs join  <locale> <gameplay.mp4> <output.mp4> [hideTopPx]
-//   hideTopPx: covers the phone status bar by extending the background row just below it (output pixels, even number;
-//   96 for a full-screen iPhone recording).
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Builds vertical (1080x1920) short videos: hook/thumbnail + untouched gameplay + App Store outro.
+//
+//   node tools/social-video/build.mjs tools/social-video/jobs/<name>.json
+//
+// Job file, one entry per language:
+//   gameplay    clip path, relative to tools/social-video (or absolute); full-screen iPhone recording, status bar optional
+//   hook        opening text; "\n" breaks lines, a line wrapped in *...* is the highlighted one
+//   highlights  optional [center, left, right] seconds of the game screens shown in the opening (picked automatically if omitted)
+// Output: out/<name>/<lang>.mp4 and <lang>-thumbnail.png, plus the reusable out/outro-<lang>.mp4
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
 const FPS = 60
-const SECONDS = 2
+const HOOK = { zoomStart: 0.66, duration: 0.9 }
+const OUTRO_SECONDS = 2
+const GAME_WIDTH = 888
+const STATUS_BAR_HEIGHT = 96
 // Side-margin colour matching the game background in iPhone recordings (#0d071c).
 // ffmpeg's pad filter converts with BT.601 while the video is BT.709, so this is the pre-compensated value.
 const BG = '0x0d051b'
-const VIDEO = ['-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+const VIDEO = ['-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
   '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
 const TV709 = 'out_range=tv:out_color_matrix=bt709'
 
-const [, , command, locale, input, output, hideTop = '0'] = process.argv
-const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
-if (!copy || !['outro', 'join'].includes(command) || (command === 'join' && !(input && output))) {
-  console.error('Usage: build.mjs outro <locale> | join <locale> <gameplay.mp4> <output.mp4> [hideTopPx]')
-  process.exit(1)
+const run = promisify(execFile)
+const ffmpeg = (...args) => run('ffmpeg', ['-v', 'error', '-y', ...args])
+const capture = (command, ...args) => execFileSync(command, ['-v', 'error', ...args], { maxBuffer: 2 ** 30 })
+const probe = (file, ...args) => capture('ffprobe', ...args, '-of', 'default=nw=1:nk=1', file).toString().trim().split('\n')
+
+// Places the clip exactly where it sat on the phone screen: full recordings and clips whose top was already cropped
+// off are both bottom-aligned, and the status-bar area is filled by extending the game background just below it.
+function layoutFilter(file) {
+  const [w, h] = probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=width,height').map(Number)
+  const height = Math.round((h * GAME_WIDTH) / w / 2) * 2
+  if (height > 1922 || height < 1700) throw new Error(`${file}: ${w}x${h} is not a full-screen iPhone recording`)
+  const missing = Math.max(0, 1920 - height)
+  const hidden = Math.max(0, STATUS_BAR_HEIGHT - missing)
+  const cover = missing + hidden
+  return `scale=${GAME_WIDTH}:${missing ? height : 1920}:flags=lanczos:${TV709},format=yuv420p,` +
+    `split[s1][s2];[s1]crop=iw:2:0:${hidden},scale=iw:${cover}[cover];[s2]crop=iw:ih-${hidden}:0:${hidden}[rest];` +
+    `[cover][rest]vstack,pad=1080:1920:(ow-iw)/2:0:${BG},setsar=1`
 }
 
-const outroPath = join(DIR, 'out', `outro-${locale}.mp4`)
-const tmp = mkdtempSync(join(tmpdir(), 'social-video-'))
-const ffmpeg = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' })
+// Colourful, steady moments, spread over the clip; full-screen flashes (e.g. MISS) are skipped.
+function pickHighlights(file) {
+  const W = 60, H = 128, RATE = 4
+  const raw = capture('ffmpeg', '-i', file, '-vf', `fps=${RATE},scale=${W}:${H}:flags=area,format=rgb24`, '-f', 'rawvideo', '-')
+  const size = W * H * 3
+  const frames = Array.from({ length: Math.floor(raw.length / size) }, (_, i) => raw.subarray(i * size, (i + 1) * size))
+  const brightness = (f, from, to) => { let s = 0; for (let p = from; p < to; p++) s += f[p]; return s / (to - from) }
+  const edge = frames.map((f) => brightness(f, W * 3 * 116, size))
+  const calm = [...edge].sort((a, b) => a - b)[Math.floor(edge.length / 2)]
+  const scored = frames.map((f, i) => {
+    const next = frames[i + 1] ?? frames[i - 1]
+    let colour = 0, motion = 0
+    for (let p = W * 3 * 40; p < W * 3 * 100; p += 3) {
+      colour += Math.max(f[p], f[p + 1], f[p + 2]) - Math.min(f[p], f[p + 1], f[p + 2])
+      motion += Math.abs(f[p] - next[p]) + Math.abs(f[p + 1] - next[p + 1]) + Math.abs(f[p + 2] - next[p + 2])
+    }
+    return { t: i / RATE, score: edge[i] > calm + 6 ? -Infinity : colour - 1.5 * motion }
+  }).sort((a, b) => b.score - a.score)
+  const picked = []
+  for (const { t } of scored) if (picked.length < 3 && picked.every((p) => Math.abs(p - t) > 1.8)) picked.push(t)
+  return picked
+}
 
-async function buildOutro() {
-  const { chromium } = createRequire(import.meta.url)('playwright')
-  const browser = await chromium.launch()
+async function renderPage(browser, html, props, seconds, dir) {
+  mkdirSync(dir)
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
-  await page.goto(pathToFileURL(join(DIR, 'outro.html')).href)
-  await page.evaluate((c) => window.setup(c), copy)
-  for (let i = 0; i < FPS * SECONDS; i++) {
+  await page.goto(pathToFileURL(join(DIR, html)).href)
+  await page.evaluate((p) => window.setup(p), props)
+  const frames = Math.round(FPS * seconds)
+  for (let i = 0; i < frames; i++) {
     await page.evaluate((t) => window.renderAt(t), i / FPS)
-    await page.screenshot({ path: join(tmp, `${String(i).padStart(4, '0')}.png`) })
+    await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.png`) })
   }
-  await browser.close()
-  mkdirSync(dirname(outroPath), { recursive: true })
-  ffmpeg('-framerate', String(FPS), '-i', join(tmp, '%04d.png'), '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
-    '-vf', `scale=${TV709}`, ...VIDEO, '-crf', '12', '-c:a', 'aac', '-t', String(SECONDS), '-movflags', '+faststart', outroPath)
+  await page.close()
+  return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
 }
 
-function probe(file, stream, entries) {
-  return execFileSync('ffprobe', ['-v', 'error', '-select_streams', stream, '-show_entries', `stream=${entries}`, '-of', 'default=nw=1:nk=1', file], { encoding: 'utf8' }).trim().split('\n')
-}
+async function buildLocale(browser, locale, { gameplay, hook, highlights }, outDir, tmp) {
+  const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
+  if (!copy) throw new Error(`locales.json has no "${locale}" entry`)
+  const source = resolve(DIR, gameplay)
+  const layout = layoutFilter(source)
+  const output = join(outDir, `${locale}.mp4`)
+  const outroFile = join(DIR, 'out', `outro-${locale}.mp4`)
 
-function joinVideos() {
-  const source = resolve(input)
+  const still = async (name, seconds) => {
+    const path = join(tmp, `${name}.png`)
+    await ffmpeg('-ss', String(seconds), '-i', source, '-frames:v', '1', '-vf',
+      `${layout},crop=${GAME_WIDTH}:1920,scale=in_range=tv:in_color_matrix=bt709,format=rgb24`, path)
+    return pathToFileURL(path).href
+  }
+  const times = highlights ?? pickHighlights(source)
+  console.log(`${locale}: highlights at ${times.join(', ')}s`)
+  const [first, ...cards] = await Promise.all([0, ...times].map((t, i) => still(`still${i}`, t)))
+
+  const [hookFrames, outroFrames] = await Promise.all([
+    renderPage(browser, 'hook.html', { hook, first, highlights: cards, ...HOOK }, HOOK.duration, join(tmp, 'hook')),
+    renderPage(browser, 'outro.html', copy, OUTRO_SECONDS, join(tmp, 'outro')),
+  ])
+  writeFileSync(join(outDir, `${locale}-thumbnail.png`), readFileSync(join(tmp, 'hook', '0000.png')))
+
+  const page = `scale=${TV709},format=yuv420p,setsar=1`
   const video = join(tmp, 'video.mp4')
-  const top = Number(hideTop)
-  const statusBar = top
-    ? `split[s1][s2];[s1]crop=iw:2:0:${top},scale=iw:${top}[cover];[s2]crop=iw:ih-${top}:0:${top}[rest];[cover][rest]vstack,`
-    : ''
-  // Whole gameplay frame is kept (fit, never cropped) and its own frame timestamps pass through untouched.
-  ffmpeg('-i', source, '-i', outroPath, '-filter_complex',
-    `[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos:${TV709},format=yuv420p,${statusBar}` +
-    `pad=1080:1920:(ow-iw)/2:(oh-ih)/2:${BG},setsar=1[a];[1:v]setsar=1[b];[a][b]concat=n=2:v=1[v]`,
-    '-map', '[v]', '-fps_mode', 'passthrough', '-enc_time_base', '1/600', ...VIDEO, '-crf', '14', '-video_track_timescale', '600', video)
+  await Promise.all([
+    ffmpeg(...outroFrames, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-vf', page, ...VIDEO, '-crf', '12',
+      '-c:a', 'aac', '-t', String(OUTRO_SECONDS), '-movflags', '+faststart', outroFile),
+    // The gameplay's own frame timestamps pass through untouched, only shifted by the hook's length.
+    ffmpeg(...hookFrames, '-i', source, ...outroFrames, '-filter_complex',
+      `[0:v]${page}[a];[1:v]${layout}[b];[2:v]${page}[c];[a][b][c]concat=n=3:v=1[v]`,
+      '-map', '[v]', '-fps_mode', 'passthrough', '-enc_time_base', '1/600', ...VIDEO, '-crf', '14', '-video_track_timescale', '600', video),
+  ])
+  await muxAudio(source, video, output, tmp)
+  verify(source, output)
+  console.log(`${locale}: ${output}`)
+}
 
-  // The gameplay audio is stream-copied; only silence is appended, so its parameters must match the source.
-  const [codec, rate, channels] = probe(source, 'a:0', 'codec_name,sample_rate,channels')
-  if (codec !== 'aac') throw new Error(`Expected AAC audio in the gameplay video, got ${codec}`)
-  // Raw ADTS frames are concatenated and the source's encoder-delay offset is re-applied, keeping A/V sync exact.
-  const silence = join(tmp, 'silence.aac')
+function firstAdtsFrames(buffer, count) {
+  let end = 0
+  for (let i = 0; i < count; i++) end += ((buffer[end + 3] & 3) << 11) | (buffer[end + 4] << 3) | (buffer[end + 5] >> 5)
+  return buffer.subarray(0, end)
+}
+
+// The gameplay audio is stream-copied between silent AAC frames. The number of leading silent frames and the overall
+// offset are chosen so that the game audio starts sample-exactly when the gameplay video does.
+async function muxAudio(source, video, output, tmp) {
+  const [codec, rate, channels] = probe(source, '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels')
+  if (codec !== 'aac') throw new Error(`Expected AAC audio in the gameplay clip, got ${codec}`)
+  const sampleRate = Number(rate)
+  const firstPts = Number(probe(source, '-select_streams', 'a:0', '-read_intervals', '%+#1', '-show_entries', 'packet=pts_time')[0])
+  const gameStart = Math.round((HOOK.duration + firstPts) * sampleRate)
+  const lead = Math.ceil(gameStart / 1024)
+
   const game = join(tmp, 'game.aac')
   const audio = join(tmp, 'audio.aac')
-  const firstPts = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-read_intervals', '%+#1', '-show_entries', 'packet=pts_time', '-of', 'default=nw=1:nk=1', source], { encoding: 'utf8' }).trim().split('\n')[0]
-  ffmpeg('-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=${channels === '1' ? 'mono' : 'stereo'}`, '-t', String(SECONDS + 0.5), '-c:a', 'aac', silence)
-  ffmpeg('-i', source, '-map', '0:a:0', '-c', 'copy', game)
-  writeFileSync(audio, Buffer.concat([readFileSync(game), readFileSync(silence)]))
-  const [duration] = probe(video, 'v:0', 'duration')
-  ffmpeg('-i', video, '-itsoffset', firstPts, '-i', audio, '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', duration, '-movflags', '+faststart', resolve(output))
+  const silence = async (name, frames) => {
+    const path = join(tmp, name)
+    await ffmpeg('-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=${channels === '1' ? 'mono' : 'stereo'}`, '-t', '10', '-c:a', 'aac', path)
+    return firstAdtsFrames(readFileSync(path), frames)
+  }
+  await ffmpeg('-i', source, '-map', '0:a:0', '-c', 'copy', game)
+  const tail = Math.ceil(((OUTRO_SECONDS + 0.5) * sampleRate) / 1024)
+  writeFileSync(audio, Buffer.concat([await silence('lead.aac', lead), readFileSync(game), await silence('tail.aac', tail)]))
+  const [duration] = probe(video, '-select_streams', 'v:0', '-show_entries', 'stream=duration')
+  await ffmpeg('-i', video, '-itsoffset', String((gameStart - lead * 1024) / sampleRate), '-i', audio,
+    '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', duration, '-movflags', '+faststart', output)
 }
 
+// Fails the build if the gameplay's length, frame timing or sound differ from the source clip in any way.
+function verify(source, output) {
+  const times = (file) => probe(file, '-select_streams', 'v:0', '-show_entries', 'packet=pts_time').map(Number).sort((a, b) => a - b)
+  const [a, b] = [times(source), times(output).slice(Math.round(FPS * HOOK.duration))]
+  if (a.some((t, i) => Math.abs(t - a[0] + HOOK.duration - b[i]) > 0.0005)) throw new Error('Gameplay frame timing changed')
+  const pcm = (file) => capture('ffmpeg', '-i', file, '-map', '0:a:0', '-f', 's16le', '-')
+  const game = pcm(source)
+  const rate = Number(probe(source, '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate')[0])
+  const channels = Number(probe(source, '-select_streams', 'a:0', '-show_entries', 'stream=channels')[0])
+  const start = Math.round(HOOK.duration * rate) * channels * 2
+  // The clip's last AAC frame overlaps with the silence that follows, so its tail is not compared.
+  const length = game.length - 2048 * channels * 2
+  if (!pcm(output).subarray(start, start + length).equals(game.subarray(0, length))) throw new Error('Gameplay audio changed')
+}
+
+const jobFile = process.argv[2]
+if (!jobFile) {
+  console.error('Usage: node tools/social-video/build.mjs tools/social-video/jobs/<name>.json')
+  process.exit(1)
+}
+const job = JSON.parse(readFileSync(jobFile, 'utf8'))
+const outDir = join(DIR, 'out', basename(jobFile, '.json'))
+mkdirSync(outDir, { recursive: true })
+const { chromium } = createRequire(import.meta.url)('playwright')
+const browser = await chromium.launch()
+const tmp = mkdtempSync(join(tmpdir(), 'social-video-'))
 try {
-  if (command === 'outro' || !existsSync(outroPath)) await buildOutro()
-  if (command === 'join') joinVideos()
+  await Promise.all(Object.entries(job).map(([locale, entry]) => {
+    const dir = join(tmp, locale)
+    mkdirSync(dir)
+    return buildLocale(browser, locale, entry, outDir, dir)
+  }))
 } finally {
+  await browser.close()
   rmSync(tmp, { recursive: true, force: true })
 }

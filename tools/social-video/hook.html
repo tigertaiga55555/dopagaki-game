@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  #hook { top: 236px; }
+  #hook div { filter: drop-shadow(0 8px 0 rgba(40, 8, 90, 0.95)) drop-shadow(0 0 34px rgba(190, 70, 255, 0.75)); }
+  #hook .big { color: #ffd84a; filter: drop-shadow(0 10px 0 #a33a00) drop-shadow(0 0 46px rgba(255, 180, 40, 0.7)); }
+  .card { top: 0; width: 888px; height: 1920px; overflow: hidden; background: #0d071c; }
+  .card img { position: absolute; inset: 0; width: 888px; height: 1920px; }
+  .card i { position: absolute; inset: 0; border: 16px solid #c94bff; border-radius: inherit; }
+  #cover { inset: 0; background: #0d071c; }
+</style>
+<div id="left" class="card"><img /><i></i></div>
+<div id="right" class="card"><img /><i></i></div>
+<div id="hook"></div>
+<div id="cover"></div>
+<div id="center" class="card"><img id="first" /><img id="best" /><i></i></div>
+<script src="theme.js"></script>
+<script>
+  const twinkle = addSparks([[70, 250, '#ffc93c', 46], [950, 300, '#e25cff', 48], [110, 560, '#e25cff', 38], [920, 640, '#ffc93c', 40]])
+  let zoomStart, duration
+
+  window.setup = async (c) => {
+    ;({ zoomStart, duration } = c)
+    await loadFonts()
+    // "\n" splits lines, *...* marks the highlighted line.
+    for (const raw of c.hook.split('\n')) {
+      const line = document.createElement('div')
+      const big = /^\*.*\*$/.test(raw)
+      line.textContent = raw.replaceAll('*', '')
+      line.className = big ? 'big' : ''
+      const size = fitSize(line.textContent, 940, big ? 310 : 184)
+      line.style.fontSize = size + 'px'
+      line.style.marginBottom = size * 0.14 + 'px'
+      $('hook').append(line)
+    }
+    const fit = Math.min(1, 715 / $('hook').offsetHeight)
+    $('hook').style.zoom = fit
+    $('hook').style.top = 236 / fit + 'px'
+    const images = { first: c.first, best: c.highlights[0] }
+    $('first').src = images.first
+    $('best').src = images.best
+    document.querySelector('#left img').src = c.highlights[1]
+    document.querySelector('#right img').src = c.highlights[2]
+    await Promise.all([...document.images].map((i) => i.decode()))
+  }
+
+  const place = (el, x, y, scale, rotate, radius, glow) => {
+    el.style.transform = `translate(${x}px, ${y - 960}px) rotate(${rotate}deg) scale(${scale})`
+    el.style.borderRadius = radius + 'px'
+    el.style.boxShadow = `0 0 ${130 * glow}px rgba(190, 70, 255, ${0.85 * glow})`
+  }
+
+  window.renderAt = (t) => {
+    twinkle(t)
+    const z = clamp((t - zoomStart) / (duration - zoomStart))
+    const e = z * z * (3 - 2 * z)
+    const beat = Math.max(0, Math.sin((t / zoomStart) * Math.PI * 2)) * (z ? 0 : 1)
+    const drift = 10 * Math.min(t, zoomStart)
+    place($('left'), -352 - drift - 500 * e, 1462, 0.39, -8, 70, 1)
+    place($('right'), 352 + drift + 500 * e, 1462, 0.39, 8, 70, 1)
+    place($('center'), 0, 1452 + (960 - 1452) * e, 0.44 + 0.012 * beat + 0.56 * e, 0, 70 * (1 - e), 1 - e)
+    document.querySelector('#center i').style.opacity = 1 - e
+    $('best').style.opacity = 1 - clamp(z * 1.6)
+    $('hook').style.opacity = 1 - clamp(z * 2.2)
+    $('hook').style.transform = `scale(${1 + 0.25 * e})`
+    document.querySelector('.big')?.style.setProperty('transform', `scale(${1 + 0.05 * beat})`)
+    $('cover').style.opacity = e
+  }
+</script>
