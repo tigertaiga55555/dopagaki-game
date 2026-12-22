@@ -1,6 +1,8 @@
 // Usage:
 //   node tools/social-video/build.mjs outro <locale>
-//   node tools/social-video/build.mjs join  <locale> <gameplay.mp4> <output.mp4>
+//   node tools/social-video/build.mjs join  <locale> <gameplay.mp4> <output.mp4> [hideTopPx]
+//   hideTopPx: covers the phone status bar by extending the background row just below it (output pixels, even number;
+//   96 for a full-screen iPhone recording).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -18,10 +20,10 @@ const VIDEO = ['-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-pix
   '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
 const TV709 = 'out_range=tv:out_color_matrix=bt709'
 
-const [, , command, locale, input, output] = process.argv
+const [, , command, locale, input, output, hideTop = '0'] = process.argv
 const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
 if (!copy || !['outro', 'join'].includes(command) || (command === 'join' && !(input && output))) {
-  console.error('Usage: build.mjs outro <locale> | join <locale> <gameplay.mp4> <output.mp4>')
+  console.error('Usage: build.mjs outro <locale> | join <locale> <gameplay.mp4> <output.mp4> [hideTopPx]')
   process.exit(1)
 }
 
@@ -52,9 +54,13 @@ function probe(file, stream, entries) {
 function joinVideos() {
   const source = resolve(input)
   const video = join(tmp, 'video.mp4')
+  const top = Number(hideTop)
+  const statusBar = top
+    ? `split[s1][s2];[s1]crop=iw:2:0:${top},scale=iw:${top}[cover];[s2]crop=iw:ih-${top}:0:${top}[rest];[cover][rest]vstack,`
+    : ''
   // Whole gameplay frame is kept (fit, never cropped) and its own frame timestamps pass through untouched.
   ffmpeg('-i', source, '-i', outroPath, '-filter_complex',
-    `[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos:${TV709},format=yuv420p,` +
+    `[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos:${TV709},format=yuv420p,${statusBar}` +
     `pad=1080:1920:(ow-iw)/2:(oh-ih)/2:${BG},setsar=1[a];[1:v]setsar=1[b];[a][b]concat=n=2:v=1[v]`,
     '-map', '[v]', '-fps_mode', 'passthrough', '-enc_time_base', '1/600', ...VIDEO, '-crf', '14', '-video_track_timescale', '600', video)
 
