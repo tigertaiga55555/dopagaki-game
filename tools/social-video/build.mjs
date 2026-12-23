@@ -1,12 +1,13 @@
 // Builds vertical (1080x1920) short videos: hook/thumbnail + untouched gameplay + App Store outro.
 //
-//   node tools/social-video/build.mjs tools/social-video/jobs/<name>.json
+//   node tools/social-video/build.mjs tools/social-video/jobs/<number>.json
 //
 // Job file, one entry per language:
 //   gameplay    clip path, relative to tools/social-video (or absolute); full-screen iPhone recording, status bar optional
 //   hook        opening text; "\n" breaks lines, a line wrapped in *...* is the highlighted one
 //   highlights  optional [center, left, right] seconds of the game screens shown in the opening (picked automatically if omitted)
-// Output: out/<name>/<lang>.mp4 and <lang>-thumbnail.png, plus the reusable out/outro-<lang>.mp4
+// Output (30 fps): out/<number>/dopagaki-short-<number>-<lang>.mp4 and dopagaki-thumbnail-<number>-<lang>.png,
+// plus the reusable out/outro-<lang>.mp4
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -16,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
-const FPS = 60
+const FPS = 30
 const HOOK = { zoomStart: 0.66, duration: 0.9 }
 const OUTRO_SECONDS = 2
 const GAME_WIDTH = 888
@@ -44,9 +45,12 @@ function layoutFilter(file) {
   const hidden = Math.max(0, STATUS_BAR_HEIGHT - missing)
   const cover = missing + hidden
   return `scale=${GAME_WIDTH}:${missing ? height : 1920}:flags=lanczos:${TV709},format=yuv420p,` +
-    `split[s1][s2];[s1]crop=iw:2:0:${hidden},scale=iw:${cover}[cover];[s2]crop=iw:ih-${hidden}:0:${hidden}[rest];` +
+    `split[s1][s2];[s1]crop=iw:16:0:${hidden},scale=iw:1:flags=area,scale=iw:${cover},bilateral=sigmaS=14:sigmaR=0.04:planes=7[cover];[s2]crop=iw:ih-${hidden}:0:${hidden}[rest];` +
     `[cover][rest]vstack,pad=1080:1920:(ow-iw)/2:0:${BG},setsar=1`
 }
+
+// Whole clip at the output frame rate; the last frame is held for a fraction of a frame rather than cut.
+const gameFrames = (file) => Math.ceil(Number(probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=duration')[0]) * FPS - 0.01)
 
 // Colourful, steady moments, spread over the clip; full-screen flashes (e.g. MISS) are skipped.
 function pickHighlights(file) {
@@ -85,12 +89,12 @@ async function renderPage(browser, html, props, seconds, dir) {
   return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
 }
 
-async function buildLocale(browser, locale, { gameplay, hook, highlights }, outDir, tmp) {
+async function buildLocale(browser, locale, { gameplay, hook, highlights }, name, outDir, tmp) {
   const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
   if (!copy) throw new Error(`locales.json has no "${locale}" entry`)
   const source = resolve(DIR, gameplay)
   const layout = layoutFilter(source)
-  const output = join(outDir, `${locale}.mp4`)
+  const output = join(outDir, `dopagaki-short-${name}-${locale}.mp4`)
   const outroFile = join(DIR, 'out', `outro-${locale}.mp4`)
 
   const still = async (name, seconds) => {
@@ -107,17 +111,16 @@ async function buildLocale(browser, locale, { gameplay, hook, highlights }, outD
     renderPage(browser, 'hook.html', { hook, first, highlights: cards, ...HOOK }, HOOK.duration, join(tmp, 'hook')),
     renderPage(browser, 'outro.html', copy, OUTRO_SECONDS, join(tmp, 'outro')),
   ])
-  writeFileSync(join(outDir, `${locale}-thumbnail.png`), readFileSync(join(tmp, 'hook', '0000.png')))
+  writeFileSync(join(outDir, `dopagaki-thumbnail-${name}-${locale}.png`), readFileSync(join(tmp, 'hook', '0000.png')))
 
   const page = `scale=${TV709},format=yuv420p,setsar=1`
   const video = join(tmp, 'video.mp4')
   await Promise.all([
     ffmpeg(...outroFrames, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-vf', page, ...VIDEO, '-crf', '12',
       '-c:a', 'aac', '-t', String(OUTRO_SECONDS), '-movflags', '+faststart', outroFile),
-    // The gameplay's own frame timestamps pass through untouched, only shifted by the hook's length.
     ffmpeg(...hookFrames, '-i', source, ...outroFrames, '-filter_complex',
-      `[0:v]${page}[a];[1:v]${layout}[b];[2:v]${page}[c];[a][b][c]concat=n=3:v=1[v]`,
-      '-map', '[v]', '-fps_mode', 'passthrough', '-enc_time_base', '1/600', ...VIDEO, '-crf', '14', '-video_track_timescale', '600', video),
+      `[0:v]${page}[a];[1:v]${layout},tpad=stop=4:stop_mode=clone,fps=${FPS},trim=end_frame=${gameFrames(source)}[b];[2:v]${page}[c];[a][b][c]concat=n=3:v=1[v]`,
+      '-map', '[v]', '-fps_mode', 'cfr', '-r', String(FPS), ...VIDEO, '-crf', '14', video),
   ])
   await muxAudio(source, video, output, tmp)
   verify(source, output)
@@ -155,11 +158,13 @@ async function muxAudio(source, video, output, tmp) {
     '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', duration, '-movflags', '+faststart', output)
 }
 
-// Fails the build if the gameplay's length, frame timing or sound differ from the source clip in any way.
+// Fails the build if the frame rate is not constant, or the gameplay's length or sound differ from the source clip.
 function verify(source, output) {
   const times = (file) => probe(file, '-select_streams', 'v:0', '-show_entries', 'packet=pts_time').map(Number).sort((a, b) => a - b)
-  const [a, b] = [times(source), times(output).slice(Math.round(FPS * HOOK.duration))]
-  if (a.some((t, i) => Math.abs(t - a[0] + HOOK.duration - b[i]) > 0.0005)) throw new Error('Gameplay frame timing changed')
+  const frames = times(output)
+  if (frames.some((t, i) => Math.abs(t - i / FPS) > 0.0005)) throw new Error('Frame rate is not constant')
+  const expected = Math.round(FPS * (HOOK.duration + OUTRO_SECONDS)) + gameFrames(source)
+  if (frames.length !== expected) throw new Error(`Gameplay length changed: ${frames.length} frames instead of ${expected}`)
   const pcm = (file) => capture('ffmpeg', '-i', file, '-map', '0:a:0', '-f', 's16le', '-')
   const game = pcm(source)
   const rate = Number(probe(source, '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate')[0])
@@ -176,7 +181,8 @@ if (!jobFile) {
   process.exit(1)
 }
 const job = JSON.parse(readFileSync(jobFile, 'utf8'))
-const outDir = join(DIR, 'out', basename(jobFile, '.json'))
+const jobName = basename(jobFile, '.json')
+const outDir = join(DIR, 'out', jobName)
 mkdirSync(outDir, { recursive: true })
 const { chromium } = createRequire(import.meta.url)('playwright')
 const browser = await chromium.launch()
@@ -185,7 +191,7 @@ try {
   await Promise.all(Object.entries(job).map(([locale, entry]) => {
     const dir = join(tmp, locale)
     mkdirSync(dir)
-    return buildLocale(browser, locale, entry, outDir, dir)
+    return buildLocale(browser, locale, entry, jobName, outDir, dir)
   }))
 } finally {
   await browser.close()

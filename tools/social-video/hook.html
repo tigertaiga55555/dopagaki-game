@@ -24,19 +24,23 @@
     ;({ zoomStart, duration } = c)
     await loadFonts()
     // "\n" splits lines, *...* marks the highlighted line.
-    for (const raw of c.hook.split('\n')) {
+    const lines = c.hook.split('\n')
+    const normalMax = lines.length <= 2 ? 340 : 184
+    for (const raw of lines) {
       const line = document.createElement('div')
       const big = /^\*.*\*$/.test(raw)
       line.textContent = raw.replaceAll('*', '')
       line.className = big ? 'big' : ''
-      const size = fitSize(line.textContent, 940, big ? 310 : 184)
+      const size = fitSize(line.textContent, 940, big ? 310 : normalMax)
       line.style.fontSize = size + 'px'
       line.style.marginBottom = size * 0.14 + 'px'
       $('hook').append(line)
     }
-    const fit = Math.min(1, 715 / $('hook').offsetHeight)
+    const height = $('hook').offsetHeight
+    const fit = Math.min(1, 715 / height)
     $('hook').style.zoom = fit
-    $('hook').style.top = 236 / fit + 'px'
+    // Bottom-aligned above the cards, so short copy keeps clear of 4:5 and 3:4 profile-grid crops.
+    $('hook').style.top = (951 - height * fit) / fit + 'px'
     const images = { first: c.first, best: c.highlights[0] }
     $('first').src = images.first
     $('best').src = images.best
