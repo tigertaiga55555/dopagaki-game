@@ -1,0 +1,14 @@
+{
+  "ja": {
+    "gameplay": "clips/03-ja.mov",
+    "hook": "お前の脳、\n*追いつく？*",
+    "hookStyle": { "sizes": [176, 212], "spacing": -0.07, "whiteGlow": true, "rush": true },
+    "margins": "game",
+    "erase": [
+      { "box": [812, 1098, 200, 60], "until": 0.45 },
+      { "box": [828, 1376, 184, 60], "until": 0.45 },
+      { "box": [968, 1670, 44, 38], "until": 0.45 }
+    ],
+    "highlights": [6, 4.75, 8.5]
+  }
+}

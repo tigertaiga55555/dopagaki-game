@@ -5,6 +5,10 @@
 // Job file, one entry per language:
 //   gameplay    clip path, relative to tools/social-video (or absolute); full-screen iPhone recording, status bar optional
 //   hook        opening text; "\n" breaks lines, a line wrapped in *...* is the highlighted one
+//   hookStyle   optional: "sizes" font size (px) per hook line instead of the automatic fit, "spacing" letter spacing (em),
+//               "whiteGlow" stronger glow on the normal lines, "rush" game screens push towards the viewer
+//   erase       optional [{ "box": [x, y, width, height], "until": seconds }], clip pixels; painted over with the colour around them
+//   margins     optional; "game" makes the side margins follow the game's background colour (for screens that are not purple)
 //   highlights  optional [center, left, right] seconds of the game screens shown in the opening (picked automatically if omitted)
 // Output (30 fps): out/<number>/dopagaki-short-<number>-<lang>.mp4 and dopagaki-thumbnail-<number>-<lang>.png,
 // plus the reusable out/outro-<lang>.mp4
@@ -37,16 +41,23 @@ const probe = (file, ...args) => capture('ffprobe', ...args, '-of', 'default=nw=
 
 // Places the clip exactly where it sat on the phone screen: full recordings and clips whose top was already cropped
 // off are both bottom-aligned, and the status-bar area is filled by extending the game background just below it.
-function layoutFilter(file) {
+function layoutFilter(file, { erase = [], margins } = {}, from = 0) {
   const [w, h] = probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=width,height').map(Number)
   const height = Math.round((h * GAME_WIDTH) / w / 2) * 2
   if (height > 1922 || height < 1700) throw new Error(`${file}: ${w}x${h} is not a full-screen iPhone recording`)
   const missing = Math.max(0, 1920 - height)
   const hidden = Math.max(0, STATUS_BAR_HEIGHT - missing)
   const cover = missing + hidden
-  return `scale=${GAME_WIDTH}:${missing ? height : 1920}:flags=lanczos:${TV709},format=yuv420p,` +
+  const painted = erase.filter(({ until }) => from < until)
+    .map(({ box: [x, y, bw, bh], until }) => `delogo=x=${x}:y=${y}:w=${bw}:h=${bh}:enable='lt(t,${until - from})',`).join('')
+  // The colour is sampled well inside the screen, so a shaking screen does not make the margins flicker.
+  const side = (1080 - GAME_WIDTH) / 2
+  const pad = margins === 'game'
+    ? `split=3[g][l][r];[l]crop=40:16:40:1840,scale=1:1:flags=area,scale=${side}:1920[lm];[r]crop=40:16:40:1840,scale=1:1:flags=area,scale=${side}:1920[rm];[lm][g][rm]hstack=3`
+    : `pad=1080:1920:(ow-iw)/2:0:${BG}`
+  return `${painted}scale=${GAME_WIDTH}:${missing ? height : 1920}:flags=lanczos:${TV709},format=yuv420p,` +
     `split[s1][s2];[s1]crop=iw:16:0:${hidden},scale=iw:1:flags=area,scale=iw:${cover},bilateral=sigmaS=14:sigmaR=0.04:planes=7[cover];[s2]crop=iw:ih-${hidden}:0:${hidden}[rest];` +
-    `[cover][rest]vstack,pad=1080:1920:(ow-iw)/2:0:${BG},setsar=1`
+    `[cover][rest]vstack,${pad},setsar=1`
 }
 
 // Whole clip at the output frame rate; the last frame is held for a fraction of a frame rather than cut.
@@ -89,26 +100,26 @@ async function renderPage(browser, html, props, seconds, dir) {
   return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
 }
 
-async function buildLocale(browser, locale, { gameplay, hook, highlights }, name, outDir, tmp) {
+async function buildLocale(browser, locale, { gameplay, hook, highlights, hookStyle, ...edits }, name, outDir, tmp) {
   const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
   if (!copy) throw new Error(`locales.json has no "${locale}" entry`)
   const source = resolve(DIR, gameplay)
-  const layout = layoutFilter(source)
+  const layout = layoutFilter(source, edits)
   const output = join(outDir, `dopagaki-short-${name}-${locale}.mp4`)
   const outroFile = join(DIR, 'out', `outro-${locale}.mp4`)
 
   const still = async (name, seconds) => {
     const path = join(tmp, `${name}.png`)
     await ffmpeg('-ss', String(seconds), '-i', source, '-frames:v', '1', '-vf',
-      `${layout},crop=${GAME_WIDTH}:1920,scale=in_range=tv:in_color_matrix=bt709,format=rgb24`, path)
-    return pathToFileURL(path).href
+      `${layoutFilter(source, edits, seconds)},crop=${GAME_WIDTH}:1920,scale=in_range=tv:in_color_matrix=bt709,format=rgb24`, path)
+    return `data:image/png;base64,${readFileSync(path, 'base64')}` // readable by the page's canvas, unlike a file: URL
   }
   const times = highlights ?? pickHighlights(source)
   console.log(`${locale}: highlights at ${times.join(', ')}s`)
   const [first, ...cards] = await Promise.all([0, ...times].map((t, i) => still(`still${i}`, t)))
 
   const [hookFrames, outroFrames] = await Promise.all([
-    renderPage(browser, 'hook.html', { hook, first, highlights: cards, ...HOOK }, HOOK.duration, join(tmp, 'hook')),
+    renderPage(browser, 'hook.html', { hook, hookStyle, margins: edits.margins, first, highlights: cards, ...HOOK }, HOOK.duration, join(tmp, 'hook')),
     renderPage(browser, 'outro.html', copy, OUTRO_SECONDS, join(tmp, 'outro')),
   ])
   writeFileSync(join(outDir, `dopagaki-thumbnail-${name}-${locale}.png`), readFileSync(join(tmp, 'hook', '0000.png')))
