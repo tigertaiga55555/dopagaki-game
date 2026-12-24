@@ -9,6 +9,9 @@
 //               "whiteGlow" stronger glow on the normal lines, "rush" game screens push towards the viewer
 //   erase       optional [{ "box": [x, y, width, height], "until": seconds }], clip pixels; painted over with the colour around them
 //   margins     optional; "game" makes the side margins follow the game's background colour (for screens that are not purple)
+//   taps        optional [{ "at": [x, y], "time": seconds, "release": true, "after": seconds }], clip pixels; a touch mark leading up to the moment the
+//               game reacts. It ends there, or fades out just after with "release" (for taps that stay on the same question).
+//               "after" keeps it from showing before the given moment (the previous tap of a quick double)
 //   highlights  optional [center, left, right] seconds of the game screens shown in the opening (picked automatically if omitted)
 // Output (30 fps): out/<number>/dopagaki-short-<number>-<lang>.mp4 and dopagaki-thumbnail-<number>-<lang>.png,
 // plus the reusable out/outro-<lang>.mp4
@@ -60,6 +63,44 @@ function layoutFilter(file, { erase = [], margins } = {}, from = 0) {
     `[cover][rest]vstack,${pad},setsar=1`
 }
 
+const TAP = { size: 200, approach: 3, hold: 7, release: 3 }
+
+// A translucent fingertip circle: closes in on the button, rests on it, then (only when released) opens up and fades.
+async function renderTap(browser, dir) {
+  mkdirSync(dir)
+  const page = await browser.newPage({ viewport: { width: TAP.size, height: TAP.size } })
+  const { approach, hold, release } = TAP
+  for (let i = 0; i < approach + hold + release; i++) {
+    const out = i - approach - hold + 1
+    const [scale, opacity] = i < approach ? [1.75 - (0.75 * (i + 1)) / (approach + 1), (i + 1) / (approach + 1)]
+      : out > 0 ? [1 + 0.12 * out, 1 - out / (release + 1)] : [out > -3 ? 0.92 : 1, 1]
+    await page.setContent(`<body style="margin:0;display:grid;place-items:center;height:100vh"><div style="width:120px;height:120px;border-radius:50%;
+      box-sizing:border-box;border:6px solid #fff;background:rgba(255,255,255,.3);box-shadow:0 0 18px rgba(255,255,255,.55);transform:scale(${scale});opacity:${opacity}"></div>`)
+    await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.png`), omitBackground: true })
+  }
+  await page.close()
+  return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
+}
+
+// Filter graph that draws the touch marks from input `input` over [game], giving [b].
+function tapFilter(file, taps, input) {
+  if (!taps.length) return '[game]null[b]'
+  const [w, h] = probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=width,height').map(Number)
+  const scale = GAME_WIDTH / w
+  const top = 1920 - Math.round((h * scale) / 2) * 2
+  const even = (value) => Math.round((value - TAP.size / 2) / 2) * 2
+  const lead = TAP.approach + TAP.hold
+  const marks = taps.map(({ time, release, after = 0 }, i) => {
+    const reacts = Math.round(time * FPS)
+    const skipped = Math.max(0, Math.round(after * FPS) - (reacts - lead)) // shortens the rest, not the approach
+    const frames = `select='lt(n,${TAP.approach})+gte(n,${TAP.approach + skipped})',setpts=N/${FPS}/TB`
+    return `[t${i}]trim=end_frame=${lead + (release ? TAP.release : 0)},${frames},setpts=PTS+${reacts - lead + skipped}/${FPS}/TB[m${i}]`
+  })
+  const overlays = taps.map(({ at: [x, y] }, i) =>
+    `[${i ? `o${i}` : 'game'}][m${i}]overlay=${even(x * scale + (1080 - GAME_WIDTH) / 2)}:${even(y * scale + top)}:eof_action=pass[${i < taps.length - 1 ? `o${i + 1}` : 'b'}]`)
+  return [`[${input}:v]scale=${TV709},format=yuva420p,split=${taps.length}${taps.map((_, i) => `[t${i}]`).join('')}`, ...marks, ...overlays].join(';')
+}
+
 // Whole clip at the output frame rate; the last frame is held for a fraction of a frame rather than cut.
 const gameFrames = (file) => Math.ceil(Number(probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=duration')[0]) * FPS - 0.01)
 
@@ -100,7 +141,7 @@ async function renderPage(browser, html, props, seconds, dir) {
   return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
 }
 
-async function buildLocale(browser, locale, { gameplay, hook, highlights, hookStyle, ...edits }, name, outDir, tmp) {
+async function buildLocale(browser, locale, { gameplay, hook, highlights, hookStyle, taps = [], ...edits }, name, outDir, tmp) {
   const copy = JSON.parse(readFileSync(join(DIR, 'locales.json'), 'utf8'))[locale]
   if (!copy) throw new Error(`locales.json has no "${locale}" entry`)
   const source = resolve(DIR, gameplay)
@@ -118,9 +159,10 @@ async function buildLocale(browser, locale, { gameplay, hook, highlights, hookSt
   console.log(`${locale}: highlights at ${times.join(', ')}s`)
   const [first, ...cards] = await Promise.all([0, ...times].map((t, i) => still(`still${i}`, t)))
 
-  const [hookFrames, outroFrames] = await Promise.all([
+  const [hookFrames, outroFrames, tapFrames] = await Promise.all([
     renderPage(browser, 'hook.html', { hook, hookStyle, margins: edits.margins, first, highlights: cards, ...HOOK }, HOOK.duration, join(tmp, 'hook')),
     renderPage(browser, 'outro.html', copy, OUTRO_SECONDS, join(tmp, 'outro')),
+    taps.length ? renderTap(browser, join(tmp, 'tap')) : [],
   ])
   writeFileSync(join(outDir, `dopagaki-thumbnail-${name}-${locale}.png`), readFileSync(join(tmp, 'hook', '0000.png')))
 
@@ -129,8 +171,8 @@ async function buildLocale(browser, locale, { gameplay, hook, highlights, hookSt
   await Promise.all([
     ffmpeg(...outroFrames, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-vf', page, ...VIDEO, '-crf', '12',
       '-c:a', 'aac', '-t', String(OUTRO_SECONDS), '-movflags', '+faststart', outroFile),
-    ffmpeg(...hookFrames, '-i', source, ...outroFrames, '-filter_complex',
-      `[0:v]${page}[a];[1:v]${layout},tpad=stop=4:stop_mode=clone,fps=${FPS},trim=end_frame=${gameFrames(source)}[b];[2:v]${page}[c];[a][b][c]concat=n=3:v=1[v]`,
+    ffmpeg(...hookFrames, '-i', source, ...outroFrames, ...tapFrames, '-filter_complex',
+      `[0:v]${page}[a];[1:v]${layout},tpad=stop=4:stop_mode=clone,fps=${FPS},trim=end_frame=${gameFrames(source)}[game];${tapFilter(source, taps, 3)};[2:v]${page}[c];[a][b][c]concat=n=3:v=1[v]`,
       '-map', '[v]', '-fps_mode', 'cfr', '-r', String(FPS), ...VIDEO, '-crf', '14', video),
   ])
   await muxAudio(source, video, output, tmp)
