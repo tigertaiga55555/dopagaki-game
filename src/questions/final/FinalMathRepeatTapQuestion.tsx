@@ -5,6 +5,7 @@ import { TIMING_SAFETY } from '../../config/timingConfig'
 import { randInt } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const MIN_TAP_INTERVAL_MS = TIMING_SAFETY.repeatTap.minTapIntervalMs
@@ -46,7 +47,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current)
@@ -83,7 +84,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       phaseRef.current = 'CONFIRM_STOP'
       setUiPhase('CONFIRM_STOP')
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
-      failTimerRef.current = setTimeout(() => finish(false), stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs)
       holdTimerRef.current = setTimeout(() => finish(true), stopConfirmMs)
     }
   }

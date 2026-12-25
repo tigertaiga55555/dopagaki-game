@@ -7,6 +7,7 @@ import { pickExcluding, shuffle } from '../../engine/random'
 import { sfx } from '../../utils/sound'
 import { useInputGateReady } from '../useInputGateReady'
 import { useQuestionStartRef } from '../useQuestionStartRef'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const SWIPE_THRESHOLD_PX = 50
@@ -55,7 +56,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const ready = useInputGateReady()
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
       if (flyTimerRef.current) clearTimeout(flyTimerRef.current)
@@ -90,7 +91,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
     if (next < REQUIRED) {
       const remaining = REQUIRED - next
-      failTimerRef.current = setTimeout(() => finish(false), remaining * PER_REMAINING_MS + FLY_MS + 400)
+      failTimerRef.current = startAnswerTimer(() => finish(false), remaining * PER_REMAINING_MS + FLY_MS + 400)
     }
     flyTimerRef.current = setTimeout(() => {
       if (next >= REQUIRED) {

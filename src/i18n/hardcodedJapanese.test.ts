@@ -66,7 +66,7 @@ const ALLOWLISTED_FILES: Record<string, string> = {
   'src/config/endlessConfig.ts':
     'ENDLESS_DIFFICULTY_LABELはクライアント側の全参照箇所をt.endlessPlay.difficultyLabelsへ置き換え済み。[多言語対応OGP追加ラウンド] worker/ogImageHtml.ts・worker/ogpCard.ts（サーバー側OGP）も同じくt.endlessPlay.difficultyLabelsを参照するよう置き換え済みのため、残る参照元はendlessConfig.test.tsのみ（完全に死んでいるが、config/endlessTheme.ts等の難易度別配色定義と対になる既存の列挙としてファイル自体は残す）。',
   'src/config/messagesV4.ts':
-    'TITLE_TEXT/getRetryLabel/getNearMissComment/buildShareTextは呼び出し元ゼロの確認済みデッドコード。MILESTONE_TEXT.hundredPercent/hundredPercentSubは本番画面(PlayScreen.tsx)ではt.playHud経由に置き換え済みで、残る参照元はdev/OverdrivePreviewScreen.tsxのみ。finalRush/overdriveは元々英語表記のブランド用語。SHARE_HASHTAGはCEO指示により非翻訳(「#ドパガキ」を全8言語で維持)。',
+    'TITLE_TEXT/getRetryLabel/getNearMissComment/buildShareTextは呼び出し元ゼロの確認済みデッドコード。MILESTONE_TEXT.hundredPercent/hundredPercentSubは本番画面(PlayScreen.tsx)ではt.playHud経由に置き換え済みで、残る参照元はdev/OverdrivePreviewScreen.tsxのみ。finalRush/overdriveは元々英語表記のブランド用語。getShareHashtags()の日本語ハッシュタグはlocale==="ja"の時だけ使う(それ以外は「#DOPAGAME #Gaming」)。',
   'src/config/passTitles.ts': 'PASS限定称号の表示もTitleBadge.tsx等を通じてt.titleText[id]経由(achievements.ts/titles.tsと同じ構造)。',
   'src/config/profileConfig.ts':
     'ICON_CATEGORIES[].labelはProfileEditScreen.tsxがt.profile.iconCategoryLabels[id]へ置き換え済みで死んでいる。buildDefaultNickname()の「プレイヤー{4桁}」は、utils/profileStorage.ts(非React、locale未配線)経由の低頻度フォールバックとして本ラウンドでは意図的に対象外(最終報告で開示)。',

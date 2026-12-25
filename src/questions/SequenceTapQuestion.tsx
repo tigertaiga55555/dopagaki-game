@@ -5,6 +5,7 @@ import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 /** 4つの数字を置く候補位置（%指定）。ランダムに4つ選んでシャッフルし、散らばった配置にする。 */
@@ -85,7 +86,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     // 正しくタップするたびに、残りの数字ぶんの猶予で外側タイマーを引き直す。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
     const remaining = 4 - value
-    failTimerRef.current = setTimeout(
+    failTimerRef.current = startAnswerTimer(
       () => finish(false),
       remaining * TIMING_SAFETY.sequenceTap.perNumberMs + TIMING_SAFETY.sequenceTap.reactionBufferMs,
     )

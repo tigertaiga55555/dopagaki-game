@@ -4,6 +4,7 @@ import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const FLASH_STEP_MS = 650
@@ -56,7 +57,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
           setRevealIndex(-1)
           setRevealDone(true)
           startRef.current = performance.now()
-          failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+          failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
         },
         sequence.length * FLASH_STEP_MS,
       ),
@@ -87,7 +88,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   return (

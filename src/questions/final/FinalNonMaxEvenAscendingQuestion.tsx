@@ -6,6 +6,7 @@ import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
 import { SelectionOrderBadge, sequenceOrderOf } from '../SelectionOrderBadge'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 function pickDistinctEven(count: number): number[] {
@@ -48,7 +49,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
     }
@@ -78,7 +79,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   return (

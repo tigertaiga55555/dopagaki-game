@@ -6,6 +6,7 @@ import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
 import { sfx } from '../../utils/sound'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /** 2x2象限（0=左上,1=右上,2=左下,3=右下）の対角（反対側）マッピング。 */
@@ -42,7 +43,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       sfx.flashTick()
     }, PRE_DELAY_MS)
     const offTimer = setTimeout(() => setFlashing(false), PRE_DELAY_MS + FLASH_DURATION_MS)
-    const failTimer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const failTimer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       clearTimeout(onTimer)
       clearTimeout(offTimer)

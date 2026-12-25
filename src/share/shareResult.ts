@@ -1,7 +1,8 @@
 import { getDopaType } from '../config/dopaType'
-import { SHARE_HASHTAG } from '../config/messagesV4'
+import { getShareHashtags } from '../config/messagesV4'
 import { DICTIONARIES } from '../i18n/LocaleContext'
 import type { LocaleCode } from '../i18n/localeCodes'
+import type { ChallengeRecord } from '../challenge/types'
 import type { AchievementId, EndlessDifficulty } from '../types'
 
 export type ShareResultInput =
@@ -10,8 +11,8 @@ export type ShareResultInput =
 
 /**
  * 次フェーズ（ゲーム機能クローズラウンド、item 61-66）: 結果画面側のコピー（既存の
- * config/messagesV4.ts buildShareTextと同じ「ドパガキ度○○％」トーン・SHARE_HASHTAGを
- * 1個だけ付与する規約）に揃えつつ、X専用の短い文面にする（既存のbuildShareTextは
+ * config/messagesV4.ts buildShareTextと同じ「ドパガキ度○○％」トーン・getShareHashtagsを
+ * 1回だけ付与する規約）に揃えつつ、X専用の短い文面にする（既存のbuildShareTextは
  * 画像付き共有／Web Share API経路専用の、もっと長い文面のため使い回さない）。
  *
  * 次フェーズ（item 107、110）: DOPA RUSH（rush）はDOPA TYPE名（config/dopaType.tsの
@@ -22,9 +23,23 @@ export function buildXShareText(input: ShareResultInput): string {
   if (input.mode === 'rush') {
     const tierId = getDopaType(input.percent).id as AchievementId
     const typeName = t.achievementText[tierId]?.name ?? getDopaType(input.percent).name
-    return `${t.rushResult.shareText(input.percent, typeName)}\n${SHARE_HASHTAG}`
+    return `${t.rushResult.shareText(input.percent, typeName)}\n${getShareHashtags(input.locale)}`
   }
-  return `${t.endlessPlay.shareText(t.endlessPlay.difficultyLabels[input.difficulty], input.streak)}\n${SHARE_HASHTAG}`
+  return `${t.endlessPlay.shareText(t.endlessPlay.difficultyLabels[input.difficulty], input.streak)}\n${getShareHashtags(input.locale)}`
+}
+
+/** 挑戦状の共有文（URLは含まない）。ENDLESSは％ではなくSTREAK数を煽り文に使う。 */
+export function buildChallengeShareText(
+  challenge: Pick<ChallengeRecord, 'mode' | 'creatorNickname' | 'creatorScore' | 'conditions'>,
+  locale: LocaleCode,
+): string {
+  const t = DICTIONARIES[locale]
+  const difficulty = challenge.conditions.endlessDifficulty as EndlessDifficulty | undefined
+  const body =
+    challenge.mode === 'endless' && difficulty
+      ? t.challengeLetter.sent.shareTextEndless(challenge.creatorNickname, t.endlessPlay.difficultyLabels[difficulty], challenge.creatorScore)
+      : t.challengeLetter.sent.shareTextPercent(challenge.creatorNickname, t.challengeLetter.modeLabel[challenge.mode], challenge.creatorScore)
+  return `${body}\n${getShareHashtags(locale)}`
 }
 
 /** X（旧Twitter）のWeb Intent（投稿画面を開くだけ、OAuth不要）のURLを組み立てる。 */

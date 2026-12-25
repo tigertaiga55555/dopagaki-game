@@ -5,6 +5,7 @@ import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 function generate() {
@@ -90,7 +91,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     // 保持を開始した瞬間、必要時間+完了安全余裕を確実に確保できるようdeadlineを引き直す。
     // これにより「必要時間を満たしたのにtimeoutが先に発火する」レースを構造的に防ぐ。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(finishAsFailureUnlessComplete, requiredMs + TIMING_SAFETY.hold.completionSafetyMs)
+    failTimerRef.current = startAnswerTimer(finishAsFailureUnlessComplete, requiredMs + TIMING_SAFETY.hold.completionSafetyMs)
 
     const tick = () => {
       if (doneRef.current || holdStartRef.current === null) return

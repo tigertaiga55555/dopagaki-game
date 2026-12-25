@@ -5,6 +5,7 @@ import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /**
@@ -43,7 +44,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
   useEffect(() => {
-    const timer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const timer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

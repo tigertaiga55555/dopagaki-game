@@ -4,6 +4,7 @@ import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /**
@@ -40,7 +41,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     const revealTimer = setTimeout(() => {
       setRevealed(false)
       startRef.current = performance.now()
-      failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     }, TIMING_SAFETY.final.memoryRevealMs)
     return () => {
       clearTimeout(revealTimer)

@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { resolveAvatarEmoji } from '../config/profileConfig'
 import { buildChallengeUrl } from '../challenge/url'
 import { formatAccuracyPercent } from '../challenge/formatPerformance'
-import { SHARE_HASHTAG } from '../config/messagesV4'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { AchievementUnlockBanner } from '../components/AchievementUnlockBanner'
 import { NavBar } from '../components/NavBar'
-import { useT } from '../i18n/LocaleContext'
+import { useLocale } from '../i18n/LocaleContext'
+import { buildChallengeShareText } from '../share/shareResult'
 import { checkChallengeCreatedAchievement } from '../utils/achievementStorage'
 import { sfx } from '../utils/sound'
 import type { ChallengeRecord } from '../challenge/types'
@@ -32,7 +32,7 @@ interface Props {
  * ダーク＋フクシアのトーンに揃え、ここだけ派手にしすぎない。
  */
 export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
-  const t = useT()
+  const { t, locale } = useLocale()
   const [copied, setCopied] = useState(false)
   const url = buildChallengeUrl(challenge.id)
   // Ver.6 Phase 10（実績拡張ラウンド）: このRPC画面に到達した時点で、サーバーへの
@@ -44,32 +44,26 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
   const endlessTheme = endlessDifficulty ? ENDLESS_THEME[endlessDifficulty] : null
 
   async function handleShare() {
-    // Ver.6 Phase 8（ENDLESS Challenge）: ENDLESSは％ではなくSTREAK数を煽り文に使う。
-    // 次フェーズ: 結果共有（share/shareResult.ts buildXShareText）と同じ規約で、
-    // 文面の末尾に必ずSHARE_HASHTAGを1個だけ付与する（DOPA RUSH系・ENDLESS系いずれも）。
-    const text =
-      isEndless && endlessDifficulty
-        ? `${t.challengeLetter.sent.shareTextEndless(challenge.creatorNickname, t.endlessPlay.difficultyLabels[endlessDifficulty], challenge.creatorScore)}\n${SHARE_HASHTAG}`
-        : `${t.challengeLetter.sent.shareTextPercent(challenge.creatorNickname, t.challengeLetter.modeLabel[challenge.mode], challenge.creatorScore)}\n${SHARE_HASHTAG}`
+    const shareText = `${buildChallengeShareText(challenge, locale)}\n${url}`
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         // 次フェーズ: iOSのWeb Share APIは、textと別にurlも渡すと共有先アプリ（X等）が
         // urlだけを採用してtextを丸ごと無視することがある既知の不安定な挙動がある
         // （utils/share.tsのshareImageOnIOS等、既存コードの知見と同じ）。urlをtextへ
         // 直接埋め込み、urlフィールドは渡さないことで、どの共有先でも文面が欠落しないようにする。
-        await navigator.share({ title: t.challengeLetter.sent.shareDialogTitle, text: `${text}\n${url}` })
+        await navigator.share({ title: t.challengeLetter.sent.shareDialogTitle, text: shareText })
         return
       } catch (e) {
         if ((e as Error)?.name === 'AbortError') return
-        // 共有に失敗した環境はコピーへフォールバックする。
+        // 共有に失敗した環境は、共有文＋URLのコピーへフォールバックする。
       }
     }
-    await handleCopy()
+    await copyText(shareText)
   }
 
-  async function handleCopy() {
+  async function copyText(text: string) {
     try {
-      await navigator.clipboard.writeText(url)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -134,7 +128,7 @@ export function ChallengeSentScreen({ challenge, onDone, onBack }: Props) {
         <button
           onClick={() => {
             sfx.uiTap()
-            handleCopy()
+            copyText(url)
           }}
           className="w-full rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white active:scale-95"
         >
