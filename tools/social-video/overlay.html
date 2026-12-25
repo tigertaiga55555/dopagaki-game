@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  /* Drawn over the gameplay: opening caption in the empty band above the question, and fingertip marks on real taps. */
+  body { background: none; }
+  #shade { top: 0; width: 888px; background: linear-gradient(#000 35%, transparent); }
+  #caption { top: 470px; }
+  #caption div {
+    font-size: 114px; line-height: 1.18; letter-spacing: -0.03em;
+    filter: drop-shadow(0 7px 0 rgba(40, 8, 90, 0.95)) drop-shadow(0 0 14px rgba(255, 255, 255, 0.4)) drop-shadow(0 0 36px rgba(205, 120, 255, 0.95));
+  }
+  #caption b { color: #ffd84a; }
+  .tap {
+    right: auto; margin: 0; width: 120px; height: 120px; border-radius: 50%; border: 6px solid #fff;
+    background: rgba(255, 255, 255, 0.3); box-shadow: 0 0 18px rgba(255, 255, 255, 0.55); opacity: 0;
+  }
+</style>
+<div id="shade"></div>
+<div id="caption"></div>
+<script src="theme.js"></script>
+<script>
+  let data, marks
+  window.setup = async (c) => {
+    data = c
+    $('shade').style.height = c.shadeHeight + 'px'
+    await loadFonts()
+    for (const text of c.caption.split('\n')) {
+      const line = document.createElement('div')
+      line.innerHTML = text.replace(/\*(.+?)\*/g, '<b>$1</b>')
+      $('caption').append(line)
+    }
+    marks = c.taps.map(({ x, y }) => {
+      const el = document.createElement('div')
+      el.className = 'tap'
+      el.style.left = x - 60 + 'px'
+      el.style.top = y - 60 + 'px'
+      document.body.append(el)
+      return el
+    })
+  }
+  window.renderAt = (t) => {
+    const f = Math.round(t * data.fps)
+    $('shade').style.display = f >= data.shadeFrom ? '' : 'none'
+    const left = data.captionFrames - f
+    $('caption').style.opacity = Math.min(1, clamp((f + 1) / 4), clamp(left / 5))
+    $('caption').style.transform = `scale(${pop(t, 0, 0.7)})`
+    // Closes in on the button and rests until the game reacts at `up`. There it ends, or opens up and fades with `release`
+    // (taps that stay on the same question). Nothing shows before `start`, the previous tap of a quick series.
+    data.taps.forEach(({ start, down, up, release }, i) => {
+      const before = down - f, after = f - up
+      const [scale, opacity] = f < start || (after >= 0 && !release) ? [1, 0]
+        : before > 0 ? [1 + before * 0.19, 1 - before / 5]
+        : after < 0 ? [after >= -2 ? 0.92 : 1, 1] : [1 + 0.12 * (after + 1), 1 - (after + 1) / 4]
+      marks[i].style.opacity = clamp(opacity)
+      marks[i].style.transform = `scale(${scale})`
+    })
+  }
+</script>

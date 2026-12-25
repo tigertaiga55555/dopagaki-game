@@ -10,7 +10,13 @@
   .card img { position: absolute; inset: 0; width: 888px; height: 1920px; }
   .card i { position: absolute; inset: 0; border: 16px solid #c94bff; border-radius: inherit; }
   #cover { inset: 0; background: #0d071c; }
+  #rays {
+    display: none; left: -400px; top: -260px; right: auto; margin: 0; width: 1880px; height: 1880px;
+    background: repeating-conic-gradient(rgba(255, 190, 50, 0.34) 0 5deg, transparent 5deg 15deg);
+    mask: radial-gradient(closest-side, #000 12%, transparent 92%);
+  }
 </style>
+<div id="rays"></div>
 <div id="left" class="card"><img /><i></i></div>
 <div id="right" class="card"><img /><i></i></div>
 <div id="hook"></div>
@@ -25,6 +31,10 @@
     ;({ zoomStart, duration } = c)
     const { sizes, spacing = 0, whiteGlow, ...style } = c.hookStyle ?? {}
     rush = style.rush ? 1 : 0
+    if (style.rays) {
+      $('rays').style.display = 'block'
+      document.querySelectorAll('.spark').forEach((el) => el.remove()) // they would touch the wider headline
+    }
     await loadFonts()
     // "\n" splits lines, *...* marks the highlighted line.
     const lines = c.hook.split('\n')
@@ -87,7 +97,8 @@
     $('best').style.opacity = 1 - clamp(z * 1.6)
     $('hook').style.opacity = 1 - clamp(z * 2.2)
     $('hook').style.transform = `scale(${1 + 0.25 * e})`
-    document.querySelector('.big')?.style.setProperty('transform', `scale(${1 + 0.05 * beat})`)
+    document.querySelectorAll('.big').forEach((el) => { el.style.transform = `scale(${1 + 0.05 * beat})` })
+    $('rays').style.transform = `rotate(${t * 14}deg)`
     $('cover').style.opacity = e
   }
 </script>

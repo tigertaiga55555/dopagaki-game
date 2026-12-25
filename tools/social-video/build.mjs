@@ -44,7 +44,7 @@ const probe = (file, ...args) => capture('ffprobe', ...args, '-of', 'default=nw=
 
 // Places the clip exactly where it sat on the phone screen: full recordings and clips whose top was already cropped
 // off are both bottom-aligned, and the status-bar area is filled by extending the game background just below it.
-function layoutFilter(file, { erase = [], margins } = {}, from = 0) {
+function layoutFilter(file, { erase = [], margins, marginSample = 40 } = {}, from = 0) {
   const [w, h] = probe(file, '-select_streams', 'v:0', '-show_entries', 'stream=width,height').map(Number)
   const height = Math.round((h * GAME_WIDTH) / w / 2) * 2
   if (height > 1922 || height < 1700) throw new Error(`${file}: ${w}x${h} is not a full-screen iPhone recording`)
@@ -56,7 +56,7 @@ function layoutFilter(file, { erase = [], margins } = {}, from = 0) {
   // The colour is sampled well inside the screen, so a shaking screen does not make the margins flicker.
   const side = (1080 - GAME_WIDTH) / 2
   const pad = margins === 'game'
-    ? `split=3[g][l][r];[l]crop=40:16:40:1840,scale=1:1:flags=area,scale=${side}:1920[lm];[r]crop=40:16:40:1840,scale=1:1:flags=area,scale=${side}:1920[rm];[lm][g][rm]hstack=3`
+    ? `split=3[g][l][r];[l]crop=40:16:${marginSample}:1840,scale=1:1:flags=area,scale=${side}:1920[lm];[r]crop=40:16:${marginSample}:1840,scale=1:1:flags=area,scale=${side}:1920[rm];[lm][g][rm]hstack=3`
     : `pad=1080:1920:(ow-iw)/2:0:${BG}`
   return `${painted}scale=${GAME_WIDTH}:${missing ? height : 1920}:flags=lanczos:${TV709},format=yuv420p,` +
     `split[s1][s2];[s1]crop=iw:16:0:${hidden},scale=iw:1:flags=area,scale=iw:${cover},bilateral=sigmaS=14:sigmaR=0.04:planes=7[cover];[s2]crop=iw:ih-${hidden}:0:${hidden}[rest];` +
@@ -127,7 +127,7 @@ function pickHighlights(file) {
   return picked
 }
 
-async function renderPage(browser, html, props, seconds, dir) {
+async function renderPage(browser, html, props, seconds, dir, transparent = false) {
   mkdirSync(dir)
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
   await page.goto(pathToFileURL(join(DIR, html)).href)
@@ -135,7 +135,7 @@ async function renderPage(browser, html, props, seconds, dir) {
   const frames = Math.round(FPS * seconds)
   for (let i = 0; i < frames; i++) {
     await page.evaluate((t) => window.renderAt(t), i / FPS)
-    await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.png`) })
+    await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.png`), omitBackground: transparent })
   }
   await page.close()
   return ['-framerate', String(FPS), '-i', join(dir, '%04d.png')]
@@ -228,25 +228,29 @@ function verify(source, output) {
   if (!pcm(output).subarray(start, start + length).equals(game.subarray(0, length))) throw new Error('Gameplay audio changed')
 }
 
-const jobFile = process.argv[2]
-if (!jobFile) {
-  console.error('Usage: node tools/social-video/build.mjs tools/social-video/jobs/<name>.json')
-  process.exit(1)
-}
-const job = JSON.parse(readFileSync(jobFile, 'utf8'))
-const jobName = basename(jobFile, '.json')
-const outDir = join(DIR, 'out', jobName)
-mkdirSync(outDir, { recursive: true })
-const { chromium } = createRequire(import.meta.url)('playwright')
-const browser = await chromium.launch()
-const tmp = mkdtempSync(join(tmpdir(), 'social-video-'))
-try {
-  await Promise.all(Object.entries(job).map(([locale, entry]) => {
-    const dir = join(tmp, locale)
-    mkdirSync(dir)
-    return buildLocale(browser, locale, entry, jobName, outDir, dir)
-  }))
-} finally {
-  await browser.close()
-  rmSync(tmp, { recursive: true, force: true })
+export { DIR, FPS, GAME_WIDTH, TV709, VIDEO, ffmpeg, layoutFilter, probe, renderPage }
+
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const jobFile = process.argv[2]
+  if (!jobFile) {
+    console.error('Usage: node tools/social-video/build.mjs tools/social-video/jobs/<name>.json')
+    process.exit(1)
+  }
+  const job = JSON.parse(readFileSync(jobFile, 'utf8'))
+  const jobName = basename(jobFile, '.json')
+  const outDir = join(DIR, 'out', jobName)
+  mkdirSync(outDir, { recursive: true })
+  const { chromium } = createRequire(import.meta.url)('playwright')
+  const browser = await chromium.launch()
+  const tmp = mkdtempSync(join(tmpdir(), 'social-video-'))
+  try {
+    await Promise.all(Object.entries(job).map(([locale, entry]) => {
+      const dir = join(tmp, locale)
+      mkdirSync(dir)
+      return buildLocale(browser, locale, entry, jobName, outDir, dir)
+    }))
+  } finally {
+    await browser.close()
+    rmSync(tmp, { recursive: true, force: true })
+  }
 }
