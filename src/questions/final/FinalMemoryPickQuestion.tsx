@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /**
@@ -26,6 +28,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { numbers, target } = spec.data as { numbers: number[]; target: number }
   const [revealed, setRevealed] = useState(true)
   const answerOrderRef = useRef(shuffle(numbers))
@@ -38,7 +41,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     const revealTimer = setTimeout(() => {
       setRevealed(false)
       startRef.current = performance.now()
-      failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     }, TIMING_SAFETY.final.memoryRevealMs)
     return () => {
       clearTimeout(revealTimer)
@@ -59,7 +62,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
 
   if (revealed) {
     return (
-      <QuestionShell instruction="数字を覚えろ！">
+      <QuestionShell instruction={t.questionTextFinalA.memoryPick.memorize}>
         <div className="grid grid-cols-3 gap-3">
           {numbers.map((n, i) => (
             <div key={i} className="flex h-16 w-16 items-center justify-center rounded-2xl bg-fuchsia-500/20 text-2xl font-black text-white">
@@ -72,7 +75,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="覚えた数字の中から" instruction="2番目に大きかった数字を押せ！">
+    <QuestionShell sub={t.questionTextFinalA.memoryPick.answerSub} instruction={t.questionTextFinalA.memoryPick.answerInstruction}>
       <div className="grid grid-cols-3 gap-3">
         {answerOrderRef.current.map((n, i) => (
           <button

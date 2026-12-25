@@ -1,0 +1,158 @@
+name: iOS TestFlight Build
+
+# 手動トリガーのみ。CEOがApp Store Connect APIキー・match用Secretsを設定するまでは
+# 自動実行させない（失敗するだけのmacOS runner分を浪費しないため）。
+# パイプラインが安定した後、push等への拡張を検討する。
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build-and-upload:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # @capacitor/cli@9.0.0 は Node >=24 を要求する（Node 22 はfatal error、警告ではない）。
+      # 既存のWeb版CI（cloudflare-preview-ver6.yml）はNode 22のままで、このワークフローとは
+      # 完全に独立しているため影響しない。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      # [審査提出ラウンド CEO最終決定] リワード広告の報酬(SSV)未解決を理由にこれ以上審査提出を
+      # 延期しないため、リワード広告はUI側で一時的に非表示にした
+      # （config/adPolicyConfig.ts REWARDED_AD_FOR_HEART_UI_ENABLED=false、
+      # HeartDetailModal.tsx/HeartEmptyModal.tsxのボタンがこのフラグで隠れる——実装・SSV・
+      # 紫HEARTの仕組み自体は一切削除していない）。このため、このビルドはそもそも
+      # リワード広告ユニットを要求しない。
+      #
+      # バナー・インタースティシャルは審査・公開に進めるため本番広告ユニットIDを使用する
+      # （CEO指示：一般公開用ビルドにGoogleの共有テスト広告ユニットIDを残さない——Google
+      # ポリシー上、公開ビルドでテスト広告IDを使い続けることはそもそも許されない）。これらが
+      # 万一配信されない（ゼロフィル等）場合でも、ads/adMobClient.tsのshowBannerAd()/
+      # showInterstitialAd()は元から読み込み・表示の失敗を握りつぶしてゲーム進行を一切
+      # 止めない設計（try/catchで囲われているのみ、呼び出し元に例外を伝播させない）ため、
+      # 追加のコード変更は不要。
+      # なお、ios/App/App/Info.plistのGADApplicationIdentifier(実App ID)はテスト広告/
+      # 実広告のどちらが配信されるかに影響しない(広告ユニットID側だけで決まる)ため、
+      # そのままにしている。
+      # [post-QA統合ラウンド P0-3] 実機で「Googleでサインインのボタンが全く表示されない」
+      # 問題の根本原因: auth/signInConfig.ts isGoogleNativeSignInConfigured()はビルド時の
+      # VITE_GOOGLE_WEB_CLIENT_ID環境変数が無いとfalseを返し、ボタン自体を描画しない
+      # 設計（CEOがまだクライアントIDを発行していない間はボタンを出さない、という既存の
+      # ロールアウト方針どおりの正しい動作）。このワークフローはこれまでVITE_*環境変数を
+      # 一切渡していなかったため、CEOが既にGoogle Cloud Consoleでクライアントを発行済みでも、
+      # ビルドに反映されず永久にボタンが出なかった。@capawesome/capacitor-google-sign-inの
+      # 公式ドキュメント（README）が明記するとおり、initialize()に渡すclientIdは
+      # 全プラットフォーム（iOS含む）で常にWebクライアントIDであり、iOS専用クライアントIDは
+      # 渡さない（iOS専用クライアントIDは下のGOOGLE_IOS_CLIENT_ID・Info.plist側で別途使う）。
+      # CEOはGOOGLE_WEB_CLIENT_ID（既存のWeb版サインインと共通のGitHub Secret）に、
+      # 発行済みのWeb用クライアントID文字列（"xxxxx.apps.googleusercontent.com"形式）を登録
+      # する必要がある——未設定の間は空文字列になり、isGoogleNativeSignInConfigured()が
+      # 従来どおりfalseを返すだけ（既存のnot_configuredロールアウト方針を一切壊さない）。
+      # [最終ビルド準備ラウンド] このビルドはCEO自身・TestFlightテスター・将来のApple審査担当者が
+      # 実機で開く、公開に最も近いビルドそのもの。vite.config.tsのisProductionBuild()は元々
+      # Web（Vercel/Cloudflare Workers Builds）のCI変数しか見ておらず、iOS側は常に
+      # 「Production外」と誤判定されてQAボタン/各QAパネルが実機に残っていた（CEOの実機確認で
+      # 発覚）。IOS_TESTFLIGHT_BUILD=trueを渡すことで、ここからはこの系統もProduction相当に
+      # 切り替える。
+      #
+      # [本番準備ラウンド] VITE_NATIVE_API_ORIGINを明示的に渡し、config/apiOrigin.tsの
+      # ハードコードされたデフォルト（Preview "ver6" Worker）ではなく、独立した本番Worker
+      # （cloudflare-production-ios-init.yml参照）を使わせる。この変数が未設定の場合に戻る
+      # DEFAULT_NATIVE_API_ORIGINは依然Preview側のURLのままなので、このSecretが空の間は
+      # 従来どおりPreviewへ接続する（既存のnot_configuredロールアウト方針と同じ安全側フォール
+      # バック）。App.entitlements（Universal Links）の本番ドメインとは必ずセットで更新すること。
+      - name: Build web assets
+        env:
+          IOS_TESTFLIGHT_BUILD: 'true'
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          VITE_ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
+          VITE_ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
+          VITE_NATIVE_API_ORIGIN: ${{ vars.IOS_PRODUCTION_API_ORIGIN || 'https://dopagaki-game-production.tiger-taiga-55555.workers.dev' }}
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+
+      - name: Check required secrets are present
+        id: secrets_check
+        run: |
+          if [ -z "${{ secrets.APP_STORE_CONNECT_KEY_ID }}" ] || \
+             [ -z "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ] || \
+             [ -z "${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}" ] || \
+             [ -z "${{ secrets.MATCH_GIT_URL }}" ] || \
+             [ -z "${{ secrets.MATCH_PASSWORD }}" ] || \
+             [ -z "${{ secrets.MATCH_GIT_TOKEN }}" ] || \
+             [ -z "${{ secrets.APPLE_TEAM_ID }}" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::App Store Connect APIキー・match関連のSecretsが未設定のため、ビルド/署名/アップロードをスキップします。CEOによる設定が必要です（ios/fastlane/Fastfile冒頭のコメント参照）。"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # MATCH_GIT_TOKEN（生のfine-grained PAT文字列）から、fastlane matchが期待する
+      # "username:PAT"形式のbase64文字列を組み立てる。詳細はios-match-init.ymlの
+      # 同名ステップのコメント参照（GitHubの自動マスキングは計算後の値には及ばない
+      # ため::add-mask::が必須、macOS runner(BSD base64)は`-w`オプションを持たない
+      # ため`tr -d '\n'`で改行を除去する方式にしている）。
+      - name: Compute MATCH_GIT_BASIC_AUTHORIZATION from MATCH_GIT_TOKEN
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+        run: |
+          set -eu -o pipefail
+          ENCODED=$(printf '%s' "tigertaiga55555:${MATCH_GIT_TOKEN}" | base64 | tr -d '\n')
+          echo "::add-mask::$ENCODED"
+          echo "MATCH_GIT_BASIC_AUTHORIZATION=$ENCODED" >> "$GITHUB_ENV"
+
+      # [post-QA統合ラウンド P0-3] @capawesome/capacitor-google-sign-inのiOS向けセットアップ
+      # (README「iOS」節)が明記する、GIDClientID・CFBundleURLTypes用の値。GOOGLE_IOS_CLIENT_ID
+      # 自体はOAuthクライアントID(アプリに同梱されて公開される前提の識別子、秘密情報ではない
+      # ——APPLE_TEAM_ID等と同じ扱い)。URLスキームはクライアントIDの逆順形式
+      # ("xxxxx.apps.googleusercontent.com" → "com.googleusercontent.apps.xxxxx")で、
+      # 常に決定的に導出できるためCEOに別途計算させず、ここで計算する
+      # (MATCH_GIT_BASIC_AUTHORIZATIONと同じ既存パターン)。未設定ならスキップし、
+      # ios/App/App/Info.plistの$(GOOGLE_IOS_CLIENT_ID_REVERSED)は空文字列のまま
+      # ビルドされる(既存のnot_configuredロールアウト方針を一切壊さない)。
+      - name: Compute GOOGLE_IOS_CLIENT_ID_REVERSED from GOOGLE_IOS_CLIENT_ID
+        env:
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          set -eu -o pipefail
+          if [ -z "${GOOGLE_IOS_CLIENT_ID}" ]; then
+            echo "::notice::GOOGLE_IOS_CLIENT_ID未設定のため、Google Sign-InのiOS向け設定(GIDClientID/URLスキーム)はスキップします。"
+            exit 0
+          fi
+          case "$GOOGLE_IOS_CLIENT_ID" in
+            *.apps.googleusercontent.com)
+              PREFIX="${GOOGLE_IOS_CLIENT_ID%.apps.googleusercontent.com}"
+              echo "GOOGLE_IOS_CLIENT_ID_REVERSED=com.googleusercontent.apps.${PREFIX}" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::warning::GOOGLE_IOS_CLIENT_IDが想定の形式(*.apps.googleusercontent.com)ではありません。Google Sign-InのiOS向け設定をスキップします。"
+              ;;
+          esac
+
+      - name: Build & upload to TestFlight
+        if: steps.secrets_check.outputs.ready == 'true'
+        working-directory: ios
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID_REVERSED: ${{ env.GOOGLE_IOS_CLIENT_ID_REVERSED }}
+        run: bundle exec fastlane beta

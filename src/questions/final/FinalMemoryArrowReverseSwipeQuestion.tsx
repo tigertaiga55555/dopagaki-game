@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const DIRECTIONS = [
@@ -36,6 +38,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { direction, target } = spec.data as { direction: DirId; target: DirId }
   const [revealed, setRevealed] = useState(true)
   const startRef = useRef<number | null>(null)
@@ -48,7 +51,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     const revealTimer = setTimeout(() => {
       setRevealed(false)
       startRef.current = performance.now()
-      failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     }, REVEAL_MS)
     return () => {
       clearTimeout(revealTimer)
@@ -86,7 +89,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       }}
       className="flex h-full w-full touch-none select-none flex-col items-center justify-center gap-6"
     >
-      <QuestionShell instruction={revealed ? '矢印を覚えろ！' : '覚えた矢印と\n逆方向へスワイプ！'}>
+      <QuestionShell instruction={revealed ? t.questionTextFinalA.memoryArrowReverseSwipe.memorize : t.questionTextFinalA.memoryArrowReverseSwipe.answer}>
         {revealed ? (
           <p className="text-8xl font-black text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.4)]">{dirById(direction).arrow}</p>
         ) : (

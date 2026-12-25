@@ -1,0 +1,325 @@
+name: Cloudflare Worker Production (iOS Ver.6) — one-time setup
+
+# [本番準備ラウンド] iOS版Ver.6専用の独立した本番Cloudflare Worker環境を新規に構築する、
+# 一回限り（または設定変更のたびに再実行する）手動トリガーのワークフロー。
+#
+# 既存Web版Ver.5（dopagakigame.com）には一切触れない——このリポジトリのwrangler.tomlには
+# そもそもVer.5の設定が存在せず（別デプロイ経路で運用）、このワークフローが操作するのは
+# wrangler.tomlの[env.ios_production]ブロック（本番専用の名前・D1・Durable Objectバインディング）
+# だけである。Preview（"ver6"、dopagaki-challenges-preview）とも完全に分離している。
+#
+# 実行すること: 1) 本番専用D1データベース(dopagaki-challenges-production)の作成とmigration適用
+# 2) wrangler deploy --env ios_productionによる本番Workerの新規デプロイ
+# 3) 本番Workerへの必須Secrets同期（APPLE_IAP_ALLOW_SANDBOXは除く——安全側のデフォルトで
+# 未設定のままにする。審査期間中だけ一時的に有効化する手順は
+# cloudflare-production-ios-sandbox-toggle.yml参照）
+# 4) 実際にデプロイされた本番Worker URLへの疎通・AASA・法務ページ・D1・Durable Objectの
+# スモークテスト
+on:
+  workflow_dispatch: {}
+
+jobs:
+  setup-production:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web assets (production bundle, for wrangler deploy's static assets)
+        env:
+          WORKERS_CI_BRANCH: main
+        run: npm run build
+
+      - name: Provision production D1 database (dopagaki-challenges-production)
+        id: d1_setup
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          # cloudflare-preview-ver6.ymlの「Provision Preview-only D1 database」と全く同じ
+          # 手法（Cloudflare D1 REST APIへ直接curl）を、本番専用のDB名だけ変えて使う。
+          API_BASE="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database"
+          DB_NAME="dopagaki-challenges-production"
+
+          LIST_RESP=$(curl -sS -w '\n%{http_code}' "${API_BASE}?per_page=50" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+          LIST_STATUS=$(echo "$LIST_RESP" | tail -1)
+          LIST_BODY=$(echo "$LIST_RESP" | sed '$d')
+          LIST_SUCCESS=$(echo "$LIST_BODY" | jq -r '.success // false' 2>/dev/null)
+
+          echo "D1 list HTTP status: $LIST_STATUS"
+
+          if [ "$LIST_STATUS" != "200" ] || [ "$LIST_SUCCESS" != "true" ]; then
+            echo "d1_available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Production D1 (dopagaki-challenges-production)"
+              echo ""
+              echo "⚠️ D1 APIへのアクセスに失敗しました（HTTP $LIST_STATUS）。"
+              echo '```json'
+              echo "$LIST_BODY" | jq -c '.errors // empty' 2>/dev/null || echo "$LIST_BODY"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            EXISTING_ID=$(echo "$LIST_BODY" | jq -r --arg name "$DB_NAME" '.result[] | select(.name==$name) | .uuid' | head -1)
+
+            if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "null" ]; then
+              DB_ID="$EXISTING_ID"
+              echo "Found existing D1 database: $DB_ID"
+            else
+              CREATE_RESP=$(curl -sS -w '\n%{http_code}' -X POST "$API_BASE" \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                -H "Content-Type: application/json" \
+                --data "{\"name\":\"${DB_NAME}\"}")
+              CREATE_STATUS=$(echo "$CREATE_RESP" | tail -1)
+              CREATE_BODY=$(echo "$CREATE_RESP" | sed '$d')
+              CREATE_SUCCESS=$(echo "$CREATE_BODY" | jq -r '.success // false' 2>/dev/null)
+              echo "D1 create HTTP status: $CREATE_STATUS"
+
+              if [ "$CREATE_SUCCESS" == "true" ]; then
+                DB_ID=$(echo "$CREATE_BODY" | jq -r '.result.uuid')
+              else
+                DB_ID=$(curl -sS "${API_BASE}?per_page=50" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                  | jq -r --arg name "$DB_NAME" '.result[] | select(.name==$name) | .uuid' | head -1)
+              fi
+            fi
+
+            if [ -n "$DB_ID" ] && [ "$DB_ID" != "null" ]; then
+              echo "d1_available=true" >> "$GITHUB_OUTPUT"
+              echo "d1_database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+              {
+                echo "## Production D1 (dopagaki-challenges-production)"
+                echo ""
+                echo "✅ D1データベースを確認/作成しました（database_id: \`$DB_ID\`）。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "d1_available=false" >> "$GITHUB_OUTPUT"
+              {
+                echo "## Production D1 (dopagaki-challenges-production)"
+                echo ""
+                echo "⚠️ D1データベースのid取得に失敗しました。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          set -e
+
+      - name: Apply D1 migrations and deploy the production Worker
+        if: steps.d1_setup.outputs.d1_available == 'true'
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -e
+          # wrangler.tomlへの[[env.ios_production.d1_databases]]追記はこのジョブの
+          # ワークスペース上だけ（リポジトリへコミットし直さない）。database_idは
+          # 本番専用DBのIDのみで、Preview側のwrangler.tomlやコードには一切触れない。
+          cat >> wrangler.toml <<EOF
+
+          [[env.ios_production.d1_databases]]
+          binding = "CHALLENGE_DB"
+          database_name = "dopagaki-challenges-production"
+          database_id = "${{ steps.d1_setup.outputs.d1_database_id }}"
+          migrations_dir = "migrations"
+          EOF
+
+          npx wrangler d1 migrations apply CHALLENGE_DB --remote --env ios_production
+
+          npx wrangler deploy --env ios_production
+
+          PRODUCTION_URL="https://dopagaki-game-production.tiger-taiga-55555.workers.dev"
+          echo "production_url=$PRODUCTION_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "## 本番Worker デプロイ完了"
+            echo ""
+            echo "- Production URL: $PRODUCTION_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set production Worker secrets (skips any that are not yet configured)
+        if: steps.deploy.outputs.production_url != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SECRET_AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          SECRET_GOOGLE_CLIENT_IDS: ${{ secrets.GOOGLE_CLIENT_IDS }}
+          SECRET_APPLE_AUDIENCES: ${{ secrets.APPLE_AUDIENCES }}
+          SECRET_APPLE_IAP_KEY_ID: ${{ secrets.APPLE_IAP_KEY_ID }}
+          SECRET_APPLE_IAP_ISSUER_ID: ${{ secrets.APPLE_IAP_ISSUER_ID }}
+          SECRET_APPLE_IAP_KEY_CONTENT: ${{ secrets.APPLE_IAP_KEY_CONTENT }}
+          SECRET_APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+
+          echo "## Production Worker secrets sync" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "値は一切ログに出力されません。APPLE_IAP_ALLOW_SANDBOXは意図的にここでは" >> "$GITHUB_STEP_SUMMARY"
+          echo "設定しません（cloudflare-production-ios-sandbox-toggle.yml参照）。" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Secret | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+
+          set_production_secret() {
+            secret_name="$1"
+            secret_value="$2"
+            if [ -n "$secret_value" ]; then
+              printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --env ios_production
+              echo "| $secret_name | ✅ set |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $secret_name | ⏭️ skipped (not configured yet) |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          set_production_secret_base64() {
+            secret_name="$1"
+            secret_value="$2"
+            if [ -n "$secret_value" ]; then
+              printf '%s' "$secret_value" | base64 -w0 | npx wrangler secret put "$secret_name" --env ios_production
+              echo "| $secret_name | ✅ set (base64エンコード済み) |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $secret_name | ⏭️ skipped (not configured yet) |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          set_production_secret "AUTH_SECRET" "$SECRET_AUTH_SECRET"
+          set_production_secret "GOOGLE_CLIENT_IDS" "$SECRET_GOOGLE_CLIENT_IDS"
+          set_production_secret "APPLE_AUDIENCES" "$SECRET_APPLE_AUDIENCES"
+          set_production_secret "APPLE_IAP_KEY_ID" "$SECRET_APPLE_IAP_KEY_ID"
+          set_production_secret "APPLE_IAP_ISSUER_ID" "$SECRET_APPLE_IAP_ISSUER_ID"
+          set_production_secret_base64 "APPLE_IAP_KEY_CONTENT" "$SECRET_APPLE_IAP_KEY_CONTENT"
+          set_production_secret "APPLE_BUNDLE_ID" "$SECRET_APPLE_BUNDLE_ID"
+          set_production_secret "APPLE_TEAM_ID" "$SECRET_APPLE_TEAM_ID"
+
+      - name: Smoke-test the production Worker
+        if: steps.deploy.outputs.production_url != ''
+        env:
+          PRODUCTION_URL: ${{ steps.deploy.outputs.production_url }}
+        run: |
+          set -e
+          echo "Verifying production Worker against: $PRODUCTION_URL"
+
+          for i in 1 2 3 4 5; do
+            PROBE_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/" || true)
+            if [ "$PROBE_STATUS" != "000" ]; then break; fi
+            echo "Worker not ready yet (attempt $i), retrying in 3s..."
+            sleep 3
+          done
+          echo "Probe GET / -> HTTP $PROBE_STATUS"
+          if [ "$PROBE_STATUS" != "200" ]; then
+            echo "::error::本番Workerのルート(SPA)がHTTP $PROBE_STATUS を返しました（期待値: 200）。"
+            exit 1
+          fi
+
+          # wrangler secret putの直後はCloudflareのエッジへの伝播に数秒〜数十秒かかることがあるため、
+          # (前段の"Set production Worker secrets"ステップがAPPLE_TEAM_ID等を設定した直後にここへ
+          # 到達する)、プレースホルダーのままの場合は少し待って再試行する。
+          for i in 1 2 3 4 5 6; do
+            AASA_BODY=$(curl -sS "${PRODUCTION_URL}/.well-known/apple-app-site-association")
+            if ! echo "$AASA_BODY" | grep -q "TEAMID_PLACEHOLDER"; then break; fi
+            echo "AASAがまだプレースホルダーです（Secret伝播待ち、attempt $i）。10秒待って再試行します。"
+            sleep 10
+          done
+          echo "AASA: $AASA_BODY"
+          if echo "$AASA_BODY" | grep -q "TEAMID_PLACEHOLDER"; then
+            echo "::error::AASAがプレースホルダーのままです。APPLE_TEAM_ID Secretの同期を確認してください。"
+            exit 1
+          fi
+          if ! echo "$AASA_BODY" | grep -q "com.yugonakai.dopagakigame"; then
+            echo "::error::AASAにBundle IDが含まれていません: $AASA_BODY"
+            exit 1
+          fi
+
+          SUPPORT_BODY=$(curl -sS "${PRODUCTION_URL}/support")
+          if ! echo "$SUPPORT_BODY" | grep -q "torachanai.27@gmail.com"; then
+            echo "::error::サポートページに正式なメールアドレスが含まれていません。"
+            exit 1
+          fi
+
+          PRIVACY_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/legal/privacy")
+          TERMS_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/legal/terms")
+          echo "GET /legal/privacy -> HTTP $PRIVACY_STATUS, GET /legal/terms -> HTTP $TERMS_STATUS"
+          if [ "$PRIVACY_STATUS" != "200" ] || [ "$TERMS_STATUS" != "200" ]; then
+            echo "::error::法務ページが正しく配信されていません。"
+            exit 1
+          fi
+
+          # D1 + Worker本体の疎通確認（Challenge作成→取得の実ラウンドトリップ）。
+          CREATE_PAYLOAD='{"creatorPlayerId":"ci-prod-verify-creator","creatorNickname":"CI Verify","creatorIcon":{"kind":"preset","iconId":"bolt"},"creatorEquippedTitle":null,"creatorSubTitleIds":[null,null],"creatorHasPass":false,"mode":"challenge500","problemSet":{"version":1,"items":[{"type":"numberPick","data":{"answer":3}}]},"conditions":{"mode":"challenge500"},"creatorScore":420,"performance":{"finalDopaPercent":420,"baseDopaPercent":400,"accuracy":0.8,"maxCombo":15,"medianCorrectReactionMs":500}}'
+          CREATE_RESP=$(curl -sS -w '\n%{http_code}' -X POST "${PRODUCTION_URL}/api/challenges" \
+            -H "Content-Type: application/json" --data "$CREATE_PAYLOAD")
+          CREATE_STATUS=$(echo "$CREATE_RESP" | tail -1)
+          CREATE_BODY=$(echo "$CREATE_RESP" | sed '$d')
+          echo "POST /api/challenges -> HTTP $CREATE_STATUS"
+          if [ "$CREATE_STATUS" != "201" ]; then
+            echo "::error::D1(Challenge API)の疎通確認に失敗しました: $CREATE_BODY"
+            exit 1
+          fi
+          CHALLENGE_ID=$(echo "$CREATE_BODY" | jq -r '.value.id // empty')
+          GET_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/api/challenges/${CHALLENGE_ID}")
+          echo "GET /api/challenges/${CHALLENGE_ID} -> HTTP $GET_STATUS"
+          if [ "$GET_STATUS" != "200" ]; then
+            echo "::error::作成したChallengeの取得に失敗しました。"
+            exit 1
+          fi
+
+          # Durable Object（Matchmaker）バインディングの疎通確認。
+          # 実際のWebSocketハンドシェイク（認証トークン+プロフィールJSON必須、
+          # worker/durableObjects/matchmaker.ts参照）をCIから再現するのは本来のマッチング
+          # 機能テストであり、このスモークテストの範囲外——ここではUpgradeヘッダー無しで
+          # GET /api/battles/queue/wsを呼び、Matchmaker DOのfetch()が実際に実行されて
+          # 「expected websocket」(400)を返すことだけを確認する。もしDOバインディング自体が
+          # 壊れていれば、ここは代わりに"not_configured"エラー(index.tsのenv.MATCHMAKER未定義
+          # 分岐)か、未知のルートとして404になる。
+          DO_PROBE_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL}/api/battles/queue/ws")
+          echo "Matchmaker Durable Object probe (no Upgrade header) -> HTTP $DO_PROBE_STATUS"
+          if [ "$DO_PROBE_STATUS" != "400" ]; then
+            echo "::error::Matchmaker Durable Objectへの疎通確認に失敗しました（HTTP $DO_PROBE_STATUS、期待値: 400 'expected websocket'）。"
+            exit 1
+          fi
+
+          # [世界対戦リアルタイム参加人数ラウンド] GET /api/battles/world-countが実際にこの
+          # Workerへデプロイされたコード（Matchmaker/PresenceHub DOの新しい内部エンドポイント
+          # /internal/counts、/internal/world-battle-viewers含む）で正常応答することを確認する。
+          WORLD_COUNT_RESP=$(curl -sS -w '\n%{http_code}' "${PRODUCTION_URL}/api/battles/world-count")
+          WORLD_COUNT_STATUS=$(echo "$WORLD_COUNT_RESP" | tail -1)
+          WORLD_COUNT_BODY=$(echo "$WORLD_COUNT_RESP" | sed '$d')
+          echo "GET /api/battles/world-count -> HTTP $WORLD_COUNT_STATUS: $WORLD_COUNT_BODY"
+          if [ "$WORLD_COUNT_STATUS" != "200" ] || ! echo "$WORLD_COUNT_BODY" | jq -e '.ok == true and (.total|type) == "number"' >/dev/null; then
+            echo "::error::世界対戦リアルタイム参加人数エンドポイントの疎通確認に失敗しました: $WORLD_COUNT_BODY"
+            exit 1
+          fi
+
+          # [ランキング×プロフィール連携ラウンド2] GET /api/ranking/profileが実際にこの
+          # Workerへデプロイされたコード(getBattleTopの金枠判定修正・getRankingProfile含む)で
+          # 正常応答することを確認する。
+          RANKING_PROFILE_RESP=$(curl -sS -w '\n%{http_code}' "${PRODUCTION_URL}/api/ranking/profile?identityKey=device:ci-prod-verify-nonexistent")
+          RANKING_PROFILE_STATUS=$(echo "$RANKING_PROFILE_RESP" | tail -1)
+          RANKING_PROFILE_BODY=$(echo "$RANKING_PROFILE_RESP" | sed '$d')
+          echo "GET /api/ranking/profile -> HTTP $RANKING_PROFILE_STATUS: $RANKING_PROFILE_BODY"
+          if [ "$RANKING_PROFILE_STATUS" != "200" ] || ! echo "$RANKING_PROFILE_BODY" | jq -e '.ok == true and (.value.categories|type) == "object" and (.value.hasDopaPass|type) == "boolean"' >/dev/null; then
+            echo "::error::ランキングプロフィールエンドポイントの疎通確認に失敗しました: $RANKING_PROFILE_BODY"
+            exit 1
+          fi
+
+          {
+            echo ""
+            echo "## 本番Worker スモークテスト結果"
+            echo ""
+            echo "- GET / -> HTTP $PROBE_STATUS"
+            echo "- AASA: Team ID反映済み・Bundle ID一致"
+            echo "- サポートページ: 正式メールアドレス反映済み"
+            echo "- /legal/privacy, /legal/terms -> HTTP 200"
+            echo "- Challenge API (D1): create -> HTTP $CREATE_STATUS, get -> HTTP $GET_STATUS"
+            echo "- Matchmaker (Durable Object): WebSocket upgrade -> HTTP $WS_STATUS"
+            echo "- GET /api/battles/world-count -> HTTP $WORLD_COUNT_STATUS: $WORLD_COUNT_BODY"
+            echo "- GET /api/ranking/profile -> HTTP $RANKING_PROFILE_STATUS: $RANKING_PROFILE_BODY"
+          } >> "$GITHUB_STEP_SUMMARY"

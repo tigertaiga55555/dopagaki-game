@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 function generate() {
@@ -23,9 +26,10 @@ function computeMinTargetTimeMs(data: Record<string, unknown>) {
  */
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { requiredMs } = spec.data as { requiredMs: number }
+  const t = useT()
   const [holding, setHolding] = useState(false)
   const [fill, setFill] = useState(0)
-  const questionStartRef = useRef(performance.now())
+  const questionStartRef = useQuestionStartRef()
   const holdStartRef = useRef<number | null>(null)
   const doneRef = useRef(false)
   const rafRef = useRef<number | undefined>(undefined)
@@ -87,7 +91,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     // 保持を開始した瞬間、必要時間+完了安全余裕を確実に確保できるようdeadlineを引き直す。
     // これにより「必要時間を満たしたのにtimeoutが先に発火する」レースを構造的に防ぐ。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(finishAsFailureUnlessComplete, requiredMs + TIMING_SAFETY.hold.completionSafetyMs)
+    failTimerRef.current = startAnswerTimer(finishAsFailureUnlessComplete, requiredMs + TIMING_SAFETY.hold.completionSafetyMs)
 
     const tick = () => {
       if (doneRef.current || holdStartRef.current === null) return
@@ -109,7 +113,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="離すと失敗" instruction={'指を離さず\n長押し！'}>
+    <QuestionShell sub={t.questionTextTop.holdPress.sub} instruction={t.questionTextTop.holdPress.instruction}>
       {/*
         Ver.6準備で修正: 正しく長押ししているのにMISSになる不具合の根本原因は、
         iPhone Safari/Xアプリ内ブラウザ等で「指がわずかに動いた」だけでブラウザが

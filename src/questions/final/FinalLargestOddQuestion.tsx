@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const EVEN_DIGITS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
@@ -29,13 +32,14 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { numbers, target } = spec.data as { numbers: number[]; target: number }
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
   useEffect(() => {
-    const timer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const timer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -45,7 +49,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="一番大きい奇数を押せ！">
+    <QuestionShell instruction={t.questionTextFinalA.largestOdd.instruction}>
       <div className="grid grid-cols-3 gap-3">
         {numbers.map((n, i) => (
           <button

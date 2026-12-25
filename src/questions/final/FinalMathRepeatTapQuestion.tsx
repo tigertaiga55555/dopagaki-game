@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { randInt } from '../../engine/random'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const MIN_TAP_INTERVAL_MS = TIMING_SAFETY.repeatTap.minTapIntervalMs
@@ -30,12 +33,13 @@ function computeTargetTimeMs(data: Record<string, unknown>) {
 type Phase = 'INPUT' | 'CONFIRM_STOP'
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { a, b, required, stopConfirmMs } = spec.data as { a: number; b: number; required: number; stopConfirmMs: number }
   const [count, setCount] = useState(0)
   const [uiPhase, setUiPhase] = useState<Phase>('INPUT')
   const phaseRef = useRef<Phase>('INPUT')
   const countRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const lastTapAtRef = useRef(0)
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -43,7 +47,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current)
@@ -80,15 +84,15 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       phaseRef.current = 'CONFIRM_STOP'
       setUiPhase('CONFIRM_STOP')
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
-      failTimerRef.current = setTimeout(() => finish(false), stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs)
       holdTimerRef.current = setTimeout(() => finish(true), stopConfirmMs)
     }
   }
 
   return (
     <QuestionShell
-      sub={uiPhase === 'CONFIRM_STOP' ? '指を触れずに待て' : `${a} ＋ ${b} ＝ ？ 回タップせよ`}
-      instruction={uiPhase === 'CONFIRM_STOP' ? '止まれ！' : '計算の答えの回数だけタップ！'}
+      sub={uiPhase === 'CONFIRM_STOP' ? t.questionTextFinalA.mathRepeatTap.waitSub : t.questionTextFinalA.mathRepeatTap.promptSub(a, b)}
+      instruction={uiPhase === 'CONFIRM_STOP' ? t.questionTextFinalA.mathRepeatTap.stopInstruction : t.questionTextFinalA.mathRepeatTap.tapInstruction}
     >
       <button
         onPointerDown={handleTap}

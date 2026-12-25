@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
+import { useQuestionStartRef } from '../useQuestionStartRef'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
 import { sfx } from '../../utils/sound'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /** 2x2象限（0=左上,1=右上,2=左下,3=右下）の対角（反対側）マッピング。 */
@@ -26,9 +29,10 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { flashIndex, target } = spec.data as { flashIndex: number; target: number }
+  const t = useT()
   const [flashed, setFlashed] = useState(false)
   const [flashing, setFlashing] = useState(false)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
@@ -39,7 +43,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       sfx.flashTick()
     }, PRE_DELAY_MS)
     const offTimer = setTimeout(() => setFlashing(false), PRE_DELAY_MS + FLASH_DURATION_MS)
-    const failTimer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const failTimer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       clearTimeout(onTimer)
       clearTimeout(offTimer)
@@ -58,7 +62,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'光った場所の\n反対を押せ！'}>
+    <QuestionShell instruction={t.questionTextFinalB.oppositeFlash.instruction}>
       <div className="grid grid-cols-2 gap-4">
         {[0, 1, 2, 3].map((i) => (
           <button

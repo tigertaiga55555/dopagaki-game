@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuestionStartRef } from '../useQuestionStartRef'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const HANDS = [
@@ -32,15 +35,16 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { opponent, winningHand } = spec.data as { opponent: HandId; winningHand: HandId }
   const [cleared, setCleared] = useState<Set<HandId>>(new Set())
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
     }
@@ -66,11 +70,11 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   return (
-    <QuestionShell sub="相手の手に対して" instruction={'勝つ手以外を\n全て押せ！'}>
+    <QuestionShell sub={t.questionTextFinalA.excludeWinningHand.sub} instruction={t.questionTextFinalA.excludeWinningHand.instruction}>
       <p className="text-6xl">{handById(opponent).glyph}</p>
       <div className="mt-2 grid grid-cols-3 gap-3">
         {HANDS.map((h) => (

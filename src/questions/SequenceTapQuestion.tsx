@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 /** 4つの数字を置く候補位置（%指定）。ランダムに4つ選んでシャッフルし、散らばった配置にする。 */
@@ -41,9 +44,10 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { numbers } = spec.data as { numbers: NumberSlot[] }
+  const t = useT()
   const [nextExpected, setNextExpected] = useState(1)
   const nextExpectedRef = useRef(1)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -82,14 +86,14 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     // 正しくタップするたびに、残りの数字ぶんの猶予で外側タイマーを引き直す。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
     const remaining = 4 - value
-    failTimerRef.current = setTimeout(
+    failTimerRef.current = startAnswerTimer(
       () => finish(false),
       remaining * TIMING_SAFETY.sequenceTap.perNumberMs + TIMING_SAFETY.sequenceTap.reactionBufferMs,
     )
   }
 
   return (
-    <QuestionShell instruction={'1 → 2 → 3 → 4\nの順に押せ！'}>
+    <QuestionShell instruction={t.questionTextTop.sequenceTap.instruction}>
       <div className="relative h-64 w-full max-w-xs">
         {numbers.map((n) => (
           <button

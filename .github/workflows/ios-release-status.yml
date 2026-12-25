@@ -1,0 +1,51 @@
+name: iOS Release Status (read-only)
+
+# App Storeの公開中バージョンと、App Store Connect上の各バージョンの審査状態・最新ビルドを
+# 表示するだけの読み取り専用ワークフロー(GETのみ。設定・メタデータ・価格には一切触れない)。
+# 次のバージョン番号/ビルド番号を決める前の確認に使う。
+on:
+  workflow_dispatch: {}
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Print versions and builds
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
+          APP_ID: '6838747996'
+        run: |
+          node <<'EOF'
+          const crypto = require('crypto');
+          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+          async function main() {
+            const { KEY_ID, ISSUER_ID, KEY_CONTENT, APP_ID } = process.env;
+            const pub = await fetch(`https://itunes.apple.com/lookup?id=${APP_ID}&country=jp`).then((r) => r.json());
+            const app = pub.results?.[0];
+            console.log('公開中:', app?.version, app?.currentVersionReleaseDate);
+            // Secretは生PEM・base64のどちらでも登録され得る(ios/fastlane/Fastfile参照)
+            const pem = KEY_CONTENT.includes('BEGIN') ? KEY_CONTENT.replace(/\\n/g, '\n') : Buffer.from(KEY_CONTENT, 'base64').toString();
+            const now = Math.floor(Date.now() / 1000);
+            const head = `${b64({ alg: 'ES256', kid: KEY_ID, typ: 'JWT' })}.${b64({ iss: ISSUER_ID, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' })}`;
+            const sig = crypto.sign('sha256', Buffer.from(head), { key: pem, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+            const get = async (path) => {
+              const res = await fetch(`https://api.appstoreconnect.apple.com/v1/${path}`, { headers: { Authorization: `Bearer ${head}.${sig}` } });
+              if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
+              return res.json();
+            };
+            const versions = await get(`apps/${APP_ID}/appStoreVersions?limit=10&include=build&fields[builds]=version&fields[appStoreVersions]=versionString,appStoreState,createdDate,build`);
+            for (const v of versions.data) {
+              const build = versions.included?.find((b) => b.id === v.relationships?.build?.data?.id)?.attributes.version;
+              console.log('バージョン:', v.attributes.versionString, v.attributes.appStoreState, 'ビルド', build ?? '-', v.attributes.createdDate);
+            }
+            const builds = await get(`builds?filter[app]=${APP_ID}&sort=-uploadedDate&limit=5&include=preReleaseVersion&fields[preReleaseVersions]=version&fields[builds]=version,processingState,uploadedDate,preReleaseVersion`);
+            for (const b of builds.data) {
+              const version = builds.included?.find((p) => p.id === b.relationships?.preReleaseVersion?.data?.id)?.attributes.version;
+              console.log('ビルド:', version, `(${b.attributes.version})`, b.attributes.processingState, b.attributes.uploadedDate);
+            }
+          }
+          main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1); });
+          EOF

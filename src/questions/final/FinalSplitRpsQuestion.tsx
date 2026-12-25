@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
+import { useQuestionStartRef } from '../useQuestionStartRef'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { pick } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const HANDS = [
@@ -43,15 +46,16 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     leftCorrect: HandId
     rightCorrect: HandId
   }
+  const t = useT()
   const [leftDone, setLeftDone] = useState(false)
   const [rightDone, setRightDone] = useState(false)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
   const failTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => {
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
     }
@@ -75,7 +79,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   function handleRight(hand: HandId) {
@@ -90,11 +94,11 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   return (
-    <QuestionShell instruction={'左には勝て、\n右には負けろ！'}>
+    <QuestionShell instruction={t.questionTextFinalB.splitRps.instruction}>
       <div className="flex w-full items-start justify-center gap-6">
         <div className="flex flex-col items-center gap-2">
           <p className="text-4xl">{HANDS.find((h) => h.id === leftOpponent)!.glyph}</p>

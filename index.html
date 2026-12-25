@@ -56,7 +56,69 @@
     <meta name="twitter:image" content="https://dopagaki-game.vercel.app/og-image-v5.png" />
   </head>
   <body>
+    <!--
+      [post-QA統合ラウンド P1-7] 起動時の素早いブランド演出(Instagram/X風: アイコン表示→
+      ホームへ滑らかに遷移)。Reactバンドルの読み込みを一切待たず、このHTMLがパースされた
+      瞬間に即座に表示される(アプリアイコンと同じ紫×青の稲妻/favicon.svgを使用)。
+      消すタイミングは固定時間のsetTimeoutではなく、main.tsxがReactの初回描画完了を
+      実際に検知してから発火する——Reactの起動が速ければそのぶん速く消え、万一遅くても
+      その間ブランドされた画面のままなので、どちらの方向にも不要な待ち時間を足さない。
+      3秒経ってもmain.tsx側の処理が来なかった場合だけ(起動失敗等の異常系)、ここの
+      フォールバックが強制的に消す——真っ白画面のまま固まって見えることだけは避ける。
+    -->
+    <div id="launch-splash" aria-hidden="true">
+      <img src="/favicon.svg" alt="" width="72" height="69" />
+    </div>
+    <style>
+      #launch-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b0620;
+        transition: opacity 280ms ease;
+      }
+      #launch-splash img {
+        animation: launch-splash-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        filter: drop-shadow(0 0 18px rgba(134, 59, 255, 0.55));
+      }
+      #launch-splash.launch-splash-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      @keyframes launch-splash-in {
+        from {
+          opacity: 0;
+          transform: scale(0.8);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #launch-splash img {
+          animation: none;
+        }
+      }
+    </style>
     <div id="root"></div>
+    <script>
+      ;(function () {
+        var el = document.getElementById('launch-splash')
+        if (!el) return
+        el.addEventListener('transitionend', function () {
+          el.remove()
+        })
+        // 起動失敗等の異常系向けフォールバック。main.tsxが正常に初回描画できれば、
+        // それより先にrequestAnimationFrame経由でlaunch-splash-hiddenが付与される。
+        setTimeout(function () {
+          el.classList.add('launch-splash-hidden')
+        }, 3000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

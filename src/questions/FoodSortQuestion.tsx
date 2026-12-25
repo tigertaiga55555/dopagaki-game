@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useT } from '../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { pick } from '../engine/random'
 import { sfx } from '../utils/sound'
+import { useInputGateReady } from './useInputGateReady'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 const FOOD_ICONS = ['🍎', '🍌', '🍇', '🍕', '🍔', '🍣', '🍩', '🍞']
@@ -35,8 +38,10 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { isFood, icon } = spec.data as { isFood: boolean; icon: string }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
+  const ready = useInputGateReady()
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const [dragX, setDragX] = useState(0)
   const [flyDirection, setFlyDirection] = useState<'left' | 'right' | null>(null)
@@ -61,15 +66,15 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   function handlePointerDown(e: ReactPointerEvent) {
-    if (doneRef.current || flyDirection) return
+    if (!ready || doneRef.current || flyDirection) return
     dragStartRef.current = { x: e.clientX, y: e.clientY }
   }
   function handlePointerMove(e: ReactPointerEvent) {
-    if (!dragStartRef.current || flyDirection) return
+    if (!ready || !dragStartRef.current || flyDirection) return
     setDragX((e.clientX - dragStartRef.current.x) * FOLLOW_RATIO)
   }
   function handlePointerUp(e: ReactPointerEvent) {
-    if (!dragStartRef.current || flyDirection) return
+    if (!ready || !dragStartRef.current || flyDirection) return
     const dx = e.clientX - dragStartRef.current.x
     dragStartRef.current = null
     if (Math.abs(dx) < SWIPE_THRESHOLD_PX) {
@@ -115,8 +120,8 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       </div>
 
       <div className="relative z-10 flex w-full max-w-xs items-center justify-between px-1 text-xs font-black">
-        <span className="text-emerald-300">食べ物 → 左へスワイプ</span>
-        <span className="text-sky-300">その他 → 右へスワイプ</span>
+        <span className="text-emerald-300">{t.questionTextTop.foodSort.foodHint}</span>
+        <span className="text-sky-300">{t.questionTextTop.foodSort.otherHint}</span>
       </div>
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-3">
@@ -135,7 +140,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
         <p
           className={`text-sm font-black text-amber-200 transition-opacity ${showNudge ? 'opacity-100' : 'opacity-0'}`}
         >
-          ← → にスワイプ！
+          {t.questionTextTop.foodSort.nudge}
         </p>
       </div>
     </div>

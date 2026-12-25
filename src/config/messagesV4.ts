@@ -1,7 +1,8 @@
+import type { LocaleCode } from '../i18n/localeCodes'
+
 export const TITLE_TEXT = {
   heading: 'ドパガキゲーム',
-  lines: ['60秒で刺激をさばけ。', '目指せ\nドパガキ度100％', '素早く、正確に。\n指示を見逃すな。'],
-  startButton: 'START',
+  lines: ['次々と襲いかかる刺激をさばけ。', '素早く、正確に。\n指示を見逃すな。'],
 }
 
 export function getRetryLabel(percent: number): string {
@@ -26,30 +27,43 @@ export const MILESTONE_TEXT = {
 }
 
 /**
- * Ver.5.0追加: SNSでの拡散・検索・投稿蓄積のため、全ての共有文に固定で1個だけ付与する
- * ハッシュタグ。「#ゲーム」「#暇つぶし」等を勝手に増やさない（ユーザー指定通り1個のみ）。
+ * 全ての共有文の末尾に付与する固定ハッシュタグ。ゲーム内の表示言語で決まり、翻訳はしない
+ * （CEO指定。勝手に増減しない）。結果共有・挑戦状を含む全共有経路の唯一の生成元。
  */
-export const SHARE_HASHTAG = '#ドパガキゲーム'
+export function getShareHashtags(locale: LocaleCode): string {
+  return locale === 'ja' ? '#ドパガキ #ドパガキゲーム' : '#DOPAGAME #Gaming'
+}
 
 /**
  * Ver.5.0: FINAL DOPA TRIALへ突入した場合（finalTrialが存在する場合）は、
  * 「ドパガキ度165% / FINAL DOPA TRIAL 9/16」のように進捗も一緒にシェアできるようにする。
  * 200%（cleared200）の場合だけ、PERFECT CLEARと16/16を明示する。
- * 末尾には必ずSHARE_HASHTAGを1個だけ含める（この関数がshare.ts側の全経路
+ * 日本語固定の文面のため、末尾には必ず日本語用のハッシュタグを1回だけ含める（この関数がshare.ts側の全経路
  * ―画像付き共有／テキストのみ共有／クリップボードコピー／フォールバック―の
  * 唯一の生成元のため、ここで1箇所に集約すれば経路によって消えることがない）。
  */
-export function buildShareText(percent: number, typeName: string, finalTrial?: { trialsCleared: number; cleared200: boolean }): string {
+export function buildShareText(
+  percent: number,
+  typeName: string,
+  finalTrial?: { trialsCleared: number; cleared200: boolean },
+  challenge500?: { floor: number; cleared: boolean },
+): string {
+  if (challenge500) {
+    if (challenge500.cleared) {
+      return `ドパガキ度 ${percent}％\nABSOLUTE CLEAR\n${typeName}\nFINAL DOPA TRIAL 16/16\n\n500％まで攻略した。\n\n${getShareHashtags('ja')}`
+    }
+    return `ドパガキ度 ${percent}％\n${typeName}\nCHECKPOINT ${challenge500.floor}％\n\n200％の先がある。\n\n${getShareHashtags('ja')}`
+  }
   if (finalTrial) {
     if (finalTrial.cleared200) {
-      return `ドパガキ度 ${percent}％\nPERFECT CLEAR\n${typeName}\nFINAL DOPA TRIAL ${finalTrial.trialsCleared}/16\n\n100％が上限だと思ってた？\n\n${SHARE_HASHTAG}`
+      return `ドパガキ度 ${percent}％\nPERFECT CLEAR\n${typeName}\nFINAL DOPA TRIAL ${finalTrial.trialsCleared}/16\n\n100％が上限だと思ってた？\n\n${getShareHashtags('ja')}`
     }
-    return `ドパガキ度 ${percent}％\n${typeName}\nFINAL DOPA TRIAL ${finalTrial.trialsCleared}/16\n\n100％が上限だと思ってた？\n\n${SHARE_HASHTAG}`
+    return `ドパガキ度 ${percent}％\n${typeName}\nFINAL DOPA TRIAL ${finalTrial.trialsCleared}/16\n\n100％が上限だと思ってた？\n\n${getShareHashtags('ja')}`
   }
   if (percent > 100) {
-    return `ドパガキ度 ${percent}％\n${typeName}\n\n100％が上限だと思ってた？\n\n${SHARE_HASHTAG}`
+    return `ドパガキ度 ${percent}％\n${typeName}\n\n100％が上限だと思ってた？\n\n${getShareHashtags('ja')}`
   }
-  return `ドパガキ度 ${percent}％\n${typeName}\n\n100％いける？\n\n${SHARE_HASHTAG}`
+  return `ドパガキ度 ${percent}％\n${typeName}\n\n100％いける？\n\n${getShareHashtags('ja')}`
 }
 
 /**

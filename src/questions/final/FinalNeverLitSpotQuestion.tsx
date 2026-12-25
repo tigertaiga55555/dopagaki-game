@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const LIGHT_STEP_MS = 500
@@ -25,6 +27,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { lightSequence, target } = spec.data as { lightSequence: number[]; target: number }
   const [litIndex, setLitIndex] = useState(-1)
   const [revealDone, setRevealDone] = useState(false)
@@ -44,7 +47,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
           setLitIndex(-1)
           setRevealDone(true)
           startRef.current = performance.now()
-          failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+          failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
         },
         lightSequence.length * LIGHT_STEP_MS,
       ),
@@ -67,7 +70,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={revealDone ? '光らなかった場所を\n押せ！' : '光る場所を覚えろ！'}>
+    <QuestionShell instruction={revealDone ? t.questionTextFinalA.neverLitSpot.answer : t.questionTextFinalA.neverLitSpot.memorize}>
       <div className="grid grid-cols-3 gap-3">
         {[0, 1, 2, 3, 4].map((id) => (
           <button

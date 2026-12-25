@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -13,7 +15,8 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { left, right } = spec.data as { left: number; right: number }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
   useEffect(() => {
@@ -29,7 +32,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="大きい丸を押せ！">
+    <QuestionShell instruction={t.questionTextTop.biggerShape.instruction}>
       <div className="flex w-full max-w-xs items-center justify-center gap-6">
         {[left, right].map((size, side) => (
           <button

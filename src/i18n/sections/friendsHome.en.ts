@@ -1,0 +1,42 @@
+import type { FriendsHomeDict } from './friendsHome'
+
+export const friendsHomeEn: FriendsHomeDict = {
+  heading: '👥 FRIENDS',
+  yourFriendCodeLabel: 'Your friend code',
+  shareCodeNote: 'Share this code with friends so they can add you',
+  addByCodeLabel: 'Add a friend by code',
+  roomCodePlaceholder: 'e.g. AB23CD',
+  sendRequestButton: 'Request',
+  alreadyFriendsMessage: 'You\'re already friends!',
+  requestSentMessage: 'Request sent',
+  incomingRequestsLabel: (count) => `Incoming requests (${count})`,
+  acceptButton: 'Accept',
+  rejectButton: 'Decline',
+  friendsLabel: (count) => `Friends (${count})`,
+  noFriendsLabel: 'You don\'t have any friends yet',
+  profileButton: 'Profile',
+  invitedSentToast: (nickname) => `Invite sent to ${nickname}`,
+  inviteButtonLabels:   {
+    locked: '🔒 Invite to room',
+    invited: 'Invited',
+    sending: 'Sending…',
+    inviteToRoom: 'Invite to room',
+    createAndInvite: 'Create a room and invite',
+  },
+  sendRequestErrorReasons:   {
+    invalid_code: 'That friend code was not found',
+    self_request: 'You can\'t send a request to yourself',
+    already_friends: 'You\'re already friends',
+    already_pending: 'Already requested',
+    not_configured: 'This feature is not available right now',
+  },
+  defaultSendRequestError: 'Could not send the request',
+  inviteErrorReasons:   {
+    not_friends: 'You can\'t invite someone who isn\'t your friend',
+    already_member: 'They are already a member of this room',
+    room_closed: 'This room has ended',
+    full: 'This room is full',
+    self_invite: 'You can\'t invite yourself',
+    not_configured: 'Failed to send the invite. Please try again.',
+  },
+}

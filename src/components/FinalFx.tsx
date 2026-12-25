@@ -6,6 +6,7 @@
  * 全要素にpointer-events-noneを設定し、お題の操作を妨げない。中央の問題表示領域には
  * 強い色フィルターをかけない（7. 色問題の視認性を守るため、演出は背景・外周・HUD周辺に限定する）。
  */
+import { useLocale } from '../i18n/LocaleContext'
 
 /**
  * FINAL DOPA TRIAL中、常時うっすらと漂わせるプリズム／虹色エネルギーの背景装飾。
@@ -52,6 +53,7 @@ export function WorldShatterOverlay({ show }: { show: boolean }) {
  * （14. 正確な秒数は説明しない。ルールだけを見せる）。
  */
 export function FinalEntryTextOverlay({ beat }: { beat: 'breach' | 'rules' | null }) {
+  const { t } = useLocale()
   if (!beat) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-[55] flex flex-col items-center justify-center gap-2 text-center">
@@ -68,7 +70,7 @@ export function FinalEntryTextOverlay({ beat }: { beat: 'breach' | 'rules' | nul
           <p className="text-3xl font-black tracking-widest text-fuchsia-300 drop-shadow-[0_0_16px_rgba(232,121,249,0.8)]">
             FINAL DOPA TRIAL
           </p>
-          <p className="text-lg font-bold text-white/85">16問連続正解せよ</p>
+          <p className="text-lg font-bold text-white/85">{t.playHud.finalTrialIntroSubtitle}</p>
           <p className="text-xl font-black text-red-300">1 MISS = END</p>
         </div>
       )}
@@ -137,6 +139,7 @@ export function FinalFailOverlay({
  * 外周のwarning-pulseリングは常に外周のみで中央を覆わない。
  */
 export function UltimateIntroOverlay({ beat }: { beat: 'darken' | 'warning' | 'banner' | null }) {
+  const { t } = useLocale()
   if (!beat) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black text-center">
@@ -151,7 +154,7 @@ export function UltimateIntroOverlay({ beat }: { beat: 'darken' | 'warning' | 'b
           <p className="text-4xl font-black tracking-widest text-red-400 drop-shadow-[0_0_24px_rgba(239,68,68,0.9)]">
             ULTIMATE QUESTION
           </p>
-          <p className="text-base font-bold text-white/80">これを解けば200%</p>
+          <p className="text-base font-bold text-white/80">{t.playHud.ultimateQuestionSubLabel}</p>
         </div>
       )}
     </div>

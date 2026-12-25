@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<!--
+		[シェアリンクのアプリ誘導導線 完成ラウンド] 重大な不整合を修正: Universal Links
+		（/challenge/:id・/s/:id、worker/appleAppSiteAssociation.ts参照）がOSに「このドメインは
+		アプリに対応している」と判断してもらうためのドメインは、実際に配布される共有URL
+		（share/resultShareUrl.ts・challenge/url.tsのbuildXxxUrl()がgetApiOrigin()で生成する、
+		つまりWeb版が実際に動いているオリジン=dopagakigame.com、本番公開ラウンドで確定済み）と
+		一致していなければならない。
+
+		従来はここにdopagaki-game-production.tiger-taiga-55555.workers.dev（iOSアプリの
+		API通信先、config/apiOrigin.ts VITE_NATIVE_API_ORIGIN）を設定していた——これは
+		「アプリがAPIを叩く先」のドメインであり、「人間がタップする共有URL」のドメインとは
+		別物（2つの別Workerスクリプト、本ラウンドの調査で確認済み：dopagakigame.comは
+		Worker"dopagaki-game"のCustom Domain、上記workers.devはWorker
+		"dopagaki-game-production"自身のdefaultドメイン）。この不一致により、実際に配布される
+		https://dopagakigame.com/challenge/:id・/s/:idのどちらのリンクも、タップ時に
+		Universal Linksが一度も発火しない状態になっていた（OSがdopagakigame.comを
+		このアプリに対応したドメインとして認識していなかったため）。
+	-->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:dopagakigame.com</string>
+	</array>
+</dict>
+</plist>

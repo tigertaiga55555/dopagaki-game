@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../../i18n/LocaleContext'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt, shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { SelectionProgress } from '../SelectionProgress'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /**
@@ -29,6 +32,7 @@ function computeTargetTimeMs() {
 }
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
+  const t = useT()
   const { numbers, evens } = spec.data as { numbers: number[]; evens: number[] }
   const [revealed, setRevealed] = useState(true)
   const [cleared, setCleared] = useState<Set<number>>(new Set())
@@ -42,7 +46,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
     const revealTimer = setTimeout(() => {
       setRevealed(false)
       startRef.current = performance.now()
-      failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+      failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     }, TIMING_SAFETY.final.memoryRevealMs)
     return () => {
       clearTimeout(revealTimer)
@@ -70,12 +74,12 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
       return
     }
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
   }
 
   if (revealed) {
     return (
-      <QuestionShell instruction="数字を覚えろ！">
+      <QuestionShell instruction={t.questionTextFinalA.memoryEvenPick.memorize}>
         <div className="grid grid-cols-3 gap-3">
           {numbers.map((n, i) => (
             <div key={i} className="flex h-16 w-16 items-center justify-center rounded-2xl bg-fuchsia-500/20 text-2xl font-black text-white">
@@ -88,7 +92,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell sub="覚えた数字の中から" instruction={'偶数だった数字を\n全て押せ！'}>
+    <QuestionShell sub={t.questionTextFinalA.memoryEvenPick.answerSub} instruction={t.questionTextFinalA.memoryEvenPick.answerInstruction}>
       <div className="grid grid-cols-3 gap-3">
         {answerOrderRef.current.map((n, i) => (
           <button
@@ -101,6 +105,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
           </button>
         ))}
       </div>
+      <SelectionProgress done={cleared.size} total={evens.length} />
     </QuestionShell>
   )
 }

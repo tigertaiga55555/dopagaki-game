@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  #hook { top: 236px; }
+  #hook div { filter: drop-shadow(0 8px 0 rgba(40, 8, 90, 0.95)) drop-shadow(0 0 34px rgba(190, 70, 255, 0.75)); }
+  #hook .big { color: #ffd84a; filter: drop-shadow(0 10px 0 #a33a00) drop-shadow(0 0 46px rgba(255, 180, 40, 0.7)); }
+  #hook .glow { filter: drop-shadow(0 8px 0 rgba(40, 8, 90, 0.95)) drop-shadow(0 0 16px rgba(255, 255, 255, 0.7)) drop-shadow(0 0 44px rgba(205, 120, 255, 0.9)); }
+  .card { top: 0; width: 888px; height: 1920px; overflow: hidden; background: #0d071c; }
+  .card img { position: absolute; inset: 0; width: 888px; height: 1920px; }
+  .card i { position: absolute; inset: 0; border: 16px solid #c94bff; border-radius: inherit; }
+  #cover { inset: 0; background: #0d071c; }
+</style>
+<div id="left" class="card"><img /><i></i></div>
+<div id="right" class="card"><img /><i></i></div>
+<div id="hook"></div>
+<div id="cover"></div>
+<div id="center" class="card"><img id="first" /><img id="best" /><i></i></div>
+<script src="theme.js"></script>
+<script>
+  const twinkle = addSparks([[70, 250, '#ffc93c', 46], [950, 300, '#e25cff', 48], [110, 560, '#e25cff', 38], [920, 640, '#ffc93c', 40]])
+  let zoomStart, duration, rush
+
+  window.setup = async (c) => {
+    ;({ zoomStart, duration } = c)
+    const { sizes, spacing = 0, whiteGlow, ...style } = c.hookStyle ?? {}
+    rush = style.rush ? 1 : 0
+    await loadFonts()
+    // "\n" splits lines, *...* marks the highlighted line.
+    const lines = c.hook.split('\n')
+    const normalMax = lines.length <= 2 ? 340 : 184
+    for (const [i, raw] of lines.entries()) {
+      const line = document.createElement('div')
+      const big = /^\*.*\*$/.test(raw)
+      line.textContent = raw.replaceAll('*', '')
+      line.className = big ? 'big' : whiteGlow ? 'glow' : ''
+      const size = sizes?.[i] ?? fitSize(line.textContent, 940, big ? 310 : normalMax)
+      line.style.fontSize = size + 'px'
+      line.style.marginBottom = size * 0.14 + 'px'
+      if (sizes) {
+        // Centre the visible glyphs: full-width "、" and "？" carry blank space that would push the line off centre.
+        const pen = document.createElement('canvas').getContext('2d')
+        pen.font = `900 ${size}px NSJ`
+        pen.letterSpacing = line.style.letterSpacing = size * spacing + 'px'
+        const m = pen.measureText(line.textContent)
+        line.style.position = 'relative'
+        line.style.left = (m.width + m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2 + 'px'
+      }
+      $('hook').append(line)
+    }
+    const height = $('hook').offsetHeight
+    const fit = Math.min(1, 715 / height)
+    $('hook').style.zoom = fit
+    // Bottom-aligned above the cards, so short copy keeps clear of 4:5 and 3:4 profile-grid crops.
+    $('hook').style.top = (951 - height * fit) / fit + 'px'
+    const images = { first: c.first, best: c.highlights[0] }
+    $('first').src = images.first
+    $('best').src = images.best
+    document.querySelector('#left img').src = c.highlights[1]
+    document.querySelector('#right img').src = c.highlights[2]
+    await Promise.all([...document.images].map((i) => i.decode()))
+    if (c.margins === 'game') {
+      const pixel = document.createElement('canvas').getContext('2d')
+      pixel.drawImage($('first'), 40, 1840, 1, 1, 0, 0, 1, 1)
+      $('cover').style.background = `rgb(${pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)})`
+    }
+  }
+
+  const place = (el, x, y, scale, rotate, radius, glow) => {
+    el.style.transform = `translate(${x}px, ${y - 960}px) rotate(${rotate}deg) scale(${scale})`
+    el.style.borderRadius = radius + 'px'
+    el.style.boxShadow = `0 0 ${130 * glow}px rgba(190, 70, 255, ${0.85 * glow})`
+  }
+
+  window.renderAt = (t) => {
+    twinkle(t)
+    const z = clamp((t - zoomStart) / (duration - zoomStart))
+    const e = z * z * (3 - 2 * z)
+    const beat = Math.max(0, Math.sin((t / zoomStart) * Math.PI * 2)) * (z ? 0 : 1)
+    const near = rush * Math.min(1, t / zoomStart)
+    const push = 1 + 0.09 * near
+    const drift = 10 * Math.min(t, zoomStart) + 26 * near // keeps the growing cards clear of the centre one
+    place($('left'), -352 - drift - 500 * e, 1462, 0.39 * push, -8, 70, 1)
+    place($('right'), 352 + drift + 500 * e, 1462, 0.39 * push, 8, 70, 1)
+    place($('center'), 0, 1452 + (960 - 1452) * e, 0.44 + 0.012 * beat + 0.44 * (push - 1) * (1 - e) + 0.56 * e, 0, 70 * (1 - e), 1 - e)
+    document.querySelector('#center i').style.opacity = 1 - e
+    $('best').style.opacity = 1 - clamp(z * 1.6)
+    $('hook').style.opacity = 1 - clamp(z * 2.2)
+    $('hook').style.transform = `scale(${1 + 0.25 * e})`
+    document.querySelector('.big')?.style.setProperty('transform', `scale(${1 + 0.05 * beat})`)
+    $('cover').style.opacity = e
+  }
+</script>

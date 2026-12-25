@@ -1,0 +1,3 @@
+clips/
+out/*
+!out/outro-*.mp4

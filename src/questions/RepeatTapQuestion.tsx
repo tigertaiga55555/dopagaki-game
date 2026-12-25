@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { judgeByRatio } from '../config/scoreConfigV4'
 import { randInt } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule, QuestionResult } from '../types'
 
 /**
@@ -38,11 +41,12 @@ type Phase = 'INPUT' | 'CONFIRM_STOP'
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { required, stopConfirmMs } = spec.data as { required: number; stopConfirmMs: number }
+  const t = useT()
   const [count, setCount] = useState(0)
   const [uiPhase, setUiPhase] = useState<Phase>('INPUT')
   const phaseRef = useRef<Phase>('INPUT')
   const countRef = useRef(0)
-  const startRef = useRef(performance.now())
+  const startRef = useQuestionStartRef()
   const reachedAtRef = useRef<number | null>(null)
   const lastTapAtRef = useRef(0)
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -102,7 +106,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       // 規定回数に到達した瞬間、外側タイマーをstopConfirmMs+安全マージン基準に引き直す。
       // これにより「必要な停止確認を満たしたのにtimeoutが先に発火する」レースを構造的に防ぐ。
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
-      failTimerRef.current = setTimeout(
+      failTimerRef.current = startAnswerTimer(
         () => finish(false, 1),
         stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs,
       )
@@ -114,8 +118,8 @@ function Component({ spec, onResult }: QuestionComponentProps) {
 
   return (
     <QuestionShell
-      sub={uiPhase === 'CONFIRM_STOP' ? '指を触れずに待て' : '規定回数で止まれ'}
-      instruction={uiPhase === 'CONFIRM_STOP' ? '止まれ！' : `${required}回タップせよ！`}
+      sub={uiPhase === 'CONFIRM_STOP' ? t.questionTextTop.repeatTap.confirmStopSub : t.questionTextTop.repeatTap.countingSub}
+      instruction={uiPhase === 'CONFIRM_STOP' ? t.questionTextTop.repeatTap.stopNow : t.questionTextTop.repeatTap.tapCount(required)}
     >
       <button
         onPointerDown={handleTap}

@@ -1,0 +1,74 @@
+name: Cloudflare Worker Production — App Review Sandbox toggle
+
+# [本番準備ラウンド] App Store審査担当者がSandboxテスターアカウントで課金テストを行う
+# 審査期間中だけ、本番Worker(env.ios_production)にAPPLE_IAP_ALLOW_SANDBOX=trueを
+# 一時的に設定/削除するための、CLI操作不要（GitHub Web UIの"Run workflow"ボタンのみ）の
+# ワークフロー。
+#
+# 安全設計（Phase 9で意図的に閉じたSandbox不正購入の穴を再び開けないため）:
+# - デフォルトのproduction環境ではこの変数を一切定義しない
+#   （未設定時はsrc/worker/appleIap.tsがSandboxトランザクションを拒否する）。
+# - このワークフローでSandbox許可をONにする操作は、CEOがGitHub Web UI上で明示的に
+#   action=enableを選んで実行した場合のみ発生する（自動では絶対に有効化されない）。
+# - 審査通過後は、同じワークフローでaction=disableを選んで実行するだけで安全な
+#   デフォルト（Sandbox拒否）へ即時復帰できる。
+# - action=disableはwrangler secret delete（未設定の場合は何もしない）を使うため、
+#   「空文字列を設定する」ではなく実際に変数そのものを取り除く
+#   （Workerコード側のapple IapIsSandboxAllowed的な判定は「値が存在してtrueか」で
+#   見ているため、未設定に戻すことが最も安全——このファイルは判定ロジック自体を変更しない）。
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "enable = 審査期間中だけSandbox課金を許可する / disable = 安全なデフォルト（Sandbox拒否）に戻す"
+        required: true
+        type: choice
+        options:
+          - enable
+          - disable
+        default: disable
+
+jobs:
+  toggle-sandbox:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Enable Sandbox acceptance on the production Worker (App Review window only)
+        if: inputs.action == 'enable'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          printf '%s' "true" | npx wrangler secret put APPLE_IAP_ALLOW_SANDBOX --env ios_production
+          {
+            echo "## ⚠️ APPLE_IAP_ALLOW_SANDBOX を本番Workerで一時的に有効化しました"
+            echo ""
+            echo "App Store審査担当者のSandboxテスター課金テストのためだけに使い、"
+            echo "**審査が承認された直後に、必ず同じワークフローをaction=disableで再実行して無効化してください。**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Disable Sandbox acceptance on the production Worker (restore safe default)
+        if: inputs.action == 'disable'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          npx wrangler secret delete APPLE_IAP_ALLOW_SANDBOX --env ios_production <<< "y"
+          set -e
+          {
+            echo "## ✅ 本番Workerを安全なデフォルト（Sandbox拒否）に戻しました"
+            echo ""
+            echo "APPLE_IAP_ALLOW_SANDBOXが未設定の状態です。実際のApp Storeトランザクションのみ受理されます。"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,74 @@
+name: Verify iOS production country_code round-trip (read-only)
+
+# [国・地域設定 本番反映確認] dopagaki-game-production Worker (iOS本番バックエンド) が
+# 8言語対応+国・地域設定ラウンドのコードで再デプロイされたことを確認した後、
+# creatorCountryCodeが実際にD1へ書き込まれ、読み出し時にも正しく返ることを
+# end-to-endで検証する、一切の変更を行わない読み取り専用の診断ワークフロー。
+# 世界対戦のDurable Object疎通・/api/battles/world-countは
+# cloudflare-production-ios-init.ymlの既存スモークテストで別途確認済みのため、
+# ここでは国・地域コードの往復のみに絞る。
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Create a Challenge with creatorCountryCode and read it back
+        run: |
+          set -e
+          PRODUCTION_URL="https://dopagaki-game-production.tiger-taiga-55555.workers.dev"
+          CREATOR_ID="ci-country-verify-$(date +%s)"
+
+          CREATE_PAYLOAD=$(cat <<EOF
+          {"creatorPlayerId":"${CREATOR_ID}","creatorNickname":"CI Country Verify","creatorIcon":{"kind":"preset","iconId":"bolt"},"creatorEquippedTitle":null,"creatorSubTitleIds":[null,null],"creatorHasPass":false,"creatorCountryCode":"JP","mode":"challenge500","problemSet":{"version":1,"items":[{"type":"numberPick","data":{"answer":3}}]},"conditions":{"mode":"challenge500"},"creatorScore":420,"performance":{"finalDopaPercent":420,"baseDopaPercent":400,"accuracy":0.8,"maxCombo":15,"medianCorrectReactionMs":500}}
+          EOF
+          )
+
+          CREATE_RESP=$(curl -sS -w '\n%{http_code}' -X POST "${PRODUCTION_URL}/api/challenges" \
+            -H "Content-Type: application/json" --data "$CREATE_PAYLOAD")
+          CREATE_STATUS=$(echo "$CREATE_RESP" | tail -1)
+          CREATE_BODY=$(echo "$CREATE_RESP" | sed '$d')
+          echo "POST /api/challenges -> HTTP $CREATE_STATUS"
+          echo "$CREATE_BODY"
+          if [ "$CREATE_STATUS" != "201" ]; then
+            echo "::error::Challenge作成に失敗しました（country_code往復確認不可）: $CREATE_BODY"
+            exit 1
+          fi
+
+          CREATE_COUNTRY=$(echo "$CREATE_BODY" | jq -r '.value.creatorCountryCode // "FIELD_MISSING"')
+          echo "create response creatorCountryCode: $CREATE_COUNTRY"
+          if [ "$CREATE_COUNTRY" != "JP" ]; then
+            echo "::error::作成レスポンスのcreatorCountryCodeが期待値(JP)と一致しません: $CREATE_COUNTRY"
+            exit 1
+          fi
+
+          CHALLENGE_ID=$(echo "$CREATE_BODY" | jq -r '.value.id // empty')
+          GET_RESP=$(curl -sS -w '\n%{http_code}' "${PRODUCTION_URL}/api/challenges/${CHALLENGE_ID}")
+          GET_STATUS=$(echo "$GET_RESP" | tail -1)
+          GET_BODY=$(echo "$GET_RESP" | sed '$d')
+          echo "GET /api/challenges/${CHALLENGE_ID} -> HTTP $GET_STATUS"
+          echo "$GET_BODY"
+          if [ "$GET_STATUS" != "200" ]; then
+            echo "::error::作成したChallengeの取得に失敗しました。"
+            exit 1
+          fi
+
+          GET_COUNTRY=$(echo "$GET_BODY" | jq -r '.value.creatorCountryCode // "FIELD_MISSING"')
+          echo "get response creatorCountryCode: $GET_COUNTRY"
+          if [ "$GET_COUNTRY" != "JP" ]; then
+            echo "::error::再取得後のcreatorCountryCodeが期待値(JP)と一致しません（D1への保存/読み出しが古いコードのままの可能性）: $GET_COUNTRY"
+            exit 1
+          fi
+
+          {
+            echo "## iOS production (dopagaki-game-production) country_code round-trip"
+            echo ""
+            echo "- POST /api/challenges (creatorCountryCode=JP) -> HTTP $CREATE_STATUS, response creatorCountryCode=$CREATE_COUNTRY"
+            echo "- GET /api/challenges/\$id -> HTTP $GET_STATUS, response creatorCountryCode=$GET_COUNTRY"
+            echo ""
+            echo "✅ country_codeがD1への書き込み・読み出しとも正しく往復しました。"
+          } >> "$GITHUB_STEP_SUMMARY"

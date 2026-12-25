@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  #icon { top: 196px; width: 290px; height: 290px; border-radius: 68px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14), 0 0 90px rgba(150, 60, 255, 0.75); }
+  #name { top: 532px; text-shadow: 0 0 44px rgba(217, 90, 255, 0.75); }
+  #before { top: 736px; font-size: 78px; }
+  #bar {
+    top: 846px; width: 936px; height: 170px; border-radius: 85px; padding: 0 44px;
+    display: flex; align-items: center; gap: 28px; background: #fff; color: #170a35; font-size: 94px;
+  }
+  svg { flex: none; }
+  #typed { display: flex; align-items: center; }
+  #caret { width: 7px; height: 88px; margin-left: 12px; border-radius: 4px; background: #a21cf0; }
+  #after { top: 1056px; font-size: 104px; color: #ffd84a; text-shadow: 0 0 40px rgba(255, 190, 40, 0.55); }
+  #free {
+    top: 1222px; width: fit-content; padding: 27px 60px 31px; border-radius: 36px; font-size: 62px;
+    background: linear-gradient(#d946ef, #6b21a8); box-shadow: 0 12px 0 rgba(88, 28, 135, 0.95), 0 0 50px 6px rgba(216, 180, 254, 0.4);
+  }
+  #web { top: 1404px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 56px; }
+  #webLabel { font-size: 42px; padding: 11px 22px 13px; border-radius: 16px; background: rgba(255, 255, 255, 0.16); color: #e9d5ff; }
+</style>
+<img id="icon" src="../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png" />
+<div id="name"></div>
+<div id="before"></div>
+<div id="bar">
+  <svg width="86" height="86" viewBox="0 0 24 24" fill="none" stroke="#a21cf0" stroke-width="3" stroke-linecap="round">
+    <circle cx="10" cy="10" r="7" /><path d="M15.5 15.5 21.5 21.5" />
+  </svg>
+  <div id="typed"><span id="text"></span><i id="caret"></i></div>
+</div>
+<div id="after"></div>
+<div id="free"></div>
+<div id="web"><span id="webLabel"></span><span id="url"></span></div>
+<script src="theme.js"></script>
+<script>
+  const TYPE_START = 0.1, TYPE_END = 0.55
+  let copy
+  const twinkle = addSparks([[90, 170, '#ffc93c', 40], [930, 260, '#e25cff', 46], [150, 430, '#e25cff', 30], [905, 480, '#ffffff', 26],
+    [70, 1280, '#ffc93c', 36], [975, 1270, '#ffc93c', 44], [170, 1590, '#e25cff', 44], [860, 1640, '#ffc93c', 34], [520, 1740, '#e25cff', 28]])
+
+  window.setup = async (c) => {
+    copy = c
+    for (const id of ['name', 'before', 'after', 'free', 'webLabel', 'url']) $(id).textContent = c[id]
+    await Promise.all([loadFonts(), $('icon').decode()])
+    $('name').style.fontSize = fitSize(c.name, 940, 150) + 'px'
+  }
+
+  window.renderAt = (t) => {
+    twinkle(t)
+    $('icon').style.transform = `scale(${pop(t, 0, 0.8)})`
+    $('name').style.transform = `scale(${pop(t, 0.02, 0.9)})`
+    const chars = [...copy.name]
+    const n = Math.floor(clamp((t - TYPE_START) / (TYPE_END - TYPE_START)) * chars.length + 1e-6)
+    $('text').textContent = chars.slice(0, n).join('')
+    const done = t - TYPE_END
+    $('caret').style.opacity = done < 0 || Math.floor(done / 0.35) % 2 ? 1 : 0
+    const pulse = done < 0 ? 0 : Math.exp(-done * 3.2)
+    $('bar').style.transform = `scale(${1 + 0.05 * pulse * Math.sin(Math.min(1, done / 0.12) * Math.PI / 2)})`
+    $('bar').style.boxShadow = `0 0 0 6px rgba(192,60,255,0.9), 0 0 ${50 + 90 * pulse}px rgba(200,80,255,${0.6 + 0.4 * pulse})`
+    $('after').style.opacity = clamp(done / 0.06)
+    $('after').style.transform = `scale(${pop(t, TYPE_END, 0.7)})`
+    $('free').style.transform = `scale(${pop(t, 0.06, 0.85)})`
+    $('web').style.transform = `scale(${pop(t, 0.1, 0.85)})`
+  }
+</script>

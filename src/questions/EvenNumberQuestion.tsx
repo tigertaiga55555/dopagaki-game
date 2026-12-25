@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt, shuffle } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
@@ -31,7 +33,8 @@ function computeMinTargetTimeMs() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { numbers, target } = spec.data as { numbers: number[]; target: number }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<QuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
@@ -46,7 +49,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="偶数を押せ！">
+    <QuestionShell instruction={t.questionTextTop.evenNumber.instruction}>
       <div className="grid grid-cols-2 gap-4">
         {numbers.map((n, i) => (
           <button

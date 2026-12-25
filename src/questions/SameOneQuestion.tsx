@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n/LocaleContext'
+import { useQuestionStartRef } from './useQuestionStartRef'
 import { TIMING_SAFETY } from '../config/timingConfig'
 import { shuffle } from '../engine/random'
 import { QuestionShell } from './QuestionShell'
@@ -15,7 +17,8 @@ function generate() {
 
 function Component({ spec, onResult }: QuestionComponentProps) {
   const { items, dupValue } = spec.data as { items: string[]; dupValue: string }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const doneRef = useRef(false)
 
   useEffect(() => {
@@ -31,7 +34,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction="2つある同じ絵を押せ！">
+    <QuestionShell instruction={t.questionTextTop.sameOne.instruction}>
       <div className="grid grid-cols-2 gap-4">
         {items.map((item, i) => (
           <button

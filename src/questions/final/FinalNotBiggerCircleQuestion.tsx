@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../../i18n/LocaleContext'
+import { useQuestionStartRef } from '../useQuestionStartRef'
 import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { randInt } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 /**
@@ -22,12 +25,13 @@ function computeTargetTimeMs() {
 
 function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const { left, right } = spec.data as { left: number; right: number }
-  const startRef = useRef(performance.now())
+  const t = useT()
+  const startRef = useQuestionStartRef()
   const guardRef = useRef<ReturnType<typeof createResolveOnce<FinalQuestionResult>> | null>(null)
   if (!guardRef.current) guardRef.current = createResolveOnce(onResult)
 
   useEffect(() => {
-    const timer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const timer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -37,7 +41,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   }
 
   return (
-    <QuestionShell instruction={'大きい丸じゃない方を\n押せ！'}>
+    <QuestionShell instruction={t.questionTextFinalB.notBiggerCircle.instruction}>
       <div className="flex w-full max-w-xs items-center justify-center gap-6">
         {[left, right].map((size, side) => (
           <button
