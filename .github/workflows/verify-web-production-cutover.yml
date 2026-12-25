@@ -23,6 +23,12 @@ jobs:
           grep -o '<title>[^<]*</title>' /tmp/index.html || echo "(no <title> found)"
           echo "---- has /assets/ script reference? ----"
           grep -c '/assets/' /tmp/index.html || true
+          JS=$(grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' /tmp/index.html | head -1)
+          curl -sS "https://dopagakigame.com$JS" -o /tmp/index.js
+          echo "bundle: $JS"
+          for tag in '#ドパガキ #ドパガキゲーム' '#DOPAGAME #Gaming'; do
+            grep -qF "$tag" /tmp/index.js && echo "hashtag OK: $tag" || { echo "::error::ハッシュタグが見つかりません: $tag"; exit 1; }
+          done
 
       - name: API route (should be JSON 401, not SPA HTML fallback — proves Worker backend code is live)
         run: |
