@@ -7,6 +7,7 @@ import { pick, pickExcluding } from '../../engine/random'
 import { sfx } from '../../utils/sound'
 import { useInputGateReady } from '../useInputGateReady'
 import { useQuestionStartRef } from '../useQuestionStartRef'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const SWIPE_THRESHOLD_PX = 50
@@ -45,7 +46,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
   const ready = useInputGateReady()
 
   useEffect(() => {
-    const timer = setTimeout(() => finish(false), spec.targetTimeMs)
+    const timer = startAnswerTimer(() => finish(false), spec.targetTimeMs)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

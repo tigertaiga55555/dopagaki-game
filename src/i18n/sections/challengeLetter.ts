@@ -13,8 +13,8 @@
  * 単純な文字列断片の連結ではなく、必ず完全な1文を返す関数として持つ(dictionary.tsの
  * ドキュメントコメント・ranking.tsのrankLabelWords.ranked等と同じ方針)。ChallengeSentScreen.tsxの
  * シェア文言(shareTextPercent/shareTextEndless)も同様に、1言語1関数で完全な1文を組み立てる
- * ——ハッシュタグ(#ドパガキ)は翻訳対象外の固定文字列のため、関数の戻り値には含めず、
- * 呼び出し側で末尾に追記する(CEO指示でハッシュタグ自体は全言語で変更禁止)。
+ * ——ハッシュタグは翻訳対象外の固定文字列(config/messagesV4.ts getShareHashtags)のため、
+ * 関数の戻り値には含めず、呼び出し側で末尾に追記する。
  */
 
 export interface ChallengeModeLabels {
@@ -97,12 +97,12 @@ export interface ChallengeLetterDict {
     shareDialogTitle: string
     /**
      * 「{nickname}からの挑戦状！{modeLabel}で{score}％を記録した。この記録を超えてみろ！」相当。
-     * 末尾のハッシュタグ(#ドパガキ)はここに含めず、呼び出し側で別途追記する。
+     * 末尾のハッシュタグはここに含めず、呼び出し側で別途追記する。
      */
     shareTextPercent: (nickname: string, modeLabel: string, score: number) => string
     /**
      * 「{nickname}からの挑戦状！ENDLESS {difficultyLabel}で{score}連続を記録した。これ抜ける？」相当。
-     * 末尾のハッシュタグ(#ドパガキ)はここに含めず、呼び出し側で別途追記する。
+     * 末尾のハッシュタグはここに含めず、呼び出し側で別途追記する。
      */
     shareTextEndless: (nickname: string, difficultyLabel: string, score: number) => string
   }

@@ -4,6 +4,7 @@ import { TIMING_SAFETY } from '../../config/timingConfig'
 import { createResolveOnce } from '../../engine/resolveOnce'
 import { shuffle } from '../../engine/random'
 import { QuestionShell } from '../QuestionShell'
+import { startAnswerTimer } from '../answerTimer'
 import type { FinalQuestionComponentProps, FinalQuestionModule, FinalQuestionResult } from '../../types'
 
 const LIGHT_STEP_MS = 500
@@ -46,7 +47,7 @@ function Component({ spec, onResult }: FinalQuestionComponentProps) {
           setLitIndex(-1)
           setRevealDone(true)
           startRef.current = performance.now()
-          failTimerRef.current = setTimeout(() => finish(false), spec.targetTimeMs)
+          failTimerRef.current = startAnswerTimer(() => finish(false), spec.targetTimeMs)
         },
         lightSequence.length * LIGHT_STEP_MS,
       ),

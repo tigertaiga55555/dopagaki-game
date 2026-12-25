@@ -4,6 +4,7 @@ import { TIMING_SAFETY } from '../config/timingConfig'
 import { randInt } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 /**
@@ -88,7 +89,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     stopChargeRef.current = sfx.startHoldCharge(cycleMs)
     // 指を置いた瞬間、外側タイマーをcycleMs+安全マージン基準に引き直す。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
-    failTimerRef.current = setTimeout(() => finish(false), cycleMs + TIMING_SAFETY.releaseZone.safetyMarginMs)
+    failTimerRef.current = startAnswerTimer(() => finish(false), cycleMs + TIMING_SAFETY.releaseZone.safetyMarginMs)
     const tick = () => {
       if (doneRef.current || holdStartRef.current === null) return
       const held = performance.now() - holdStartRef.current

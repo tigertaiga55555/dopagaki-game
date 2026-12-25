@@ -7,6 +7,7 @@ import { sfx } from '../utils/sound'
 import { QuestionShell } from './QuestionShell'
 import { SelectionProgress } from './SelectionProgress'
 import { useQuestionStartRef } from './useQuestionStartRef'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 interface Badge {
@@ -84,7 +85,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     // 正しく1個消すたびに、残り対象数ぶんの猶予で外側タイマーを引き直す。
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
     const remaining = targetCount - next.size
-    failTimerRef.current = setTimeout(
+    failTimerRef.current = startAnswerTimer(
       () => finish(false, next.size),
       remaining * TIMING_SAFETY.clearNotifications.perTargetMs + TIMING_SAFETY.clearNotifications.reactionBufferMs,
     )

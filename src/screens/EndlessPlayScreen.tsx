@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Challenge500TimerBar } from '../components/Challenge500TimerBar'
+import { EndlessTimerBar } from '../components/EndlessTimerBar'
 import { QuitButton } from '../components/QuitButton'
 import { CHALLENGE500_CONFIG } from '../config/challenge500Config'
 import { ENDLESS_BEGINNER_BGM_STAGE_INDEX, ENDLESS_BEGINNER_PHASE } from '../config/endlessConfig'
 import { ENDLESS_THEME } from '../config/endlessTheme'
 import { useLocale } from '../i18n/LocaleContext'
 import { usePreCountdown } from '../engine/usePreCountdown'
-import { shouldShowEndlessTimerBar, useEndlessGame, type EndlessFinishPayload, type EndlessQuestionOutcome } from '../engine/useEndlessGame'
+import { useEndlessGame, type EndlessFinishPayload, type EndlessQuestionOutcome } from '../engine/useEndlessGame'
 import { CHALLENGE500_QUESTION_MODULES } from '../questions/challenge500'
 import { QUESTION_MODULES } from '../questions'
 import { FINAL_QUESTION_MODULES } from '../questions/final'
@@ -82,30 +83,13 @@ function finalBgmIntensity(streak: number): number {
  * コンポーネント＋下線反転）をそのまま描画する（Endless専用の問題コンポーネントは
  * 一切存在しない）。
  *
- * タイムアウトの扱い・視覚バー表示は出題元ごとに異なる（既存の設計差をそのまま踏襲）：
- * - normal（初級）：各問題コンポーネント自身がspec.targetTimeMsでタイムアウトを
- *   自己管理する（単純なsetTimeoutベース、問題マウント直後からtimeoutまで一定速度で
- *   経過する）。そのためEndlessの進捗バー（CSS transitionのみの表示専用）をそのまま
- *   表示してよい。
- * - final（中級/上級）：FINAL DOPA TRIAL本体と全く同じコンポーネントをそのまま描画する。
- *   実機QAで発覚した不整合：記憶問題（FinalMemoryPickQuestion等）はspec.targetTimeMsが
- *   「回答フェーズだけ」の時間を表し、実際のMISSタイマーは記憶表示フェーズ
- *   （TIMING_SAFETY.final.memoryRevealMs）が終わった後に初めて開始される。Endlessの
- *   進捗バーは問題マウント直後からspec.targetTimeMsで一定速度に減っていくだけなので、
- *   記憶表示中にバーだけ先に0%へ到達し、実際のOUTタイミングとズレて見えた。
- *   FINAL系の問題は「本家FINAL DOPA TRIALの画面でも視覚タイマーバーは表示していない
- *   （問題コンポーネント自身の演出・UIだけで時間を伝える）」ため、Endlessでも同じく
- *   final問題の間はこの画面の視覚タイマーバーを表示しない（時間管理そのものは一切
- *   変更せず、「Endless側の重複したタイマーUIを消す」だけの修正）。
- * - challenge500（上級）：Challenge500QuestionSpecにtargetTimeMsという概念がなく、本家
- *   Challenge500Screen.tsxと同じく画面側が外付けのChallenge500TimerBar（内部でrAF計測・
- *   焦り警告音を管理）をキーごと並置してタイムアウトを管理する。本家が採用している
- *   「進捗バーの可視表示なし（テンポ音のみで時間を伝える）」という設計判断もそのまま
- *   踏襲し、challenge500問題の間もこの画面の視覚タイマーバーを表示しない。
- *
- * まとめると、Endless共通の視覚タイマーバーを表示するのは normal（初級）の間だけ。
- * final/challenge500は、それぞれの出題元（本家FINAL DOPA TRIAL／本家Challenge500）が
- * 元々採用している時間表現（問題内部の演出・焦り音のみ、可視バーなし）にそのまま委ねる。
+ * タイムアウトの管理は出題元ごとに異なる（既存の設計差をそのまま踏襲）：
+ * - normal（初級）／final（中級・上級）：各問題コンポーネント自身がspec.targetTimeMsで管理する。
+ *   finalの記憶問題は、記憶表示が終わってから計測が始まる。
+ * - challenge500（上級）：画面側が外付けのChallenge500TimerBar（表示なし。rAF計測と焦り警告音）で
+ *   管理する。
+ * 制限時間ゲージ（components/EndlessTimerBar.tsx）は全難易度共通で、どの出題元でも実際に計測が
+ * 始まった瞬間に同期する。
  */
 type Phase = 'rule' | 'countdown' | 'playing'
 
@@ -126,7 +110,6 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
   const shakeWrapperRef = useRef<HTMLDivElement>(null)
   const shakeAnimRef = useRef<Animation | null>(null)
   const streakTextRef = useRef<HTMLParagraphElement>(null)
-  const timerBarRef = useRef<HTMLDivElement>(null)
   const theme = ENDLESS_THEME[difficulty]
 
   /**
@@ -178,27 +161,6 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
     }
     setFinalIntensity(finalBgmIntensity(snapshot.state.streak))
   }, [difficulty, snapshot.state.streak])
-
-  // 問題が切り替わるたびに、制限時間ぶんかけて0%まで縮む進捗バーを再生する
-  // （CSS transitionのみ。問題コンポーネント自身のtimeoutロジックとは独立した表示専用）。
-  // 視覚バーを表示するのはnormal（初級）だけ（final/challenge500は本家と同じく
-  // バーなし——上のコンポーネント先頭コメント参照）なので、final/challenge500では
-  // このeffect自体をスキップする。
-  useEffect(() => {
-    const el = timerBarRef.current
-    const slot = snapshot.currentSlot
-    // shouldShowEndlessTimerBar(slot.kind)と同じ判定だが、ここではspec.targetTimeMsへの
-    // アクセスのためにTypeScriptの判別共用体の絞り込みが必要なため、kindのリテラル比較を
-    // 直接書く（JSX側の表示可否はshouldShowEndlessTimerBarを単一の判断基準として使う）。
-    if (!el || !slot || slot.kind !== 'normal') return
-    el.style.transitionDuration = '0ms'
-    el.style.width = '100%'
-    const raf = requestAnimationFrame(() => {
-      el.style.transitionDuration = `${slot.spec.targetTimeMs}ms`
-      el.style.width = '0%'
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [snapshot.currentSlot])
 
   function guardedHandleResult(result: EndlessQuestionOutcome) {
     if (result.correct) {
@@ -272,15 +234,7 @@ export function EndlessPlayScreen({ difficulty, onFinish, onQuit, qaMode = false
         </div>
       </div>
 
-      {slot && shouldShowEndlessTimerBar(slot.kind) && (
-        <div className="relative z-10 h-1 w-full overflow-hidden bg-white/10">
-          <div
-            ref={timerBarRef}
-            className={`h-full ${theme.timerBarClass}`}
-            style={{ width: '0%', transitionTimingFunction: 'linear' }}
-          />
-        </div>
-      )}
+      {slot && <EndlessTimerBar slot={slot} barClass={theme.timerBarClass} />}
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
         {slot?.kind === 'normal' &&

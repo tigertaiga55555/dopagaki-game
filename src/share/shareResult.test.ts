@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SHARE_HASHTAG } from '../config/messagesV4'
-import { buildXShareText, shareResultViaWebShare } from './shareResult'
+import { ENDLESS_DIFFICULTIES } from '../config/endlessConfig'
+import { SUPPORTED_LOCALES } from '../i18n/localeCodes'
+import { buildChallengeShareText, buildXShareText, shareResult, shareResultViaWebShare, type ShareResultInput } from './shareResult'
 
 /**
  * 次フェーズ（ゲーム機能クローズラウンド、item 97-99）: 「結果を共有」
@@ -94,18 +95,61 @@ describe('buildXShareText（item 107, 110: DOPA TYPE名を必ず含める／「�
   })
 })
 
-/**
- * [公開後アップデートラウンド] SNS拡散のためのハッシュタグが、DOPA RUSH/ENDLESSの
- * どちらの共有文にも必ず1個だけ（重複なし）含まれることを直接確認する。
- */
-describe('buildXShareText: SHARE_HASHTAGを必ず1個だけ含む', () => {
-  it('DOPA RUSH', () => {
-    const text = buildXShareText({ mode: 'rush', percent: 50, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
-    expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
+/** 全8言語×全共有経路（X投稿・OSの共有・コピー・挑戦状）で、言語別のハッシュタグが1回だけ付くこと。 */
+describe.each(SUPPORTED_LOCALES)('共有文のハッシュタグ（%s）', (locale) => {
+  const originalNavigator = globalThis.navigator
+  const originalWindow = globalThis.window
+  const tags = locale === 'ja' ? '#ドパガキ #ドパガキゲーム' : '#DOPAGAME #Gaming'
+  const shareUrl = 'https://example.com/s/rid'
+  const inputs: ShareResultInput[] = [
+    ...[50, 165, 500].map((percent) => ({ mode: 'rush' as const, percent, resultId: 'rid', shareUrl, locale })),
+    ...ENDLESS_DIFFICULTIES.map((difficulty) => ({ mode: 'endless' as const, difficulty, streak: 7, resultId: 'rid', shareUrl, locale })),
+  ]
+  const expectTags = (text: string) => {
+    expect(text.match(/#\S+/g)).toEqual(tags.split(' '))
+    expect(text.split('\n')).toContain(tags)
+  }
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'navigator', { value: originalNavigator, configurable: true })
+    Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true })
   })
 
-  it('ENDLESS', () => {
-    const text = buildXShareText({ mode: 'endless', difficulty: 'beginner', streak: 5, resultId: 'rid', shareUrl: 'https://example.com/s/rid', locale: 'ja' })
-    expect(text.split(SHARE_HASHTAG).length - 1).toBe(1)
+  it('結果: X投稿（URLは別パラメータのまま）', () => {
+    const open = vi.fn()
+    Object.defineProperty(globalThis, 'window', { value: { open }, configurable: true })
+    for (const input of inputs) {
+      shareResult(input)
+      const params = new URL(open.mock.lastCall![0]).searchParams
+      expectTags(params.get('text')!)
+      expect(params.get('url')).toBe(shareUrl)
+    }
+  })
+
+  it('結果: OSの共有・コピー', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    for (const input of inputs) {
+      Object.defineProperty(globalThis, 'navigator', { value: { share }, configurable: true })
+      await shareResultViaWebShare(input)
+      Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText } }, configurable: true })
+      await shareResultViaWebShare(input)
+      const shared = share.mock.lastCall![0].text as string
+      expectTags(shared)
+      expect(shared.endsWith(`\n${shareUrl}`)).toBe(true)
+      expect(writeText.mock.lastCall![0]).toBe(shared)
+    }
+  })
+
+  it('挑戦状: 全モード・ENDLESS全難易度', () => {
+    const base = { creatorNickname: 'TESTER', creatorScore: 123 }
+    for (const mode of ['normal', 'finalTrial', 'challenge500'] as const) {
+      const text = buildChallengeShareText({ ...base, mode, conditions: { mode } }, locale)
+      expectTags(text)
+      expect(text).toContain('TESTER')
+    }
+    for (const endlessDifficulty of ENDLESS_DIFFICULTIES) {
+      expectTags(buildChallengeShareText({ ...base, mode: 'endless', conditions: { mode: 'endless', endlessDifficulty } }, locale))
+    }
   })
 })

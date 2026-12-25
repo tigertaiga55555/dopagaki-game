@@ -6,6 +6,7 @@ import { judgeByRatio } from '../config/scoreConfigV4'
 import { randInt } from '../engine/random'
 import { createResolveOnce } from '../engine/resolveOnce'
 import { QuestionShell } from './QuestionShell'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule, QuestionResult } from '../types'
 
 /**
@@ -105,7 +106,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
       // 規定回数に到達した瞬間、外側タイマーをstopConfirmMs+安全マージン基準に引き直す。
       // これにより「必要な停止確認を満たしたのにtimeoutが先に発火する」レースを構造的に防ぐ。
       if (failTimerRef.current) clearTimeout(failTimerRef.current)
-      failTimerRef.current = setTimeout(
+      failTimerRef.current = startAnswerTimer(
         () => finish(false, 1),
         stopConfirmMs + TIMING_SAFETY.repeatTap.stopSafetyMarginMs,
       )

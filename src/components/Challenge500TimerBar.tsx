@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { notifyAnswerTimerStart } from '../questions/answerTimer'
 import { useInputGateReady } from '../questions/useInputGateReady'
 import { sfx } from '../utils/sound'
 
@@ -57,7 +58,8 @@ const URGENCY_PERIOD_MS: Record<0 | 1 | 2 | 3, number> = { 0: 650, 1: 380, 2: 22
  * 問題文より目立ちすぎるため視覚表示を廃止した。固定時間の計測・timeout判定・
  * 焦り音(sfx.challenge500Urgency)のスケジューリングはすべてこのコンポーネントの
  * 内部状態としてそのまま残し、見えるUIだけを持たない（残り時間は焦り音の
- * テンポ変化だけで伝える）。
+ * テンポ変化だけで伝える）。ENDLESS上級だけは、画面側の共通ゲージ（EndlessTimerBar）が
+ * 計測開始の通知を受けて残り時間を表示する。
  */
 export function Challenge500TimerBar({ limitMs, tier, onTimeout }: Props) {
   const ready = useInputGateReady()
@@ -68,6 +70,7 @@ export function Challenge500TimerBar({ limitMs, tier, onTimeout }: Props) {
   useEffect(() => {
     if (!ready) return
     const startedAt = performance.now()
+    notifyAnswerTimerStart(limitMs)
     function tick() {
       const elapsed = performance.now() - startedAt
       if (elapsed >= limitMs) {

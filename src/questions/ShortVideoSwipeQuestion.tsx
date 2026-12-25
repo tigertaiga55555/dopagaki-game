@@ -5,6 +5,7 @@ import { shuffle } from '../engine/random'
 import { sfx } from '../utils/sound'
 import { useInputGateReady } from './useInputGateReady'
 import { useQuestionStartRef } from './useQuestionStartRef'
+import { startAnswerTimer } from './answerTimer'
 import type { QuestionComponentProps, QuestionModule } from '../types'
 
 const CARD_ICONS = ['🎬', '🎵', '🎮', '🍿', '✨', '🎧', '📸', '🎨']
@@ -85,7 +86,7 @@ function Component({ spec, onResult }: QuestionComponentProps) {
     if (failTimerRef.current) clearTimeout(failTimerRef.current)
     if (next < REQUIRED_SWIPES) {
       const remaining = REQUIRED_SWIPES - next
-      failTimerRef.current = setTimeout(() => finish(false), remaining * PER_REMAINING_SWIPE_MS + FLY_MS + 300)
+      failTimerRef.current = startAnswerTimer(() => finish(false), remaining * PER_REMAINING_SWIPE_MS + FLY_MS + 300)
     }
     flyTimerRef.current = setTimeout(() => {
       if (next >= REQUIRED_SWIPES) {
