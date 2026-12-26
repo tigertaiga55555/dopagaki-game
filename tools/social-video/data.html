@@ -61,10 +61,10 @@
   #tap { position: absolute; width: 104px; height: 104px; border-radius: 50%; border: 7px solid #fff; background: rgba(255, 255, 255, 0.38); box-shadow: 0 0 22px rgba(255, 255, 255, 0.7); }
   #outro .screen { top: 186px; width: 298px; height: 490px; border-radius: 34px; }
   #outIcon { top: 250px; width: 330px; height: 330px; border-radius: 75px; box-shadow: 0 0 0 7px #fff, 0 26px 80px rgba(40, 0, 90, 0.7); }
-  #bar { top: 740px; width: 960px; height: 184px; border-radius: 92px; padding: 0 42px; display: flex; align-items: center; gap: 24px; background: #fff; color: #170a35; font-size: 100px; box-shadow: 0 0 0 8px #7a1fe0, 0 22px 70px rgba(40, 0, 90, 0.6); }
+  #bar { top: 740px; width: 900px; height: 184px; border-radius: 92px; padding: 0 40px; display: flex; align-items: center; gap: 22px; background: #fff; color: #170a35; font-size: 100px; box-shadow: 0 0 0 8px #7a1fe0, 0 22px 70px rgba(40, 0, 90, 0.6); }
   #bar svg { flex: none; }
-  #search { top: 960px; font-size: 110px; } #free { top: 1116px; width: fit-content; padding: 18px 54px 24px; border-radius: 34px; font-size: 62px; background: #2a0a55; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.85); }
-  #cta { top: 1274px; width: 860px; padding: 30px 0 38px; border-radius: 44px; background: #ff2f64; box-shadow: 0 0 0 6px #fff, 0 20px 60px rgba(60, 0, 60, 0.55); line-height: 1.2; }
+  #search { top: 966px; left: 20px !important; font-size: 98px; } #free { top: 1116px; width: fit-content; padding: 18px 54px 24px; border-radius: 34px; font-size: 62px; background: #2a0a55; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.85); }
+  #cta { top: 1274px; width: 820px; padding: 30px 0 38px; border-radius: 44px; background: #ff2f64; box-shadow: 0 0 0 6px #fff, 0 20px 60px rgba(60, 0, 60, 0.55); line-height: 1.2; }
   #end { background: #000; } #endText { top: 860px; } #endName { top: 1440px; font-size: 40px; color: #cfcfcf; }
 </style>
 <div id="dash" class="scene">
@@ -351,7 +351,7 @@
     for (const text of lines) {
       const el = document.createElement('div')
       el.textContent = text
-      el.style.fontSize = Math.min(84, ...lines.map((l) => fitSize(l, 800, 84))) + 'px'
+      el.style.fontSize = Math.min(84, ...lines.map((l) => fitSize(l, 750, 84))) + 'px'
       $('cta').append(el)
     }
   }
@@ -362,7 +362,7 @@
     $('search').textContent = job.outro.search
     $('free').textContent = job.outro.free
     $('typed').textContent = job.app
-    $('typed').style.fontSize = fitSize(job.app, 740, 110) + 'px'
+    $('typed').style.fontSize = fitSize(job.app, 690, 110) + 'px'
     window.setVariant(Object.values(job.variants)[0])
   }
   // Segment and clip frame shown at a frame of the gameplay scene.
