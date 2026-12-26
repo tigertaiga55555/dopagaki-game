@@ -1,0 +1,68 @@
+{
+  "ja": {
+    "layout": "ad",
+    "captions": [
+      { "at": 0, "to": 1.9, "top": 184, "lines": [[["1日で", 108], ["9万人", 270, "gold"]]] },
+      { "at": 0, "to": 1.9, "top": 496, "lines": [[["が遊んだ", 150]]] },
+      { "at": 0, "to": 1.9, "top": 686, "lines": [[["ゲームの", 116], ["末路", 262, "red"]]] },
+      { "at": 2.1, "to": 5.05, "top": 752, "lines": [[["大学生がAIで", 88]], [["ゲームを作った結果", 88]]] },
+      { "at": 6.2, "to": 7.3, "top": 762, "lines": [[["Xで", 118], ["大バズり", 150, "gold"]]] },
+      { "at": 7.3, "to": 9, "top": 300, "still": true, "lines": [[["Xで", 130], ["大バズり", 172, "gold"]]] },
+      { "at": 9.55, "to": 10.9, "top": 742, "lines": [[["しかし翌日には", 88]]] },
+      { "at": 15.7, "to": 18.2, "top": 760, "lines": [[["そして約3ヶ月後…", 96]]] },
+      { "at": 21.1, "to": 23.1, "top": 200, "lines": [[["それでも諦めず、", 104]], [["アプリ化しました。", 104]]] },
+      { "at": 23.2, "to": 26.2, "top": 420, "lines": [[["2週間の", 100]], [["ダウンロード数は…", 100]]] },
+      { "at": 24.7, "to": 26.2, "top": 730, "lines": [[["46件。", 340]]] },
+      { "at": 23.2, "to": 26.2, "top": 1190, "note": true, "lines": [[["2026年12月7日〜20日", 50]], [["App Store Connect・ユニット数", 40]]] },
+      { "at": 26.27, "to": 28.6667, "top": 190, "lines": [[["でも、このゲーム", 88]], [["ほんとにおもろいんです。", 80, "gold"]]] },
+      { "at": 28.6667, "to": 31.7333, "top": 178, "lines": [[["60秒の", 104, "gold"]], [["超高速ミニゲーム", 114]]] },
+      { "at": 31.7333, "to": 35.2, "top": 190, "lines": [[["暇つぶしに最適なので", 84]], [["ぜひ遊んでみてください！", 80, "gold"]]] }
+    ],
+    "screens": { "clip": "clips/04-ja.mp4", "center": 6, "left": 160, "right": 943 },
+    "icon": "../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+    "app": "ドパガキゲーム",
+    "metric": "Web版の1日あたりアクティブユーザー数",
+    "source": "Google Analytics／Web版・一部日付抜粋",
+    "zoomLabel": "拡大表示",
+    "sampledLabel": "10日目以降は抜粋",
+    "overallLabel": "全体",
+    "axisLabel": "経過日数",
+    "firstDate": "2026-09-18",
+    "points": [
+      { "day": 1, "date": "9月18日", "users": 41, "at": 2, "count": 0.5 },
+      { "day": 2, "date": "9月19日", "users": 5155, "at": 3.5, "count": 0.7 },
+      { "day": 3, "date": "9月20日", "users": 89720, "at": 5.1, "count": 0.9 },
+      { "day": 4, "date": "9月21日", "users": 5028, "at": 9, "count": 0.5 },
+      { "day": 5, "date": "9月22日", "users": 3117, "at": 10.9, "count": 0.3 },
+      { "day": 6, "date": "9月23日", "users": 1889, "at": 11.5, "count": 0.3 },
+      { "day": 7, "date": "9月24日", "users": 1339, "at": 12.1, "count": 0.3 },
+      { "day": 8, "date": "9月25日", "users": 1225, "at": 12.7, "count": 0.3 },
+      { "day": 9, "date": "9月26日", "users": 840, "at": 13.3, "count": 0.3 },
+      { "day": 10, "date": "9月27日", "users": 772, "at": 13.9, "count": 0.3 },
+      { "day": 14, "date": "10月1日", "users": 482, "at": 14.5, "count": 0.3 },
+      { "day": 30, "date": "10月17日", "users": 216, "at": 15.1, "count": 0.3 },
+      { "day": 60, "date": "11月16日", "users": 117, "at": 15.7, "count": 0.3 },
+      { "day": 90, "date": "12月16日", "users": 103, "at": 16.3, "count": 0.3 },
+      { "day": 93, "date": "12月19日", "users": 80, "at": 16.9, "count": 0.4 }
+    ],
+    "drop": { "label": "", "suffix": "％減少", "from": 3, "to": 4, "digits": 0 },
+    "summary": { "label": "ピーク比 ", "suffix": "％減", "from": 3, "to": 93, "digits": 2 },
+    "headline": { "image": "clips/05-x-story.png", "rows": [[18, 326, 1032, 100], [18, 430, 592, 96]] },
+    "game": [
+      { "clip": "clips/2026-12-22-ja.mov", "from": 368, "frames": 74,
+        "taps": [391, 397, 400, 406, 409, 415, 418, 421, 427], "at": [700, 1500], "quick": true },
+      { "clip": "clips/02-ja.mov", "from": 116, "frames": 92,
+        "taps": [131, 148, 179, 205], "at": [[584, 1560], [842, 1536], [584, 1750], [726, 1684]] },
+      { "clip": "clips/04-ja.mp4", "from": 634, "frames": 48,
+        "taps": [656, 660, 672, 675], "at": [[135, 855], [290, 752], [161, 689], [317, 938]] },
+      { "clip": "clips/03-ja.mov", "from": 120, "frames": 31, "taps": [148], "at": [[728, 1662]] },
+      { "clip": "clips/02-ja.mov", "from": 249, "frames": 25, "taps": [] }
+    ],
+    "outro": { "cards": [51, 128], "search": "App Storeで検索！", "free": "基本プレイ無料" },
+    "variants": {
+      "ig-tiktok": ["いいねとフォローで", "応援お願いします！"],
+      "youtube": ["チャンネル登録と高評価で", "応援お願いします！"]
+    },
+    "scenes": { "data": 2, "headline": 7.3, "crash": 9, "summary": 18.2, "app": 21, "downloads": 23.1, "reveal": 24.7, "game": 26.2, "outro": 35.2, "end": 40 }
+  }
+}

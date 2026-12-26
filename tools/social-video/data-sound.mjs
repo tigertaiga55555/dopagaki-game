@@ -5,11 +5,13 @@ const hz = (note) => 440 * 2 ** ((note - 69) / 12) // MIDI note number
 let seed = 1
 const noise = () => ((seed = (seed * 16807) % 2147483647) / 1073741823.5) - 1
 
-export function synth({ points, scenes }) {
+export function synth({ points, scenes, game, fps = 30 }) {
   const length = Math.round(scenes.end * RATE)
   const bus = () => ({ dry: [new Float32Array(length), new Float32Array(length)], wet: new Float32Array(length) })
   const rise = bus() // up to the crash; cut dead there
   const fall = bus()
+  const bright = bus() // advertising version only: app, download count, gameplay, closing screen
+  const quiet = scenes.app ?? scenes.ending // the chart part has faded out by then
 
   // f(time, progress) returns one sample; every voice gets short fades so nothing clicks.
   const add = (to, at, seconds, gain, f, { pan = 0, send = 0.2, release = 0.02 } = {}) => {
@@ -74,16 +76,16 @@ export function synth({ points, scenes }) {
   // Day 1: almost nothing.
   ticks(rise, points[0], 700, 900, 0.05)
   pluck(rise, points[0].at + points[0].count, 69, 0.2)
-  for (const t of [3, 3.5]) hat(rise, t, 0.07, 0)
+  for (const early of [1, 0.5]) hat(rise, points[1].at - early, 0.07, 0)
 
   // Day 2: beat and rising notes start.
   const second = points[1]
   ticks(rise, second, 500, 2200, 0.09)
-  for (let i = 0; i < 4; i++) kick(rise, second.at + i * 0.5, 0.42)
+  for (let t = second.at; t < peak.at - 0.01; t += 0.5) kick(rise, t, 0.42)
   ;[62, 66, 69, 74, 78, 81, 86, 90].forEach((note, i) => pluck(rise, second.at + i * 0.1, note, 0.13, { pan: i % 2 ? 0.3 : -0.3 }))
   chord(rise, second.at + second.count, 1.1, [50, 62, 66, 69], 0.045)
-  for (let i = 0; i < 8; i++) hat(rise, second.at + i * 0.25, 0.09, i % 2 ? 0.4 : -0.4)
-  riser(rise, second.at + 1, 1, 0.2, 250, 5000)
+  for (let i = 0; second.at + i * 0.25 < peak.at - 0.01; i++) hat(rise, second.at + i * 0.25, 0.09, i % 2 ? 0.4 : -0.4)
+  riser(rise, peak.at - 1, 1, 0.2, 250, 5000)
 
   // Day 3: the climb, the landing, then the celebration until the crash.
   const climb = sweep(110, 1320, 1.6)
@@ -95,13 +97,14 @@ export function synth({ points, scenes }) {
   chord(rise, land, 1.9, [50, 57, 62, 66, 69, 74], 0.075, 0.45)
   ;[74, 78, 81, 86, 90, 93, 98].forEach((note, i) => bell(rise, land + 0.05 + i * 0.085, note, 0.12, { pan: i % 2 ? 0.5 : -0.5 }))
   const bars = [[55, 62, 67, 71, 74], [57, 64, 69, 73, 76]]
-  bars.forEach((notes, i) => chord(rise, scenes.headline + i, 0.98, notes, 0.065, 0.35))
+  const bar = (crash.at - scenes.headline) / 2
+  bars.forEach((notes, i) => chord(rise, scenes.headline + i * bar, bar * 0.98, notes, 0.065, 0.35))
   for (let t = land; t < crash.at - 0.01; t += 0.5) {
     kick(rise, t, 0.5)
     hat(rise, t + 0.25, 0.13, 0.3)
     if (Math.round((t - land) * 2) % 2) clap(rise, t, 0.2)
   }
-  for (let i = 0; i < 16; i++) pluck(rise, scenes.headline + i * 0.125, [79, 83, 86, 91, 81, 85, 88, 93][(i % 4) + (i >= 8 ? 4 : 0)], 0.09, { pan: i % 2 ? 0.45 : -0.45 })
+  for (let i = 0; i < 16; i++) pluck(rise, scenes.headline + i * bar / 8, [79, 83, 86, 91, 81, 85, 88, 93][(i % 4) + (i >= 8 ? 4 : 0)], 0.09, { pan: i % 2 ? 0.45 : -0.45 })
   boom(rise, scenes.headline + 0.42, 0.5, 0.8)
   riser(rise, scenes.headline - 0.35, 0.35, 0.2, 500, 6000)
 
@@ -130,6 +133,55 @@ export function synth({ points, scenes }) {
   add(fall, s + 0.4, 0.28, 0.08, (_, q) => Math.sin(TAU * down(q)), { send: 0.2 })
   pluck(fall, s + 0.7, 50, 0.3); boom(fall, s + 1.3, 0.6, 1.2)
 
+  if (scenes.app) {
+    // The app: hopeful and light. Then a held breath, a dead stop, the number in a dry thud, and silence again.
+    chord(bright, scenes.app + 0.05, 1.9, [50, 57, 62, 66, 69], 0.05, 0.4)
+    ;[62, 66, 69, 74].forEach((note, i) => pluck(bright, scenes.app + 0.1 + i * 0.2, note, 0.17))
+    bell(bright, scenes.app + 0.78, 86, 0.12); bell(bright, scenes.app + 0.86, 90, 0.08)
+    for (let t = scenes.downloads + 0.1, i = 0; t < scenes.reveal - 0.5; t += 0.25, i++) {
+      add(bright, t, 0.05, 0.16, (x) => Math.sin(TAU * (i % 2 ? 620 : 820) * x) * Math.exp(-x * 80), { send: 0 })
+    }
+    boom(bright, scenes.reveal, 0.4, 0.28)
+    pluck(bright, scenes.reveal, 45, 0.3, { send: 0 })
+
+    // Gameplay: 20 beats of a bright four-chord loop, continued more lightly under the closing screen.
+    const beat = (scenes.outro - scenes.game) / 20
+    const loop = [[50, 62, 66, 69, 74], [57, 61, 64, 69, 73], [47, 62, 66, 71, 74], [55, 62, 67, 71, 74]]
+    riser(bright, scenes.game - 0.22, 0.22, 0.3, 600, 9000)
+    boom(bright, scenes.game, 0.6, 0.9)
+    ;[74, 78, 81, 86].forEach((note, i) => bell(bright, scenes.game + i * 0.06, note, 0.1, { pan: i % 2 ? 0.5 : -0.5 }))
+    const last = Math.floor((scenes.end - 1.5 - scenes.game) / beat)
+    for (let b = 0; b < last; b++) {
+      const t = scenes.game + b * beat, notes = loop[Math.floor(b / 4) % 4], closing = b >= 20
+      if (b % 4 === 0) chord(bright, t, beat * 3.95, notes.slice(1), closing ? 0.042 : 0.05, 0.3)
+      kick(bright, t, closing ? 0.36 : 0.46)
+      if (b % 2) clap(bright, t, closing ? 0.15 : 0.22)
+      hat(bright, t + beat / 2, 0.13, 0.3)
+      const f = hz(notes[0] - 12)
+      for (const off of [0, 0.5]) add(bright, t + off * beat, beat * 0.42, 0.17, (x) => (Math.sin(TAU * f * x) + 0.35 * Math.sin(TAU * 2 * f * x)) * Math.exp(-x * 4), { send: 0.03 })
+      for (let i = 0; i < 4; i++) pluck(bright, t + i * beat / 4, notes[1 + ((b * 4 + i) * 3) % 4] + 12, closing ? 0.05 : 0.075, { pan: i % 2 ? 0.45 : -0.45 })
+    }
+    // Every tap that the game answers is heard at the frame where it answers.
+    let start = scenes.game
+    game.forEach(({ from, frames, taps, quick }, g) => {
+      if (g) riser(bright, start - 0.12, 0.12, 0.12, 900, 6000)
+      taps.forEach((frame, i) => {
+        const t = start + (frame - from) / fps
+        if (quick) add(bright, t, 0.07, 0.2, (x) => Math.sin(TAU * hz(74 + i) * x) * Math.exp(-x * 40), { send: 0.15 })
+        else { bell(bright, t, 86, 0.1); bell(bright, t + 0.05, 93, 0.1) }
+      })
+      start += frames / fps
+    })
+    // Closing screen: a hit, the search bar being typed in, a chime for the last request, a final chord.
+    const o = scenes.outro
+    boom(bright, o, 0.55, 0.9); bell(bright, o, 86, 0.12); bell(bright, o + 0.08, 93, 0.1)
+    for (const [at, note] of [[0.15, 74], [0.4, 78], [0.65, 81]]) pluck(bright, o + at, note, 0.16)
+    bell(bright, o + 1, 86, 0.15); bell(bright, o + 1.09, 90, 0.13); bell(bright, o + 1.18, 93, 0.12)
+    const end = scenes.game + last * beat
+    boom(bright, end, 0.35, 0.8); chord(bright, end, 1.3, [50, 57, 62, 66, 69, 74], 0.06, 0.45)
+    ;[74, 78, 81, 86].forEach((note, i) => bell(bright, end + i * 0.07, note, 0.09))
+  }
+
   // A small room: four combs and two allpasses per side.
   const reverb = (input, side) => {
     const out = new Float32Array(length)
@@ -146,12 +198,18 @@ export function synth({ points, scenes }) {
     return out
   }
   const stereo = [0, 1].map((side) => {
-    const [a, b] = [rise, fall].map((x) => reverb(x.wet, side))
+    const [a, b, d] = [rise, fall, bright].map((x) => reverb(x.wet, side))
     return new Float32Array(length).map((_, i) => {
       const t = i / RATE
       const music = (rise.dry[side][i] + a[i]) * Math.min(1, Math.max(0, (crash.at - t) / 0.012))
-      const rest = (fall.dry[side][i] + b[i]) * Math.min(1, Math.max(0, (scenes.ending - 0.05 - t) / 0.35))
-      return Math.tanh((music + rest) * 1.25)
+      const rest = (fall.dry[side][i] + b[i]) * Math.min(1, Math.max(0, (quiet - 0.05 - t) / 0.35))
+      let ad = 0
+      if (scenes.app) {
+        // Complete silence before the download count and again after it.
+        const mute = Math.min(1, Math.max(0, Math.max((scenes.reveal - 0.45 - t) / 0.03, Math.min((t - scenes.reveal + 0.005) / 0.004, (scenes.reveal + 0.75 - t) / 0.3), (t - scenes.game + 0.25) / 0.01)))
+        ad = 1.2 * (bright.dry[side][i] + d[i]) * mute * Math.min(1, (scenes.end - t) / 0.5)
+      }
+      return Math.tanh((music + rest + ad) * 1.25)
     })
   })
   const top = Math.max(...stereo.map((x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0)))

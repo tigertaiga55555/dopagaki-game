@@ -40,6 +40,31 @@
   #from { top: 334px; } #to { top: 604px; } #to div { color: #ff4a5e; filter: drop-shadow(0 8px 0 #4a0010) drop-shadow(0 0 36px rgba(255, 50, 80, 0.7)); }
   #arrow { top: 520px; left: 640px !important; }
   #ratio { top: 802px; font-size: 96px; }
+  .red { color: #ff4a5e; filter: drop-shadow(0 10px 0 #5a0012) drop-shadow(0 0 46px rgba(255, 50, 80, 0.8)); }
+  /* Advertising layout: room for captions between the big number and the chart */
+  .ad #when { top: 314px; } .ad #count { top: 438px; } .ad #metric { font-size: 37px; }
+  .ad #drop { top: 848px; font-size: 104px; padding: 6px 44px 20px; } .ad #chips { top: 884px; font-size: 36px; }
+  .ad #ratio { top: 806px; font-size: 104px; } .ad #x { top: 512px; }
+  #captions { inset: 0; }
+  #captions > div { position: absolute; left: 0; right: 0; }
+  .outlined span, #search { -webkit-text-stroke: 20px #3b0a70; paint-order: stroke fill; filter: drop-shadow(0 9px 0 #3b0a70); }
+  #captions .note { color: #d9c2ff; font-size: 0; }
+  #captions .line { display: flex; justify-content: center; align-items: baseline; gap: 10px; height: 1.16em; }
+  #story, #game, #outro { background: inherit; }
+  .bright { background: radial-gradient(1100px 1000px at 50% 42%, #ff5fd2, transparent 75%), linear-gradient(160deg, #ff9a3d, #c22cff 45%, #3f5bff) !important; }
+  .bright .rays { background: repeating-conic-gradient(rgba(255, 255, 255, 0.2) 0 5deg, transparent 5deg 15deg); }
+  .screen { border-radius: 60px; overflow: hidden; background: #0d071c; box-shadow: 0 0 110px rgba(190, 70, 255, 0.85); }
+  .screen > i { position: absolute; inset: 0; border-radius: inherit; border: 8px solid #c94bff; }
+  .screen img { display: block; width: 100%; }
+  #storyPhone { top: 520px; width: 486px; height: 1050px; } #storyIcon { top: 1120px; right: 520px !important; width: 250px; height: 250px; border-radius: 57px; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.4), 0 0 90px rgba(120, 90, 255, 0.95); }
+  #card { top: 462px; width: 684px; height: 1125px; } .bright .screen { box-shadow: 0 24px 90px rgba(40, 0, 90, 0.65); } .bright .screen > i { border-color: #fff; }
+  #tap { position: absolute; width: 104px; height: 104px; border-radius: 50%; border: 7px solid #fff; background: rgba(255, 255, 255, 0.38); box-shadow: 0 0 22px rgba(255, 255, 255, 0.7); }
+  #outro .screen { top: 186px; width: 298px; height: 490px; border-radius: 34px; }
+  #outIcon { top: 250px; width: 330px; height: 330px; border-radius: 75px; box-shadow: 0 0 0 7px #fff, 0 26px 80px rgba(40, 0, 90, 0.7); }
+  #bar { top: 740px; width: 960px; height: 184px; border-radius: 92px; padding: 0 42px; display: flex; align-items: center; gap: 24px; background: #fff; color: #170a35; font-size: 100px; box-shadow: 0 0 0 8px #7a1fe0, 0 22px 70px rgba(40, 0, 90, 0.6); }
+  #bar svg { flex: none; }
+  #search { top: 960px; font-size: 110px; } #free { top: 1116px; width: fit-content; padding: 18px 54px 24px; border-radius: 34px; font-size: 62px; background: #2a0a55; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.85); }
+  #cta { top: 1274px; width: 860px; padding: 30px 0 38px; border-radius: 44px; background: #ff2f64; box-shadow: 0 0 0 6px #fff, 0 20px 60px rgba(60, 0, 60, 0.55); line-height: 1.2; }
   #end { background: #000; } #endText { top: 860px; } #endName { top: 1440px; font-size: 40px; color: #cfcfcf; }
 </style>
 <div id="dash" class="scene">
@@ -77,11 +102,29 @@
   <div id="small" class="white"></div><div id="big1" class="gold"></div><div id="big2" class="gold"></div>
 </div>
 <canvas id="fx" width="1080" height="1920"></canvas>
+<div id="story" class="scene">
+  <div id="storyRays" class="rays" style="top: 100px"></div>
+  <div class="screen" id="storyPhone"><img /><i></i></div>
+  <img id="storyIcon" class="icon" />
+</div>
+<div id="game" class="scene bright">
+  <div id="gameRays" class="rays" style="top: 80px"></div>
+  <div class="screen" id="card"><img id="play" /><div id="tap"></div><i></i></div>
+</div>
+<div id="outro" class="scene bright">
+  <div id="outRays" class="rays" style="top: -400px"></div>
+  <canvas id="outSparks" width="1080" height="1920"></canvas>
+  <div class="screen" id="cardL"><img /><i></i></div><div class="screen" id="cardR"><img /><i></i></div>
+  <img id="outIcon" class="icon" />
+  <div id="bar"><svg width="92" height="92" viewBox="0 0 24 24" fill="none" stroke="#a21cf0" stroke-width="3" stroke-linecap="round"><circle cx="10" cy="10" r="7" /><path d="M15.5 15.5 21.5 21.5" /></svg><span id="typed"></span></div>
+  <div id="search" style="color: #ffd84a"></div><div id="free"></div><div id="cta"></div>
+</div>
+<div id="captions"></div>
 <div id="end" class="scene"><div id="endText"></div><div id="endName"></div></div>
 <script src="theme.js"></script>
 <script>
   const UP = '#2dffa0', DOWN = '#ff4a5e', GOLD = '#ffd84a'
-  const PLOT = { left: 194, right: 950, top: 950, bottom: 1444 }
+  let PLOT = { left: 194, right: 950, top: 950, bottom: 1444 }
   const FULL_MAX = 100000
   const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
   const mix = (a, b, p) => a + (b - a) * p
@@ -213,6 +256,8 @@
 
   window.setup = async (c) => {
     job = c; points = c.points; S = c.scenes
+    document.body.className = c.layout ?? ''
+    if (c.layout === 'ad') PLOT = { ...PLOT, top: 1026 }
     peak = points.reduce((a, b) => (b.users > a.users ? b : a))
     await loadFonts()
     document.querySelectorAll('.icon').forEach((el) => { el.src = c.icon })
@@ -220,15 +265,16 @@
     for (const id of ['app', 'metric', 'source']) $(id).textContent = c[id]
     $('zoomed').textContent = c.zoomLabel
     $('sampled').textContent = c.sampledLabel
-    $('drop').textContent = `${c.drop.label} −${ratio(c.drop)}％`
-    $('ratio').textContent = `${c.summary.label} ${ratio(c.summary)}％${c.summary.suffix}`
+    $('drop').textContent = `${c.drop.label}${ratio(c.drop)}${c.drop.suffix}`
+    $('ratio').textContent = `${c.summary.label}${ratio(c.summary)}${c.summary.suffix}`
     for (const id of ['from', 'to']) {
       const p = points.find((q) => q.day === c.summary[id])
       document.querySelector(`#${id} small`).textContent = p.date
       document.querySelector(`#${id} div`).innerHTML = `${comma(p.users)}<b>人</b>`
     }
-    const headline = [['small', c.title.small, 950, 118], ['big1', c.title.big[0], 900, 224], ['big2', c.title.big[1], 1010, 330]]
-    headline.push(['endText', c.ending.text, 940, 112])
+    const headline = []
+    if (c.title) headline.push(['small', c.title.small, 950, 118], ['big1', c.title.big[0], 900, 224], ['big2', c.title.big[1], 1010, 330])
+    if (c.ending) headline.push(['endText', c.ending.text, 940, 112])
     for (const [id, text, width, max] of headline) {
       const size = fitSize(text, width, max)
       $(id).textContent = text
@@ -240,10 +286,12 @@
       $(id).style.left = shift + 'px'
       $(id).style.right = -shift + 'px'
     }
-    $('endName').textContent = c.ending.name
+    if (c.ending) $('endName').textContent = c.ending.name
+    if (c.captions) setupCaptions()
+    if (c.outro) setupAd()
     const shot = new Image()
     shot.src = c.headline.image
-    await Promise.all([...document.images, shot].map((i) => i.decode()))
+    await Promise.all([...document.images, shot].filter((i) => i.src).map((i) => i.decode()))
     let y = 74
     c.headline.rows.forEach(([x, top, w, h], i) => {
       const el = document.createElement('canvas')
@@ -261,10 +309,124 @@
     return [$('drop').textContent, $('ratio').textContent]
   }
 
+  // Captions: lines of [text, font size, colour] at given seconds, always above the picture.
+  function setupCaptions() {
+    for (const cap of job.captions) {
+      const el = document.createElement('div')
+      el.style.top = cap.top + 'px'
+      if (cap.note) el.className = 'note'
+      for (const runs of cap.lines) {
+        const line = document.createElement('div')
+        line.className = 'line'
+        line.style.fontSize = Math.max(...runs.map((r) => r[1])) + 'px'
+        for (const [text, size, color = cap.note ? '' : 'white'] of runs) {
+          const span = document.createElement('span')
+          span.className = color; span.textContent = text; span.style.fontSize = size + 'px'
+          line.append(span)
+        }
+        el.append(line)
+      }
+      $('captions').append(el)
+      cap.el = el
+    }
+    // Centre what is visible: a closing "。" or "、" is mostly blank on its right.
+    for (const cap of job.captions) for (const line of cap.el.children) {
+      const last = line.lastChild
+      if (/[。、]$/.test(last.textContent)) line.style.transform = `translateX(${parseFloat(last.style.fontSize) * 0.28}px)`
+    }
+  }
+  function renderCaptions(t) {
+    $('captions').className = t >= S.game - 1e-6 ? 'outlined' : ''
+    for (const { el, at, to, still } of job.captions ?? []) {
+      const on = t >= at - 1e-6 && t < to - 1e-6
+      el.style.display = on ? '' : 'none'
+      if (on) { el.style.opacity = at && !still ? clamp((t - at) / 0.06 + 0.34) : 1; el.style.transform = at && !still ? `scale(${pop(t, at, 0.72)})` : '' }
+    }
+  }
+
+  // Second half of the advertising version: app, real gameplay, closing screen.
+  const CARD = { width: 684, source: 888, top: 100 } // the card shows the 888 px wide phone picture from y = 100 downwards
+  window.setVariant = (lines) => {
+    $('cta').innerHTML = ''
+    for (const text of lines) {
+      const el = document.createElement('div')
+      el.textContent = text
+      el.style.fontSize = Math.min(84, ...lines.map((l) => fitSize(l, 800, 84))) + 'px'
+      $('cta').append(el)
+    }
+  }
+  function setupAd() {
+    document.querySelector('#storyPhone img').src = job.screens.center
+    ;['cardL', 'cardR'].forEach((id, i) => { document.querySelector(`#${id} img`).src = job.gameFrames[job.outro.cards[i]] })
+    $('play').src = job.gameFrames[0]
+    $('search').textContent = job.outro.search
+    $('free').textContent = job.outro.free
+    $('typed').textContent = job.app
+    $('typed').style.fontSize = fitSize(job.app, 740, 110) + 'px'
+    window.setVariant(Object.values(job.variants)[0])
+  }
+  // Segment and clip frame shown at a frame of the gameplay scene.
+  const gameAt = (n) => { let i = 0; while (i < job.game.length - 1 && n >= job.game[i].frames) n -= job.game[i++].frames; return { segment: job.game[i], n, frame: job.game[i].from + n } }
+
+  async function renderAd(t, show) {
+    const fade = (from, to) => ramp(t, from, to)
+    show('story', t < S.game ? 1 : 0)
+    show('game', t >= S.game && t < S.outro ? 1 : 0)
+    show('outro', t >= S.outro ? 1 : 0)
+    if (t < S.game) {
+      const s = t - S.app, away = fade(S.downloads - 0.15, S.downloads + 0.1)
+      show('storyPhone', clamp((s - 0.35) / 0.1) * (1 - away)); show('storyIcon', clamp((s - 0.75) / 0.08) * (1 - away))
+      show('storyRays', 0.5 * fade(S.app + 0.3, S.app + 0.8) * (1 - away))
+      $('storyRays').style.transform = `rotate(${t * 10}deg)`
+      $('storyPhone').style.transform = `translate(70px, ${220 * (1 - clamp((s - 0.35) / 0.3)) ** 3}px) rotate(2deg)`
+      $('storyIcon').style.transform = `rotate(-6deg) scale(${pop(s, 0.75, 0.5)})`
+      $('story').style.filter = `brightness(${1 - 0.62 * away})`
+      return
+    }
+    if (t < S.outro) {
+      const index = Math.min(job.gameFrames.length - 1, Math.round((t - S.game) * job.fps))
+      const { segment, n, frame } = gameAt(index)
+      $('gameRays').style.transform = `rotate(${t * 26}deg)`
+      $('play').src = job.gameFrames[index]
+      await $('play').decode()
+      const cut = n / job.fps // each new clip lands with a small push
+      const enter = index < 8 ? 160 * (1 - index / 8) ** 3 : 0
+      $('card').style.transform = `translateY(${enter}px) scale(${1 + 0.05 * Math.exp(-cut * 11)})`
+      const { width, source, top } = CARD, k = width / source
+      const next = segment.taps.findIndex((f) => frame < f)
+      const left = next < 0 ? Infinity : segment.taps[next] - frame // frames until the game reacts
+      const hold = segment.quick ? 3 : 10
+      $('tap').style.display = left <= hold ? '' : 'none'
+      if (left <= hold) {
+        const [x, y] = segment.quick ? segment.at : segment.at[next]
+        const age = hold - left
+        $('tap').style.left = x * segment.scale * k - 52 + 'px'
+        $('tap').style.top = (y * segment.scale + segment.top - top) * k - 52 + 'px'
+        $('tap').style.transform = `scale(${segment.quick ? 1.25 - 0.15 * age : 1 + 0.75 * (1 - clamp((age + 1) / 4))})`
+        $('tap').style.opacity = clamp((age + 1.5) / 3)
+      }
+      const fx = $('fx').getContext('2d')
+      const flash = index < 10 ? 0.85 * (1 - index / 10) : n < 4 ? 0.28 * (1 - n / 4) : 0
+      if (flash) { fx.fillStyle = `rgba(255,255,255,${flash})`; fx.fillRect(0, 0, 1080, 1920) }
+      return
+    }
+    const s = t - S.outro
+    $('outRays').style.transform = `rotate(${t * 12}deg)`
+    const sparks = $('outSparks').getContext('2d')
+    sparks.clearRect(0, 0, 1080, 1920); burst(sparks, s, 540, 420, 0.9)
+    const beat = Math.max(0, Math.sin(s * Math.PI * 2 / 0.9))
+    const slide = (1 - clamp(s / 0.28)) ** 3
+    $('cardL').style.transform = `translateX(${-338 - 300 * slide}px) rotate(-6deg)`
+    $('cardR').style.transform = `translateX(${338 + 300 * slide}px) rotate(6deg)`
+    $('outIcon').style.transform = `scale(${pop(s, 0, 0.6) * (1 + 0.02 * beat)})`
+    const step = (id, at, more = 1) => { $(id).style.opacity = clamp((s - at) / 0.07); $(id).style.transform = `scale(${pop(s, at, 0.75) * more})` }
+    step('bar', 0.15); step('search', 0.4); step('free', 0.65); step('cta', 1, 1 + 0.022 * beat)
+  }
+
   // What is on screen at a moment, for the build's check against the job data.
   window.readAt = (t) => ({ day: $('day').textContent, date: $('date').textContent, users: $('number').textContent, tip: tipAt(progress(t)) })
 
-  window.renderAt = (t) => {
+  window.renderAt = async (t) => {
     const show = (id, opacity) => { $(id).style.display = opacity > 0 ? '' : 'none'; $(id).style.opacity = opacity }
     const land = peak.at + peak.count
     const crashed = points.find((p) => p.day === peak.day + 1), hit = crashed.at + crashed.count
@@ -304,6 +466,11 @@
       $('hookIcon').style.cssText = `left:auto;right:64px;top:1118px;transform:rotate(${3 * Math.sin(t * 3)}deg) scale(${1 + 0.03 * beat})`
     }
 
+    renderCaptions(t)
+    const ad = t >= (S.app ?? Infinity) - 1e-6
+    for (const id of ['story', 'game', 'outro']) show(id, 0)
+    if (ad) { show('dash', 0); show('headline', 0); show('end', 0); await renderAd(t + 1e-6, show); return }
+
     // Closing: white on black
     show('end', t >= S.ending - 1e-6 ? 1 : 0)
     if (t >= S.ending - 1e-6) {
@@ -316,8 +483,9 @@
     const state = progress(t)
     const current = points[state.i]
     const summary = t >= S.summary - 1e-6
+    $('dash').style.display = ''
     $('dash').style.opacity = clamp((t - S.data + 0.08) / 0.14)
-    show('dim', 0.42 * ramp(t, crashed.at, crashed.at + 0.3) + 0.2 * ramp(t, 19, 24) - 0.35 * ramp(t, S.summary, S.summary + 0.5))
+    show('dim', 0.42 * ramp(t, crashed.at, crashed.at + 0.3) + 0.2 * ramp(t, points[10].at, points[10].at + 5) - 0.35 * ramp(t, S.summary, S.summary + 0.5))
     const glow = t >= land ? Math.min(1, (t - land) / 0.08) * (t < crashed.at ? 1 : 0) : 0
     show('rays', glow * 0.95)
     $('rays').style.top = '-300px'
@@ -361,7 +529,7 @@
     if (zoomed > 0) {
       // The whole curve stays visible in a small chart; the bright frame marks what the large chart shows.
       const a = zoomed * ramp(t, points[4].at + 0.25, points[4].at + 0.55) * (1 - ramp(t, S.summary - 0.25, S.summary))
-      const card = { left: 610, right: 950, top: 936, bottom: 1146 }
+      const card = { left: 610, right: 950, top: PLOT.top - 14, bottom: PLOT.top + 196 }
       c.save(); c.globalAlpha = a
       c.fillStyle = 'rgba(14,6,34,0.92)'; c.strokeStyle = 'rgba(201,150,255,0.6)'; c.lineWidth = 3
       c.beginPath(); c.roundRect(card.left, card.top, card.right - card.left, card.bottom - card.top, 22); c.fill(); c.stroke()

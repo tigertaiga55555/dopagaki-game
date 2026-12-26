@@ -28,8 +28,8 @@
       { "day": 90, "date": "12月16日", "users": 103, "at": 22, "count": 0.45 },
       { "day": 93, "date": "12月19日", "users": 80, "at": 23, "count": 0.5 }
     ],
-    "drop": { "label": "前日比", "from": 3, "to": 4, "digits": 1 },
-    "summary": { "label": "ピーク比", "suffix": "減", "from": 3, "to": 93, "digits": 2 },
+    "drop": { "label": "前日比 −", "suffix": "％", "from": 3, "to": 4, "digits": 1 },
+    "summary": { "label": "ピーク比 ", "suffix": "％減", "from": 3, "to": 93, "digits": 2 },
     "headline": { "image": "clips/05-x-story.png", "rows": [[18, 326, 1032, 100], [18, 430, 592, 96]] },
     "ending": { "text": "個人開発、難しい。", "name": "AIで遊ぶとらちゃん" },
     "scenes": { "data": 2, "headline": 9, "crash": 11, "summary": 25, "ending": 28, "end": 31 }
