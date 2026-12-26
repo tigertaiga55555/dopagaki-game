@@ -1,0 +1,417 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  /* Animated line chart of real daily user counts. One page for the whole video; renderAt(t) draws any moment. */
+  canvas, .scene { inset: 0; width: 1080px; height: 1920px; }
+  .scene > * { position: absolute; left: 0; right: 0; margin: auto; }
+  .rays { display: block; left: -400px !important; right: auto !important; margin: 0 !important; width: 1880px; height: 1880px;
+    background: repeating-conic-gradient(rgba(255, 190, 50, 0.34) 0 5deg, transparent 5deg 15deg); mask: radial-gradient(closest-side, #000 12%, transparent 92%); }
+  .gold { color: #ffd84a; filter: drop-shadow(0 10px 0 #a33a00) drop-shadow(0 0 46px rgba(255, 180, 40, 0.7)); }
+  .white { filter: drop-shadow(0 8px 0 rgba(40, 8, 90, 0.95)) drop-shadow(0 0 16px rgba(255, 255, 255, 0.5)) drop-shadow(0 0 40px rgba(205, 120, 255, 0.9)); }
+  #hook .screen { top: 1010px; width: 390px; height: 843px; border-radius: 50px; overflow: hidden; background: #0d071c; box-shadow: 0 0 90px rgba(190, 70, 255, 0.8); }
+  #hook .screen img { width: 390px; height: 843px; display: block; }
+  #hook .screen u { position: absolute; inset: 0; background: linear-gradient(#0d071c 26%, transparent 42%); }
+  #hook .screen i { position: absolute; inset: 0; border-radius: inherit; border: 7px solid #c94bff; }
+  #hookIcon { width: 226px; height: 226px; border-radius: 51px; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.35), 0 0 90px rgba(120, 90, 255, 0.95); }
+  #small { top: 268px; } #big1 { top: 400px; } #big2 { top: 634px; }
+  #dim { background: #000; }
+  #head { top: 172px; display: flex; justify-content: center; align-items: center; gap: 28px; text-align: left; }
+  #head img { width: 116px; height: 116px; border-radius: 27px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 40px rgba(150, 80, 255, 0.8); }
+  #app { font-size: 54px; } #metric { font-size: 40px; margin-top: 17px; color: #d9c2ff; }
+  #when { top: 334px; display: flex; justify-content: center; align-items: center; gap: 34px; }
+  #day { font-size: 78px; padding: 15px 34px 19px; border-radius: 26px; background: rgba(150, 70, 255, 0.4); box-shadow: 0 0 0 4px rgba(201, 120, 255, 0.75); }
+  #date { font-size: 78px; }
+  #count { top: 474px; font-size: 252px; display: flex; justify-content: center; align-items: baseline; letter-spacing: -0.025em; }
+  #count b { font-size: 108px; margin-left: 20px; letter-spacing: 0; }
+  #drop { top: 786px; width: fit-content; font-size: 88px; padding: 14px 44px 24px; border-radius: 30px; background: #f0223f; box-shadow: 0 9px 0 #5a0012, 0 0 60px rgba(255, 50, 80, 0.75); }
+  #chips { top: 808px; display: flex; justify-content: center; gap: 22px; font-size: 38px; }
+  #chips span { padding: 14px 28px 18px; border-radius: 40px; background: rgba(90, 50, 170, 0.6); box-shadow: 0 0 0 3px rgba(201, 150, 255, 0.6); }
+  #sampled { background: rgba(255, 255, 255, 0.12) !important; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.45) !important; }
+  #source { top: 1548px; font-size: 27px; color: #b9a8dc; }
+  #x { top: 520px; width: 150px; height: 150px; border-radius: 38px; background: #000; display: grid; place-items: center; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.45), 0 0 70px rgba(255, 190, 60, 0.7); }
+  #news { top: 730px; width: 1000px; height: 440px; border-radius: 52px; background: #000; box-shadow: 0 0 0 9px #ffc83d, 0 0 120px rgba(255, 180, 40, 0.75); }
+  #news canvas { position: absolute; inset: auto; width: auto; height: auto; }
+  #line { position: absolute; height: 12px; border-radius: 6px; background: #ffc83d; transform-origin: 0 50%; }
+  .row { display: grid; grid-template-columns: 210px 690px; justify-content: center; align-items: baseline; }
+  .row small { font-size: 44px; text-align: left; color: #e3d4ff; }
+  .row div { text-align: right; font-size: 172px; letter-spacing: -0.025em; }
+  .row b { font-size: 76px; margin-left: 14px; letter-spacing: 0; }
+  #from { top: 334px; } #to { top: 604px; } #to div { color: #ff4a5e; filter: drop-shadow(0 8px 0 #4a0010) drop-shadow(0 0 36px rgba(255, 50, 80, 0.7)); }
+  #arrow { top: 520px; left: 640px !important; }
+  #ratio { top: 802px; font-size: 96px; }
+  #end { background: #000; } #endText { top: 860px; } #endName { top: 1440px; font-size: 40px; color: #cfcfcf; }
+</style>
+<div id="dash" class="scene">
+  <div id="rays" class="rays"></div>
+  <div id="dim" class="scene"></div>
+  <canvas id="sparks" width="1080" height="1920"></canvas>
+  <canvas id="chart" width="1080" height="1920"></canvas>
+  <div id="head"><img class="icon" /><div><div id="app"></div><div id="metric"></div></div></div>
+  <div id="when"><div id="day"></div><div id="date"></div></div>
+  <div id="count"><span id="number"></span><b>人</b></div>
+  <div id="drop"></div>
+  <div id="chips"><span id="zoomed"></span><span id="sampled"></span></div>
+  <div id="summary" class="scene">
+    <div id="from" class="row"><small></small><div class="gold"></div></div>
+    <svg id="arrow" width="90" height="76" viewBox="0 0 90 76" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"><path d="M45 9V64M15 38 45 67 75 38" /></svg>
+    <div id="to" class="row"><small></small><div></div></div>
+    <div id="ratio" class="white"></div>
+  </div>
+  <div id="source"></div>
+</div>
+<div id="headline" class="scene">
+  <div class="scene" style="background: rgba(6, 2, 18, 0.9)"></div>
+  <div id="newsRays" class="rays" style="top: 0"></div>
+  <canvas id="newsSparks" width="1080" height="1920"></canvas>
+  <div id="x"><svg width="92" height="92" viewBox="0 0 24 24" fill="#fff"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg></div>
+  <div id="news"><i id="line"></i></div>
+</div>
+<div id="hook" class="scene" style="background: inherit">
+  <div id="hookRays" class="rays" style="top: -160px"></div>
+  <div class="screen" id="left"><img /><u></u><i></i></div>
+  <div class="screen" id="right"><img /><u></u><i></i></div>
+  <div class="screen" id="center"><img /><i></i></div>
+  <canvas id="hookChart" width="1080" height="1920"></canvas>
+  <img id="hookIcon" class="icon" />
+  <div id="small" class="white"></div><div id="big1" class="gold"></div><div id="big2" class="gold"></div>
+</div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="end" class="scene"><div id="endText"></div><div id="endName"></div></div>
+<script src="theme.js"></script>
+<script>
+  const UP = '#2dffa0', DOWN = '#ff4a5e', GOLD = '#ffd84a'
+  const PLOT = { left: 194, right: 950, top: 950, bottom: 1444 }
+  const FULL_MAX = 100000
+  const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
+  const mix = (a, b, p) => a + (b - a) * p
+  const smooth = (p) => p * p * (3 - 2 * p)
+  const ramp = (t, from, to) => smooth(clamp((t - from) / (to - from)))
+  let job, points, peak, S
+
+  // Where the line's tip is: segment index and progress. The big number and the chart both read this one value.
+  const progress = (t) => {
+    let i = points.findLastIndex((p) => t >= p.at - 1e-6)
+    if (i < 0) return { i: 0, p: 0, started: false }
+    let q = clamp((t - points[i].at) / points[i].count)
+    if (q > 1 - 1e-6) q = 1 // frame times are not exact, the final figure is
+    const rising = i > 0 && points[i].users > points[i - 1].users
+    const p = i === 0 ? smooth(q) : rising ? q ** 2.4 : points[i].day === peak.day + 1 ? q ** 1.7 : 1 - (1 - q) ** 3
+    return { i, p, q, started: true }
+  }
+  const tipAt = ({ i, p }) => {
+    const a = points[Math.max(0, i - 1)], b = points[i]
+    return { day: i ? mix(a.day, b.day, p) : b.day, users: i ? mix(a.users, b.users, p) : b.users * p }
+  }
+
+  // Visible part of the chart: day range and top of the user axis. Zooms are interpolated on a log scale.
+  const VIEWS = { start: [0.75, 4.5, FULL_MAX], days: [3.55, 10.45, 6000], late: [7.5, 96, 900], all: [-1.5, 96, FULL_MAX] }
+  const viewAt = (t) => {
+    const blend = (a, b, p) => [mix(a[0], b[0], p), mix(a[0], b[0], p) + (a[1] - a[0]) * ((b[1] - b[0]) / (a[1] - a[0])) ** p, a[2] * (b[2] / a[2]) ** p]
+    const day = (n) => points.find((p) => p.day === n).at
+    if (t < day(4) + 1) {
+      const top = Math.max(100, ...points.filter((p) => p.at + p.count <= t).map((p) => p.users * 1.1146), tipAt(progress(t)).users * 1.1146)
+      return [...VIEWS.start.slice(0, 2), Math.min(FULL_MAX, top)]
+    }
+    if (t >= S.summary - 0.2) return blend(VIEWS.late, VIEWS.all, ramp(t, S.summary - 0.2, S.summary + 0.45))
+    if (t >= day(14) - 0.5) return blend(VIEWS.days, VIEWS.late, ramp(t, day(14) - 0.45, day(14) + 0.05))
+    return blend(VIEWS.start, VIEWS.days, ramp(t, day(5) - 0.3, day(5) + 0.15))
+  }
+
+  const STEPS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]
+  function drawChart(c, box, view, state, { t, width = 13, labels = true, alpha = 1 } = {}) {
+    const [x0, x1, top] = view
+    const X = (day) => mix(box.left, box.right, (day - x0) / (x1 - x0))
+    const Y = (users) => mix(box.bottom, box.top, users / top)
+    c.save()
+    c.globalAlpha = alpha
+    c.font = "900 29px NSJ"
+    c.textBaseline = 'middle'
+    if (labels) {
+      const step = STEPS.find((s) => top / s <= 6.01)
+      for (let v = 0; v <= top * 1.001; v += step) {
+        c.strokeStyle = v ? 'rgba(200,170,255,0.17)' : 'rgba(215,190,255,0.6)'
+        c.lineWidth = v ? 2 : 4
+        c.beginPath(); c.moveTo(box.left, Y(v)); c.lineTo(box.right, Y(v)); c.stroke()
+        c.fillStyle = '#cdbbee'; c.textAlign = 'right'
+        c.fillText(comma(v), box.left - 16, Y(v))
+      }
+      const every = x1 - x0 < 14 ? 1 : 10
+      const fade = clamp(Math.abs(Math.log((x1 - x0) / 14)) * 4) // hides the switch between daily and 10-day ticks
+      for (let d = Math.max(every, Math.ceil(x0 / every) * every); d <= x1; d += every) {
+        c.globalAlpha = alpha * fade
+        c.strokeStyle = 'rgba(200,170,255,0.13)'; c.lineWidth = 2
+        c.beginPath(); c.moveTo(X(d), box.top); c.lineTo(X(d), box.bottom); c.stroke()
+        c.fillStyle = '#cdbbee'; c.textAlign = 'center'
+        c.fillText(String(d), X(d), box.bottom + 32)
+      }
+      c.globalAlpha = alpha
+      c.font = '900 26px NSJ'; c.textAlign = 'right'; c.fillStyle = '#b9a8dc'
+      c.fillText(job.axisLabel, box.left - 16, box.bottom + 32)
+    }
+    if (state.started) {
+      const tip = tipAt(state)
+      c.save()
+      const inset = x0 > 1 ? 0 : 30 // a zoomed chart continues beyond its left and top edges, so it is cut there
+      c.beginPath(); c.rect(box.left - inset, box.top - (top >= FULL_MAX * 0.99 ? 40 : 0), box.right - box.left + inset + 60, box.bottom - box.top + 80); c.clip()
+      c.lineCap = 'round'; c.lineJoin = 'round'
+      for (let i = 1; i <= state.i; i++) {
+        const a = points[i - 1], b = i === state.i ? tip : points[i]
+        const rising = points[i].users > a.users, gap = points[i].day - a.day > 1
+        const color = rising ? UP : DOWN
+        if (!gap && labels) {
+          const g = c.createLinearGradient(0, box.top, 0, box.bottom)
+          g.addColorStop(0, color + '66'); g.addColorStop(1, color + '08')
+          c.fillStyle = g; c.shadowBlur = 0
+          c.beginPath(); c.moveTo(X(a.day), Y(a.users)); c.lineTo(X(b.day), Y(b.users)); c.lineTo(X(b.day), Y(0)); c.lineTo(X(a.day), Y(0)); c.fill()
+        }
+        c.setLineDash(gap ? [width * 0.9, width * 1.9] : [])
+        c.strokeStyle = color; c.lineWidth = gap ? width * 0.8 : width
+        c.shadowColor = color; c.shadowBlur = width * 2
+        c.beginPath(); c.moveTo(X(a.day), Y(a.users)); c.lineTo(X(b.day), Y(b.users)); c.stroke()
+      }
+      c.setLineDash([])
+      const dot = (x, y, r, color) => { c.shadowColor = color; c.shadowBlur = r * 2; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillStyle = '#fff'; c.shadowBlur = 0; c.beginPath(); c.arc(x, y, r * 0.55, 0, 7); c.fill() }
+      if (labels) points.slice(0, state.i).forEach((p) => dot(X(p.day), Y(p.users), p === peak ? 19 : 13, p === peak ? GOLD : p.users > 100 && p.day === 2 ? UP : p.day === 1 ? '#fff' : DOWN))
+      c.restore()
+      const color = points[state.i] === peak && state.q === 1 ? GOLD : state.i === 0 ? '#ffffff' : points[state.i].users > points[state.i - 1].users ? UP : DOWN
+      if (labels) {
+        const r = 62 + 12 * Math.sin(t * 9)
+        const g = c.createRadialGradient(X(tip.day), Y(tip.users), 0, X(tip.day), Y(tip.users), r)
+        g.addColorStop(0, color); g.addColorStop(0.25, color + '88'); g.addColorStop(1, color + '00')
+        c.fillStyle = g; c.beginPath(); c.arc(X(tip.day), Y(tip.users), r, 0, 7); c.fill()
+      }
+      dot(X(tip.day), Y(tip.users), labels ? 20 : 8, color)
+    }
+    c.restore()
+    return { X, Y }
+  }
+
+  const random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647 })()
+  const particles = Array.from({ length: 130 }, () => ({ a: random() * Math.PI * 2, v: 350 + 1250 * random(), r: 4 + 9 * random(), life: 0.9 + 1.4 * random(), c: ['#ffd84a', '#fff3b0', '#ff9d2e', '#e25cff'][Math.floor(random() * 4)], spin: random() * 9 }))
+  function burst(c, t, x, y, amount = 1) {
+    if (t < 0 || t > 2.3) return
+    for (const p of particles) {
+      const k = t / p.life
+      if (k > 1) continue
+      const d = p.v * (1 - Math.exp(-2.6 * t)) / 2.6 * 1.7
+      c.save()
+      c.globalAlpha = (1 - k) * amount
+      c.translate(x + Math.cos(p.a) * d, y + Math.sin(p.a) * d + 420 * t * t)
+      c.rotate(p.spin * t)
+      c.fillStyle = p.c; c.shadowColor = p.c; c.shadowBlur = 16
+      c.beginPath() // four-pointed star, the sparkle used in the earlier videos
+      for (let i = 0; i < 8; i++) { const r = i % 2 ? p.r * 0.38 : p.r * 1.7; c.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r) }
+      c.fill(); c.restore()
+    }
+  }
+
+  const ratio = ({ from, to, digits }) => {
+    const users = (day) => points.find((p) => p.day === day).users
+    return ((1 - users(to) / users(from)) * 100).toFixed(digits)
+  }
+
+  window.setup = async (c) => {
+    job = c; points = c.points; S = c.scenes
+    peak = points.reduce((a, b) => (b.users > a.users ? b : a))
+    await loadFonts()
+    document.querySelectorAll('.icon').forEach((el) => { el.src = c.icon })
+    for (const side of ['left', 'right', 'center']) document.querySelector(`#${side} img`).src = c.screens[side]
+    for (const id of ['app', 'metric', 'source']) $(id).textContent = c[id]
+    $('zoomed').textContent = c.zoomLabel
+    $('sampled').textContent = c.sampledLabel
+    $('drop').textContent = `${c.drop.label} −${ratio(c.drop)}％`
+    $('ratio').textContent = `${c.summary.label} ${ratio(c.summary)}％${c.summary.suffix}`
+    for (const id of ['from', 'to']) {
+      const p = points.find((q) => q.day === c.summary[id])
+      document.querySelector(`#${id} small`).textContent = p.date
+      document.querySelector(`#${id} div`).innerHTML = `${comma(p.users)}<b>人</b>`
+    }
+    const headline = [['small', c.title.small, 950, 118], ['big1', c.title.big[0], 900, 224], ['big2', c.title.big[1], 1010, 330]]
+    headline.push(['endText', c.ending.text, 940, 112])
+    for (const [id, text, width, max] of headline) {
+      const size = fitSize(text, width, max)
+      $(id).textContent = text
+      $(id).style.fontSize = size + 'px'
+      const pen = document.createElement('canvas').getContext('2d') // centre the visible glyphs, ignoring the blank part of "。"
+      pen.font = `900 ${size}px NSJ`
+      const m = pen.measureText(text)
+      const shift = (m.width + m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2
+      $(id).style.left = shift + 'px'
+      $(id).style.right = -shift + 'px'
+    }
+    $('endName').textContent = c.ending.name
+    const shot = new Image()
+    shot.src = c.headline.image
+    await Promise.all([...document.images, shot].map((i) => i.decode()))
+    let y = 74
+    c.headline.rows.forEach(([x, top, w, h], i) => {
+      const el = document.createElement('canvas')
+      const width = i ? 860 : 910
+      const height = Math.round((h * width) / w)
+      Object.assign(el, { width, height, className: 'shot' })
+      const pen = el.getContext('2d')
+      pen.imageSmoothingQuality = 'high'
+      pen.drawImage(shot, x, top, w, h, 0, 0, width, height)
+      el.style.cssText = `left:${(1000 - width) / 2}px;top:${y}px;filter:brightness(1.17)`
+      $('news').prepend(el)
+      if (i) $('line').style.cssText += `;left:${(1000 - width) / 2}px;width:${width}px;top:${y + height + 14}px`
+      y += height + 44
+    })
+    return [$('drop').textContent, $('ratio').textContent]
+  }
+
+  // What is on screen at a moment, for the build's check against the job data.
+  window.readAt = (t) => ({ day: $('day').textContent, date: $('date').textContent, users: $('number').textContent, tip: tipAt(progress(t)) })
+
+  window.renderAt = (t) => {
+    const show = (id, opacity) => { $(id).style.display = opacity > 0 ? '' : 'none'; $(id).style.opacity = opacity }
+    const land = peak.at + peak.count
+    const crashed = points.find((p) => p.day === peak.day + 1), hit = crashed.at + crashed.count
+    const fx = $('fx').getContext('2d')
+    fx.clearRect(0, 0, 1080, 1920)
+    const sparks = $('sparks').getContext('2d'), newsSparks = $('newsSparks').getContext('2d')
+    sparks.clearRect(0, 0, 1080, 1920); newsSparks.clearRect(0, 0, 1080, 1920)
+
+    // Opening
+    const leave = clamp((t - S.data + 0.24) / 0.18)
+    show('hook', 1 - leave)
+    if (leave < 1) {
+      const beat = Math.max(0, Math.sin(t * Math.PI * 2))
+      $('hook').style.transform = `scale(${1 + 0.18 * leave ** 2})`
+      $('hookRays').style.transform = `rotate(${t * 12}deg)`
+      const drift = 14 * t
+      $('left').style.transform = `translate(${-352 - drift}px, 34px) rotate(-8deg)`
+      $('right').style.transform = `translate(${352 + drift}px, 34px) rotate(8deg)`
+      for (const id of ['big1', 'big2']) $(id).style.transform = `scale(${1 + 0.025 * beat})`
+      const c = $('hookChart').getContext('2d')
+      c.clearRect(0, 0, 1080, 1920)
+      // Real curve of days 1-10 without any figures.
+      const X = (d) => mix(20, 1060, (d - 1) / 9), Y = (u) => mix(1750, 1064, u / peak.users)
+      const curve = points.filter((p) => p.day <= 10)
+      c.lineCap = c.lineJoin = 'round'
+      for (const [w, stroke, blur] of [[34, 'rgba(8,2,24,0.85)', 0], [20, null, 50], [7, 'rgba(255,255,255,0.85)', 0]]) {
+        for (let i = 1; i < curve.length; i++) {
+          c.strokeStyle = stroke ?? (curve[i].users > curve[i - 1].users ? UP : DOWN)
+          c.lineWidth = w; c.shadowColor = c.strokeStyle; c.shadowBlur = blur
+          c.beginPath(); c.moveTo(X(curve[i - 1].day), Y(curve[i - 1].users)); c.lineTo(X(curve[i].day), Y(curve[i].users)); c.stroke()
+        }
+      }
+      const r = 100 + 16 * Math.sin(t * 8)
+      const g = c.createRadialGradient(X(3), Y(peak.users), 0, X(3), Y(peak.users), r)
+      g.addColorStop(0, '#fff'); g.addColorStop(0.2, GOLD); g.addColorStop(1, 'rgba(255,200,40,0)')
+      c.shadowBlur = 0; c.fillStyle = g; c.beginPath(); c.arc(X(3), Y(peak.users), r, 0, 7); c.fill()
+      $('hookIcon').style.cssText = `left:auto;right:64px;top:1118px;transform:rotate(${3 * Math.sin(t * 3)}deg) scale(${1 + 0.03 * beat})`
+    }
+
+    // Closing: white on black
+    show('end', t >= S.ending - 1e-6 ? 1 : 0)
+    if (t >= S.ending - 1e-6) {
+      $('endText').style.opacity = ramp(t, S.ending + 0.15, S.ending + 0.6)
+      $('endName').style.opacity = ramp(t, S.ending + 0.7, S.ending + 1.1)
+      return
+    }
+
+    // Dashboard
+    const state = progress(t)
+    const current = points[state.i]
+    const summary = t >= S.summary - 1e-6
+    $('dash').style.opacity = clamp((t - S.data + 0.08) / 0.14)
+    show('dim', 0.42 * ramp(t, crashed.at, crashed.at + 0.3) + 0.2 * ramp(t, 19, 24) - 0.35 * ramp(t, S.summary, S.summary + 0.5))
+    const glow = t >= land ? Math.min(1, (t - land) / 0.08) * (t < crashed.at ? 1 : 0) : 0
+    show('rays', glow * 0.95)
+    $('rays').style.top = '-300px'
+    $('rays').style.transform = `rotate(${t * 16}deg)`
+    let shake = [0, 0]
+    for (const [at, size, decay] of [[land, 26, 4.5], [hit, 30, 6], [S.summary, 9, 9]]) {
+      const s = t - at
+      if (s >= 0 && s < 1.2) shake = [shake[0] + size * Math.exp(-s * decay) * Math.sin(s * 83), shake[1] + size * Math.exp(-s * decay) * Math.cos(s * 71)]
+    }
+    if (state.i && points[state.i] === peak && t < land) shake = [6 * state.q * Math.sin(t * 90), 6 * state.q * Math.cos(t * 77)]
+    $('dash').style.transform = `translate(${shake[0]}px, ${shake[1]}px)`
+
+    show('when', summary || !state.started ? 0 : 1)
+    show('count', summary || !state.started ? 0 : 1)
+    if (state.started) {
+      $('day').textContent = `${current.day}日目`
+      $('date').textContent = current.date
+      $('when').style.transform = `scale(${pop(t, current.at, 0.86)})`
+      $('number').textContent = comma(Math.round(tipAt(state).users))
+      const peaked = current === peak && state.q === 1
+      const rising = state.i > 0 && current.users > points[state.i - 1].users
+      $('count').className = peaked ? 'gold' : ''
+      const color = rising ? UP : state.i ? DOWN : '#fff'
+      $('count').style.color = peaked ? '' : color
+      $('count').style.filter = peaked ? '' : `drop-shadow(0 9px 0 ${rising ? '#003d28' : state.i ? '#4a0010' : 'rgba(40,8,90,.95)'}) drop-shadow(0 0 38px ${color}99)`
+      const since = t - current.at - current.count
+      const punch = since >= 0 ? (peaked ? 0.2 : 0.06) * Math.exp(-since * 9) : 0
+      $('count').style.transform = `translateY(${current === crashed && state.q < 1 ? 26 * state.q : 0}px) scale(${1 + punch + (peaked ? 0.018 * Math.max(0, Math.sin((t - land) * Math.PI * 4)) : 0)})`
+    }
+    show('drop', t >= hit && t < points[state.i].at + 2 && current === crashed ? clamp((t - hit) / 0.08) * (1 - ramp(t, crashed.at + 1.72, crashed.at + 1.9)) : 0)
+    $('drop').style.transform = `scale(${1 + 0.5 * (1 - clamp((t - hit) / 0.14)) ** 2})`
+    const zoomed = summary ? 0 : ramp(t, points[4].at - 0.08, points[4].at + 0.15)
+    show('chips', zoomed)
+    const sampled = points.find((p, i) => i && p.day - points[i - 1].day > 1)
+    show('sampled', t >= sampled.at - 0.4 ? ramp(t, sampled.at - 0.4, sampled.at - 0.1) : 0)
+
+    const c = $('chart').getContext('2d')
+    c.clearRect(0, 0, 1080, 1920)
+    const view = viewAt(t)
+    const map = drawChart(c, PLOT, view, state, { t })
+    if (zoomed > 0) {
+      // The whole curve stays visible in a small chart; the bright frame marks what the large chart shows.
+      const a = zoomed * ramp(t, points[4].at + 0.25, points[4].at + 0.55) * (1 - ramp(t, S.summary - 0.25, S.summary))
+      const card = { left: 610, right: 950, top: 936, bottom: 1146 }
+      c.save(); c.globalAlpha = a
+      c.fillStyle = 'rgba(14,6,34,0.92)'; c.strokeStyle = 'rgba(201,150,255,0.6)'; c.lineWidth = 3
+      c.beginPath(); c.roundRect(card.left, card.top, card.right - card.left, card.bottom - card.top, 22); c.fill(); c.stroke()
+      c.font = '900 26px NSJ'; c.fillStyle = '#e3d4ff'; c.textAlign = 'right'; c.textBaseline = 'middle'
+      c.fillText(job.overallLabel, card.right - 22, card.top + 30)
+      c.fillStyle = GOLD; c.textAlign = 'left'; c.font = '900 25px NSJ'
+      const inner = { left: card.left + 24, right: card.right - 24, top: card.top + 26, bottom: card.bottom - 30 }
+      c.fillText(`${comma(peak.users)}人`, inner.left + 28, inner.top + 34)
+      c.strokeStyle = 'rgba(215,190,255,0.5)'; c.lineWidth = 2
+      c.beginPath(); c.moveTo(inner.left - 6, inner.bottom); c.lineTo(inner.right + 6, inner.bottom); c.stroke()
+      c.restore()
+      const small = drawChart(c, inner, [1, 93, FULL_MAX], state, { t, width: 5, labels: false, alpha: a })
+      c.save(); c.globalAlpha = a; c.strokeStyle = '#fff'; c.lineWidth = 3
+      const l = small.X(Math.max(1, view[0])), rr = small.X(Math.min(93, view[1]))
+      c.strokeRect(l - 7, inner.bottom - 15, rr - l + 14, 26)
+      c.restore()
+    }
+
+    // Whole period
+    show('summary', summary ? 1 : 0)
+    if (summary) {
+      const s = t - S.summary
+      const step = (id, at) => { $(id).style.opacity = clamp((s - at) / 0.08); $(id).style.transform = `scale(${pop(s, at, 0.8)})` }
+      step('from', 0); step('arrow', 0.4); step('to', 0.7); step('ratio', 1.3)
+      const a = ramp(s, 0.45, 0.75)
+      c.save(); c.globalAlpha = a; c.font = '900 34px NSJ'; c.textBaseline = 'middle'
+      c.fillStyle = GOLD; c.textAlign = 'left'; c.fillText(peak.date, map.X(peak.day) + 40, map.Y(peak.users) + 4)
+      const last = points.at(-1)
+      c.fillStyle = '#ff8b98'; c.textAlign = 'right'; c.fillText(last.date, map.X(last.day) + 20, map.Y(last.users) - 62)
+      c.restore()
+    }
+
+    // Peak: flash and sparkles
+    if (t >= land && t < land + 0.5) { fx.fillStyle = `rgba(255,236,170,${0.6 * Math.exp(-(t - land) * 9)})`; fx.fillRect(0, 0, 1080, 1920) }
+    if (t < S.headline) { burst(sparks, t - land, 540, 600); burst(sparks, t - land - 0.55, map.X(peak.day), map.Y(peak.users), 0.8) }
+
+    // Real headline on X
+    const news = t >= S.headline - 1e-6 && t < S.crash - 1e-6
+    show('headline', news ? clamp((t - S.headline + 0.04) / 0.1) : 0)
+    if (news) {
+      const s = t - S.headline
+      $('newsRays').style.transform = `rotate(${t * 16}deg)`
+      $('x').style.transform = `scale(${pop(s, 0, 0.6)})`
+      $('news').style.transform = `scale(${pop(s, 0.03, 0.75) * (1 + 0.012 * s)})`
+      const [second, firstRow] = document.querySelectorAll('.shot')
+      firstRow.style.opacity = 1
+      second.style.opacity = clamp((s - 0.35) / 0.06)
+      second.style.transform = `scale(${1 + 0.35 * (1 - clamp((s - 0.35) / 0.14)) ** 2})`
+      $('line').style.transform = `scaleX(${ramp(s, 0.6, 0.9)})`
+      burst(newsSparks, s - 0.4, 540, 950)
+    }
+  }
+</script>
