@@ -16,16 +16,14 @@
 //   outro       closing screen; "cards" are the frames of the gameplay scene shown on it
 //   variants    closing words per platform; one video each, dopagaki-short-<number>-<variant>.mp4
 // Before rendering, the days are checked against the dates; afterwards, every figure on screen against the points.
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DIR, FPS, GAME_WIDTH, TV709, VIDEO, ffmpeg, layoutFilter, probe } from './build.mjs'
+import { DIR, FPS, GAME_WIDTH, ffmpeg, layoutFilter, probe } from './build.mjs'
 import { synth } from './data-sound.mjs'
-
-const WORKERS = 3 // browsers rendering side by side
+import { WORKERS, renderShort } from './render.mjs'
 
 const [jobFile, flag, stillDir, ...stillTimes] = process.argv.slice(2)
 if (!jobFile) {
@@ -88,31 +86,14 @@ async function build(locale, job) {
     }
     return
   }
-  const total = Math.round(job.scenes.end * FPS)
-  const dir = join(tmp, locale)
-  mkdirSync(dir)
-  const shown = []
-  const png = (frame) => `${String(frame).padStart(4, '0')}.png`
-  // Everything up to the closing screen is the same picture in every variant, so it is rendered once.
+  // Without variants there is one video per language.
   const variants = Object.keys(job.variants ?? {})
-  const shared = variants.length ? Math.round(job.scenes.outro * FPS) : total
-  const work = Array.from({ length: shared }, (_, frame) => ({ frame, dir }))
-  for (const variant of variants) {
-    mkdirSync(join(dir, variant))
-    for (let f = 0; f < shared; f++) symlinkSync(join(dir, png(f)), join(dir, variant, png(f)))
-    for (let frame = shared; frame < total; frame++) work.push({ frame, dir: join(dir, variant), variant })
-  }
-  let next = 0
-  await Promise.all(browsers.map(async (browser) => {
-    const page = await openPage(props, browser)
-    while (next < work.length) {
-      const { frame, dir: folder, variant } = work[next++]
-      if (variant) await page.evaluate((lines) => window.setVariant(lines), job.variants[variant])
-      shown[frame] = await page.evaluate(async (t) => { await window.renderAt(t); return window.readAt(t) }, frame / FPS)
-      await page.screenshot({ path: join(folder, png(frame)) })
-    }
-    await page.close()
-  }))
+  const suffix = variants.length ? '' : `-${locale}`
+  const { shown, finish } = await renderShort({
+    browsers, openPage: (browser) => openPage(props, browser), dir: join(tmp, locale), seconds: job.scenes.end, outro: job.scenes.outro, variants: job.variants,
+    thumbnail: join(outDir, `dopagaki-thumbnail-${name}${suffix}.png`), sound: synth(job),
+    outputs: Object.fromEntries((variants.length ? variants : [locale]).map((v) => [v, join(outDir, `dopagaki-short-${name}-${v}.mp4`)])),
+  })
 
   // Every frame of a finished count shows exactly the measured figure, and the chart's tip sits on it.
   job.points.forEach((p, i) => {
@@ -127,20 +108,7 @@ async function build(locale, job) {
     console.log(`${String(p.day).padStart(2)}日目 ${p.date} ${p.users.toLocaleString('en-US')}人: ${((to - from) / FPS).toFixed(2)}s still`)
   })
 
-  const suffix = variants.length ? '' : `-${locale}`
-  copyFileSync(join(dir, '0000.png'), join(outDir, `dopagaki-thumbnail-${name}${suffix}.png`))
-  const sound = join(tmp, `${locale}.wav`)
-  writeFileSync(sound, synth(job))
-  await Promise.all((variants.length ? variants : ['']).map((variant) => encode(join(dir, variant), sound, `${name}-${variant || locale}`, total, job)))
-}
-
-async function encode(dir, sound, title, total, job) {
-  const output = join(outDir, `dopagaki-short-${title}.mp4`)
-  await ffmpeg('-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-i', sound, '-vf', `scale=${TV709},format=yuv420p,setsar=1`,
-    ...VIDEO, '-crf', '14', '-c:a', 'aac', '-b:a', '192k', '-t', String(job.scenes.end), '-movflags', '+faststart', output)
-  const frames = Number(execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', output]))
-  if (frames !== total) throw new Error(`${frames} frames instead of ${total}`)
-  console.log(output)
+  await finish()
 }
 
 try {

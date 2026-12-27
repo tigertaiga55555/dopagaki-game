@@ -1,0 +1,230 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<link rel="stylesheet" href="ad.css" />
+<style>
+  /* Short about the 1 vs 1 mode: opening, real match with a score bar, the empty matchmaking, a bright request, closing screen. */
+  #stage, #hook, #outro { background: inherit; }
+  #card { border-radius: 52px; }
+  #play { position: absolute; left: 0; }
+  #demo { position: absolute; left: 0; right: 0; margin: auto; width: fit-content; padding: 7px 24px 11px; border-radius: 30px; font-size: 32px; background: rgba(255, 255, 255, 0.92); color: #2a0a55; }
+  .plain { color: #fff; }
+  .shortage { color: #ff2f45; }
+  #dim { background: #000; }
+  #score { top: 146px; width: 860px; height: 146px; display: grid; grid-template-columns: 1fr 96px 1fr; align-items: center; }
+  .side { height: 146px; display: flex; align-items: center; gap: 16px; padding: 0 22px; border-radius: 40px 0 0 40px; background: linear-gradient(90deg, #7a2cff, #5a1fd0); box-shadow: 0 0 40px rgba(140, 80, 255, 0.55); }
+  .side + div + .side { flex-direction: row-reverse; border-radius: 0 40px 40px 0; background: linear-gradient(270deg, #e0203f, #a8123a); box-shadow: 0 0 40px rgba(255, 50, 90, 0.5); }
+  .side img { width: 88px; height: 88px; border-radius: 50%; box-shadow: 0 0 0 4px #fff; }
+  .side div { flex: 1; font-size: 36px; }
+  .side b { display: block; margin-top: 4px; font-size: 84px; letter-spacing: -0.02em; }
+  .side b small { font-size: 46px; margin-left: 4px; }
+  #versus { height: 146px; display: grid; place-items: center; font-size: 50px; background: #fff; color: #170a35; }
+  #tug { top: 302px; width: 860px; height: 14px; border-radius: 7px; background: #e0203f; overflow: hidden; }
+  #tug i { position: absolute; left: 0; top: 0; bottom: 0; background: #8d4dff; }
+  #clock { top: 214px; } #clock div { font-size: 56px; color: #cfc4e6; } #clock b { display: block; margin-top: 14px; font-size: 210px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } #clock b small { font-size: 92px; margin-left: 12px; }
+  #speed { top: 510px; width: fit-content; display: flex; align-items: center; gap: 14px; padding: 9px 30px 13px; border-radius: 34px; font-size: 42px; background: rgba(255, 255, 255, 0.16); }
+  #hook .screen { width: 390px; height: 800px; border-radius: 50px; }
+  #hook .screen { top: 1060px; }
+  #hook .screen u { position: absolute; inset: 0; }
+  #hook #center { width: 420px; height: 862px; top: 1040px; }
+  #hook .screen > i { border-width: 7px; }
+  #white { top: 236px; font-size: 200px; } #red { top: 490px; font-size: 224px; }
+  #duel { top: 838px; width: 700px; height: 236px; }
+  #duel img { position: absolute; top: 18px; width: 200px; height: 200px; border-radius: 50%; }
+  #you { left: 0; box-shadow: 0 0 0 8px #a86bff, 0 0 70px rgba(150, 80, 255, 0.95); } #rival { right: 0; box-shadow: 0 0 0 8px #ff4a5e, 0 0 70px rgba(255, 60, 90, 0.95); }
+  #vs { position: absolute; left: -14px; right: 0; top: 22px; font-size: 180px; font-style: italic; letter-spacing: -0.03em; color: #fff; -webkit-text-stroke: 26px #5a0012; paint-order: stroke fill; filter: drop-shadow(0 0 40px rgba(255, 60, 90, 0.9)); }
+</style>
+<div id="hook" class="scene">
+  <div id="hookRays" class="rays" style="top: -230px"></div>
+  <div class="screen" id="left"><img /><i></i></div>
+  <div class="screen" id="right"><img /><i></i></div>
+  <div class="screen" id="center"><img /><i></i></div>
+  <div id="duel"><img id="you" class="you" /><img id="rival" class="rival" /><div id="vs">VS</div></div>
+  <div id="white" class="white"></div><div id="red" class="red"></div>
+</div>
+<div id="stage" class="scene">
+  <div id="stageRays" class="rays" style="top: 40px"></div>
+  <canvas id="sparks" width="1080" height="1920"></canvas>
+  <div id="score">
+    <div class="side"><img class="you" /><div><span></span><b id="mine"></b></div></div><div id="versus">VS</div>
+    <div class="side"><img class="rival" /><div><span></span><b id="theirs"></b></div></div>
+  </div>
+  <div id="tug"><i></i></div>
+  <div id="clock"><div></div><b><span></span><small></small></b></div>
+  <div id="speed"><svg width="50" height="36" viewBox="0 0 50 36" fill="#fff"><path d="M0 0 24 18 0 36zM25 0 49 18 25 36z" /></svg><span></span></div>
+  <div id="card" class="screen"><img id="play" /><div id="demo"></div><div id="tap"></div><i></i></div>
+  <img id="appIcon" class="icon" style="width: 300px; height: 300px; border-radius: 68px; box-shadow: 0 0 0 7px #fff, 0 26px 80px rgba(40, 0, 90, 0.75)" />
+</div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="dim" class="scene"></div>
+<div id="captions"></div>
+<script src="theme.js"></script>
+<script src="ad.js"></script>
+<script>
+  let job, S, cards
+  const FRAME = { width: 800 } // clip pictures are this wide
+
+  window.setup = async (c) => {
+    job = c; S = c.scenes
+    await loadFonts()
+    for (const side of ['left', 'center', 'right']) document.querySelector(`#${side} img`).src = c.stills[side]
+    for (const who of ['you', 'rival']) document.querySelectorAll('.' + who).forEach((el) => { el.src = c.avatars[who] })
+    ;['white', 'red'].forEach((id, i) => { $(id).textContent = c.title[i]; centre($(id)) })
+    const [mine, theirs] = document.querySelectorAll('.side span')
+    mine.textContent = c.labels.you; theirs.textContent = c.labels.rival
+    $('demo').textContent = c.labels.demo
+    document.querySelector('#clock div').textContent = c.labels.waited
+    document.querySelector('#clock small').textContent = c.labels.seconds
+    document.querySelector('#speed span').textContent = c.labels.speed
+    $('appIcon').src = c.icon
+    setupCaptions(c.captions)
+    setupOutro({ app: c.app, icon: c.icon, ...c.outro }, [c.stills.cardLeft, c.stills.cardRight])
+    window.setVariant(Object.values(c.variants)[0])
+    await Promise.all([...document.images].filter((i) => i.src).map((i) => i.decode()))
+  }
+  // Centres the visible glyphs: the blank half of a closing "、" or "。" is ignored.
+  function centre(el) {
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = `900 ${getComputedStyle(el).fontSize} NSJ`
+    const m = pen.measureText(el.textContent)
+    const shift = (m.width + m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2
+    el.style.left = shift - 200 + 'px'; el.style.right = -shift - 200 + 'px' // wider than the picture, so that long lines stay centred
+  }
+
+  // Cut and clip frame shown at frame n of a scene.
+  const cutAt = (cuts, n) => { let i = 0; while (i < cuts.length - 1 && n >= cuts[i].frames.length) n -= cuts[i++].frames.length; n = Math.min(n, cuts[i].frames.length - 1); return { cut: cuts[i], index: i, n, frame: cuts[i].frames[n] } }
+  const scoreAt = (who, frame) => job.scores[who].findLast(([f]) => f <= frame) ?? job.scores[who][0]
+
+  // Puts a clip frame into the card: the card shows the picture from "crop" (share of its height) downwards.
+  async function showFrame({ cut, n, frame }, { top, width, height, crop, demo = 0 }) {
+    const k = width / FRAME.width
+    Object.assign($('card').style, { top: top + 'px', width: width + 'px', height: height + 'px' })
+    $('play').src = cut.images[n]
+    await $('play').decode()
+    const offset = crop * $('play').naturalHeight * k
+    Object.assign($('play').style, { width: width + 'px', top: -offset + 'px' })
+    $('demo').style.display = demo ? '' : 'none'
+    $('demo').style.top = demo + 'px'
+    const place = ([x, y]) => [x * k, y * k - offset]
+    const at = cut.quick ? place(cut.at) : cut.at?.map((p) => (p.path ? { ...p, path: p.path.map(place) } : place(p)))
+    renderTap({ taps: cut.taps ?? [], at, quick: cut.quick }, frame)
+  }
+
+  const now = {} // what readAt() reports
+  window.readAt = () => ({ ...now })
+
+  window.renderAt = async (t) => {
+    t += 1e-6
+    const show = (id, opacity) => { $(id).style.display = opacity > 0 ? '' : 'none'; $(id).style.opacity = opacity }
+    for (const key of Object.keys(now)) delete now[key]
+    const fx = $('fx').getContext('2d'), sparks = $('sparks').getContext('2d')
+    fx.clearRect(0, 0, 1080, 1920); sparks.clearRect(0, 0, 1080, 1920)
+    const flash = (amount, colour = '255,255,255') => { if (amount > 0.005) { fx.fillStyle = `rgba(${colour},${amount})`; fx.fillRect(0, 0, 1080, 1920) } }
+    renderCaptions(t, (t >= S.battle && t < S.problem) || (t >= S.call && t < S.outro))
+
+    const hook = t < S.intro
+    show('hook', hook ? 1 : 0)
+    show('stage', !hook && t < S.outro ? 1 : 0)
+    show('outro', t >= S.outro ? 1 : 0)
+    show('dim', 0)
+    if (hook) {
+      // The first picture is the thumbnail itself; then the two sides clash and the red line lands once more.
+      const beat = Math.max(0, Math.sin(t * Math.PI * 2))
+      const leave = clamp((t - S.intro + 0.2) / 0.2)
+      const clash = t - 0.5, land = t - 1
+      $('hook').style.transform = `scale(${1 + 0.22 * leave ** 2})`
+      $('hookRays').style.transform = `rotate(${t * 14}deg)`
+      const drift = 14 * t
+      $('left').style.transform = `translate(${-345 - drift}px, 34px) rotate(-8deg)`
+      $('right').style.transform = `translate(${345 + drift}px, 34px) rotate(8deg)`
+      $('center').style.transform = `translateY(${-6 * beat}px)`
+      const back = 46 * Math.sin(Math.PI * clamp(t / 0.5)) - (clash > 0 ? 30 * Math.exp(-clash * 7) * Math.cos(clash * 22) : 0)
+      $('you').style.transform = `translateX(${-back}px)`
+      $('rival').style.transform = `translateX(${back}px)`
+      $('vs').style.transform = `scale(${1 + (clash > 0 ? 0.35 * Math.exp(-clash * 8) : 0) + 0.03 * beat})`
+      const hit = land > 0 ? Math.exp(-land * 7) : 0
+      $('red').style.transform = `translate(${10 * hit * Math.sin(land * 80)}px, ${8 * hit * Math.cos(land * 67)}px) scale(${1 + 0.06 * hit})`
+      if (clash > 0) { flash(0.3 * Math.exp(-clash * 14)) }
+      flash(0.9 * leave ** 3)
+      return
+    }
+    if (t >= S.outro) {
+      renderOutro(t - S.outro, t)
+      flash(0.8 * Math.exp(-(t - S.outro) * 14))
+      return
+    }
+
+    const n = (from) => Math.floor((t - from) * job.fps + 0.01)
+    const stage = $('stage')
+    stage.className = t >= S.call ? 'scene bright' : 'scene'
+    stage.style.filter = ''
+    const battle = t >= S.battle && t < S.wait
+    for (const id of ['score', 'tug']) show(id, battle ? 1 : 0)
+    for (const id of ['clock', 'speed', 'appIcon']) show(id, 0)
+    show('stageRays', t < S.problem ? 0.55 : t >= S.call ? 1 : 0)
+    $('stageRays').style.transform = `rotate(${t * (t >= S.call ? 26 : 12)}deg)`
+    $('card').style.display = ''
+    $('card').style.transform = ''
+
+    if (t < S.battle) {
+      const at = cutAt(job.intro, n(S.intro))
+      Object.assign(now, { scene: 'intro', frame: at.frame })
+      await showFrame(at, { top: 736, width: 900, height: 716, crop: 0.238, demo: at.index > 1 ? 24 : 0 })
+      const s = t - S.intro
+      $('card').style.transform = `translateY(${260 * (1 - clamp(s / 0.25)) ** 3}px) scale(${1 + 0.06 * Math.exp((-at.n / job.fps) * 11)})`
+      flash(at.index ? 0.3 * (1 - at.n / 4) : 0.8 * Math.exp(-s * 14))
+      return
+    }
+    if (battle) {
+      const at = cutAt(job.battle, n(S.battle))
+      const mine = scoreAt('you', at.frame), theirs = scoreAt('rival', at.frame)
+      Object.assign(now, { scene: t < S.problem ? 'battle' : 'problem', frame: at.frame, you: mine[1], rival: theirs[1] })
+      await showFrame(at, { top: 336, width: 800, height: 1330, crop: 0.008, demo: 34 })
+      for (const [id, value, other] of [['mine', mine, theirs], ['theirs', theirs, mine]]) {
+        $(id).innerHTML = `${value[1]}<small>%</small>`
+        $(id).style.color = value[1] > other[1] ? '#ffe14a' : '#fff'
+        const since = at.frame - value[0]
+        $(id).style.transform = `scale(${1 + (since < 8 && value[1] ? 0.16 * Math.exp(-since * 0.45) : 0)})`
+      }
+      const sum = mine[1] + theirs[1]
+      document.querySelector('#tug i').style.width = (sum ? (mine[1] / sum) * 100 : 50) + '%'
+      const last = at.index === job.battle.length - 1
+      let shake = 0
+      for (const miss of job.misses) { const since = at.frame - miss; if (since >= 0 && since < 14) shake = 16 * Math.exp(-since * 0.25) * Math.sin(since * 2.4) }
+      $('card').style.transform = `translateX(${shake}px) scale(${1 + 0.05 * Math.exp((-at.n / job.fps) * 11)})`
+      if (last) burst(sparks, at.n / job.fps, 540, 700)
+      if (t < S.problem) { flash(!at.index ? 0.5 * (1 - at.n / 6) : last ? 0.55 * (1 - at.n / 8) : 0.25 * (1 - at.n / 4)); return }
+      // The music has stopped: the picture freezes, loses its colour and goes dark.
+      sparks.clearRect(0, 0, 1080, 1920)
+      const s = t - S.problem
+      stage.style.filter = `grayscale(${clamp(s / 0.12)})`
+      show('dim', 0.35 * clamp(s / 0.12) + 0.65 * ramp(s, 0.18, 0.45))
+      return
+    }
+    if (t < S.call) {
+      const at = cutAt(job.wait, n(S.wait))
+      const waited = Math.max(0, Math.floor((at.frame - job.waitFrom) / job.fps))
+      Object.assign(now, { scene: 'wait', frame: at.frame, waited })
+      if (t >= S.shortage) { show('dim', 1); return }
+      await showFrame(at, { top: 640, width: 900, height: 836, crop: 0.268 })
+      const found = at.frame >= job.waitTo
+      show('clock', at.frame >= job.waitFrom && !found ? 1 : 0)
+      show('speed', at.frame >= job.waitFrom && !found ? 1 : 0)
+      document.querySelector('#clock span').textContent = waited
+      $('speed').querySelector('svg').style.opacity = n(S.wait) % 10 < 6 ? 1 : 0.4
+      return
+    }
+    const at = cutAt(job.call, n(S.call))
+    Object.assign(now, { scene: 'call', frame: at.frame })
+    const second = clamp((t - S.install) / 0.2), move = 1 - (1 - second) ** 3
+    await showFrame(at, { top: mix(520, 752, move), width: mix(660, 550, move), height: mix(1060, 900, move), crop: 0.008, demo: mix(28, 22, move) })
+    const s = t - S.call
+    $('card').style.transform = `translate(${mix(0, 130, move)}px, ${200 * (1 - clamp(s / 0.27)) ** 3}px) rotate(${3 * move}deg) scale(${1 + 0.05 * Math.exp((-at.n / job.fps) * 11)})`
+    const i = t - S.install
+    show('appIcon', i >= 0.12 ? clamp((i - 0.12) / 0.06) : 0)
+    $('appIcon').style.top = '1010px'
+    $('appIcon').style.transform = `translateX(-270px) rotate(-7deg) scale(${pop(i, 0.12, 0.4) * (1 + 0.035 * Math.max(0, Math.sin((i * Math.PI * 2) / 0.9)))})`
+    if (i >= 0.12) burst(sparks, i - 0.12, 270, 1160, 0.9)
+    flash(Math.max(0.85 * Math.exp(-s * 9), at.index && at.n < 4 ? 0.28 * (1 - at.n / 4) : 0))
+  }
+</script>
