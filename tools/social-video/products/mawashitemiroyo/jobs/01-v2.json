@@ -1,0 +1,66 @@
+{
+  "ja": {
+    "clip": "clips/01-play.mp4",
+    "kicker": "三塁コーチャー判断ゲーム",
+    "title": ["じゃあお前が", "回してみろよ。"],
+    "shouts": ["今のは止めろよ！", "なんで回した！？"],
+    "query": "じゃあお前が回してみろよ",
+    "outro": { "search": "Safariで検索！", "free": "無料・アプリ不要" },
+    "variants": {
+      "ig-tiktok": ["いいねとフォローで", "応援お願いします！"],
+      "youtube": ["チャンネル登録と高評価で", "応援お願いします！"]
+    },
+    "areas": { "title": [0, 262, 628, 890], "field": [8, 380, 612, 546], "strip": [8, 1108, 612, 168], "answer": [16, 20, 596, 352], "rank": [0, 246, 628, 400] },
+    "ads": [
+      [0, 188, [0, 0, 628, 250]], [100, 188, [0, 1030, 628, 250]],
+      [507, 572, [0, 1090, 628, 190]], [1210, 1274, [0, 1090, 628, 190]], [1669, 1713, [0, 1090, 628, 190]], [2120, 2140, [0, 1090, 628, 190]], [2660, 2700, [0, 1090, 628, 190]], [3040, 3112, [0, 1090, 628, 190]],
+      [3113, 3145, [0, 0, 628, 230]], [3113, 3145, [0, 1090, 628, 190]], [3146, 3256, [0, 0, 628, 1280]]
+    ],
+    "cuts": [
+      { "id": "hook", "scene": "hook", "count": 60 },
+      { "id": "shout", "scene": "shout", "count": 78, "at": [3, 26], "turn": 46,
+        "captions": [{ "after": 50, "top": 780, "lines": [[["と、", 110]], [["思ったことがある方へ。", 88]]] }] },
+      { "id": "title", "scene": "title", "from": 50, "count": 48, "taps": [44], "at": [[314, 1066]],
+        "captions": [{ "after": 0, "top": 150, "lines": [[["今日から、あなたが", 96]], [["三塁コーチャー。", 122, "gold"]]] }] },
+
+      { "id": "q1", "scene": "play", "from": 238, "count": 96, "jump": true, "state": "9回表  2死二塁", "ball": 239,
+        "captions": [{ "after": 0, "for": 94, "top": 236, "lines": [[["本塁へ ", 74], ["回すか", 90, "go"], ["、", 74], ["止めるか", 90, "red"]]] }] },
+      { "id": "q1hold", "scene": "play", "from": 334, "count": 48, "last": 372, "hold": true, "state": "9回表  2死二塁", "taps": [48], "at": [[160, 1186]],
+        "captions": [{ "after": 0, "top": 226, "lines": [[["あなたなら？", 138, "gold"]]] }] },
+      { "id": "q1go", "scene": "play", "from": 373, "count": 164, "last": 506, "state": "9回表  2死二塁", "close": [425, 466], "stamp": 486, "throw": 402, "popAt": 134, "pop": 530,
+        "captions": [
+          { "after": 0, "for": 40, "top": 218, "lines": [[["GO！", 160, "go"]]] },
+          { "after": 42, "for": 68, "top": 226, "lines": [[["行けーー！", 142]]] },
+          { "after": 114, "for": 20, "top": 226, "lines": [[["アウト。", 142, "red"]]] },
+          { "after": 136, "top": 268, "lines": [[["……難しい。", 132]]] }] },
+
+      { "id": "q3", "scene": "play", "from": 1400, "count": 54, "jump": true, "state": "3回表  1死満塁", "ball": 1400,
+        "captions": [{ "after": 0, "top": 226, "lines": [[["次は、ライトフライ。", 100]]] }] },
+      { "id": "q3hold", "scene": "play", "from": 1454, "count": 33, "last": 1486, "hold": true, "state": "3回表  1死満塁", "taps": [33], "at": [[160, 1186]],
+        "captions": [{ "after": 0, "top": 226, "lines": [[["あなたなら？", 138, "gold"]]] }] },
+      { "id": "q3go", "scene": "play", "from": 1500, "count": 164, "last": 1634, "state": "3回表  1死満塁", "close": [1540, 1588], "stamp": 1604, "throw": 1512, "cheer": true, "popAt": 134, "pop": 1690,
+        "captions": [
+          { "after": 0, "for": 30, "top": 218, "lines": [[["GO！", 160, "go"]]] },
+          { "after": 32, "for": 70, "top": 226, "lines": [[["今度こそ…！", 128]]] },
+          { "after": 105, "for": 29, "top": 226, "lines": [[["セーフ！！", 146, "gold"]]] },
+          { "after": 136, "top": 268, "lines": [[["気持ちいい！", 138, "gold"]]] }] },
+
+      { "id": "fact1", "scene": "plain", "from": 1126, "count": 24, "jump": true,
+        "captions": [
+          { "after": 0, "for": 72, "top": 176, "lines": [[["全部、実際にあった", 104]], [["プロ野球のプレー。", 108, "gold"]]] },
+          { "after": 24, "for": 48, "top": 1420, "lines": [[["2026年の ", 66], ["厳選100問", 112]]] }] },
+      { "id": "fact2", "scene": "plain", "from": 1931, "count": 24, "jump": true },
+      { "id": "fact3", "scene": "plain", "from": 2940, "count": 24, "jump": true },
+      { "id": "rank", "scene": "rank", "from": 3128, "count": 48, "last": 3140,
+        "captions": [{ "after": 0, "top": 330, "lines": [[["正解数で", 100]], [["称号が決まる。", 118, "gold"]]] }] },
+
+      { "id": "q5", "scene": "play", "from": 2366, "count": 45, "jump": true, "state": "4回表  2死一塁",
+        "captions": [{ "after": 0, "top": 226, "lines": [[["では、最後の1問。", 108]]] }] },
+      { "id": "q5hold", "scene": "play", "from": 2411, "count": 66, "hold": true,
+        "captions": [
+          { "after": 0, "top": 128, "lines": [[["回す？", 122, "go"], [" 止める？", 122, "red"]]] },
+          { "after": 14, "top": 288, "lines": [[["答えはコメントで", 74]]] }] },
+      { "id": "outro", "scene": "outro", "count": 144 }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 // Sound of the coach shorts. The game itself has none, so everything here is made for the video: a crowd, bat and glove, drums and brass.
 import { RATE, TAU, brightLoop, closing, createKit, hz, noise, wavFile } from '../../shared/sound-kit.mjs'
 
-export function synth({ cuts, seconds, fps }) {
+export function synth({ cuts, seconds, fps, query }) {
   const kit = createKit(seconds)
   const { length, bus, add, pluck, bell, kick, boom, clap, hat, riser, chord, reverb } = kit
   const show = bus(), bright = bus()
@@ -88,7 +88,8 @@ export function synth({ cuts, seconds, fps }) {
   brightLoop(kit, bright, { from: start('fact1'), beat: 0.4, outro: start('q5'), end: start('q5') + 1.5 })
   const last = { from: start('outro'), beat: 0.45, outro: start('outro'), end: seconds }
   brightLoop(kit, bright, last); closing(kit, bright, last)
-  for (const [d, n] of [[0.15, 74], [0.25, 69], [1.3, 86]]) pluck(bright, start('outro') + d, n, 0.12)
+  for (const [d, n] of [[0.15, 74], [0.25, 69], [query ? 1.85 : 1.3, 86]]) pluck(bright, start('outro') + d, n, 0.12)
+  if (query) for (let i = 1; i <= query.length; i++) add(show, start('outro') + 0.55 + (0.65 * i) / query.length, 0.03, 0.3, (t) => noise() * Math.exp(-t * 260) + 0.6 * Math.sin(TAU * 1900 * t) * Math.exp(-t * 200), { send: 0.05 }) // keys
 
   const music = (t) => (t < start('q5') ? 1 : t < start('outro') - 0.24 ? Math.max(0, 1 - (t - start('q5')) / 0.15) : 1)
   const stereo = [0, 1].map((side) => {
@@ -101,5 +102,5 @@ export function synth({ cuts, seconds, fps }) {
       return soft * Math.min(1, (seconds - t) / 0.5)
     })
   })
-  return wavFile(stereo, 0.66)
+  return wavFile(stereo, 0.63)
 }

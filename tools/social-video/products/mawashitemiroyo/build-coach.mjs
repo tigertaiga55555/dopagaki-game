@@ -10,6 +10,7 @@
 //               "taps"/"at" touch marks (see renderTap in shared/ad.js), "stamp" frame of OUT!/SAFE!, "close" frames between which the
 //               picture moves in on home plate, "pop"/"popAt" frame of the answer and when it appears, "ball"/"throw" frames for the sound
 //   captions    inside a cut, in frames from its start: "after", "for" (to the end of the cut if omitted); lines as in shared/ad.js
+//   query       words typed into the search bar of the closing screen; or "address", a web address shown there instead
 //   variants    closing words per platform
 // Output (30 fps): out/<number>/mawashitemiroyo-short-<number>-<variant>.mp4 and -thumbnail.png
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
