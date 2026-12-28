@@ -1,10 +1,10 @@
-// Moving parts shared by the advertising shorts (data.html, battle.html); needs theme.js and an empty #captions.
+// Moving parts shared by the advertising shorts of every product; needs theme.js and an empty #captions. window.SPARKS (four colours) recolours the burst.
 const mix = (a, b, p) => a + (b - a) * p
 const smooth = (p) => p * p * (3 - 2 * p)
 const ramp = (t, from, to) => smooth(clamp((t - from) / (to - from)))
 
 const random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647 })()
-const particles = Array.from({ length: 130 }, () => ({ a: random() * Math.PI * 2, v: 350 + 1250 * random(), r: 4 + 9 * random(), life: 0.9 + 1.4 * random(), c: ['#ffd84a', '#fff3b0', '#ff9d2e', '#e25cff'][Math.floor(random() * 4)], spin: random() * 9 }))
+const particles = Array.from({ length: 130 }, () => ({ a: random() * Math.PI * 2, v: 350 + 1250 * random(), r: 4 + 9 * random(), life: 0.9 + 1.4 * random(), c: (window.SPARKS ?? ['#ffd84a', '#fff3b0', '#ff9d2e', '#e25cff'])[Math.floor(random() * 4)], spin: random() * 9 }))
 function burst(c, t, x, y, amount = 1) {
   if (t < 0 || t > 2.3) return
   for (const p of particles) {

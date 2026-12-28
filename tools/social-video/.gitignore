@@ -1,3 +1,4 @@
-clips/
-out/*
-!out/outro-*.mp4
+# Recordings and finished videos stay on this machine; only the reusable closing clips of ドパガキゲーム are kept.
+products/*/clips/
+products/*/out/*
+!products/dopagaki/out/outro-*.mp4

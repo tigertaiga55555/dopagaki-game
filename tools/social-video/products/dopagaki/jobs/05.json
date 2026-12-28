@@ -2,7 +2,7 @@
   "ja": {
     "title": { "small": "Xで大流行したゲームの", "big": ["バズの", "寿命。"] },
     "screens": { "clip": "clips/04-ja.mp4", "center": 6, "left": 160, "right": 943 },
-    "icon": "../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+    "icon": "../../../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
     "app": "ドパガキゲーム",
     "metric": "1日のユーザー数",
     "source": "Google Analytics／Web版・一部日付抜粋",

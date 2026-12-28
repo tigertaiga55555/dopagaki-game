@@ -1,7 +1,7 @@
 {
   "ja": {
     "title": ["世界対戦、", "人手不足。"],
-    "icon": "../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+    "icon": "../../../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
     "app": "ドパガキゲーム",
     "labels": { "you": "あなた", "rival": "ライバル", "demo": "デモプレイ", "waited": "待ち時間", "seconds": "秒", "speed": "早送り" },
     "scenes": { "intro": 2, "battle": 5.4, "problem": 17, "wait": 19.8, "shortage": 23.7, "call": 25.4, "install": 27.3, "outro": 30, "end": 34.8 },

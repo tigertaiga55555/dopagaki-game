@@ -19,7 +19,7 @@
       { "at": 31.7333, "to": 35.2, "top": 190, "lines": [[["暇つぶしに最適なので", 84]], [["ぜひ遊んでみてください！", 80, "gold"]]] }
     ],
     "screens": { "clip": "clips/04-ja.mp4", "center": 6, "left": 160, "right": 943 },
-    "icon": "../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+    "icon": "../../../../ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
     "app": "ドパガキゲーム",
     "metric": "Web版の1日あたりアクティブユーザー数",
     "source": "Google Analytics／Web版・一部日付抜粋",

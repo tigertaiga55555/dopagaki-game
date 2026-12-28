@@ -1,6 +1,6 @@
 // Builds a short from real daily figures: an animated line chart instead of gameplay. Same look and encoder as build.mjs.
 //
-//   node tools/social-video/build-data.mjs tools/social-video/jobs/<number>.json [--stills <folder> <seconds>...]
+//   node tools/social-video/products/dopagaki/build-data.mjs tools/social-video/products/dopagaki/jobs/<number>.json [--stills <folder> <seconds>...]
 //
 // Job file, one entry per language:
 //   points      the measured figures: { day, date, users, at, count }. "at" is the second at which the figure starts
@@ -21,13 +21,14 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DIR, FPS, GAME_WIDTH, ffmpeg, layoutFilter, probe } from './build.mjs'
+import { WORKERS, renderShort } from '../../shared/render.mjs'
+import { FPS, ffmpeg, probe } from '../../shared/video.mjs'
+import { DIR, GAME_WIDTH, layoutFilter } from './build.mjs'
 import { synth } from './data-sound.mjs'
-import { WORKERS, renderShort } from './render.mjs'
 
 const [jobFile, flag, stillDir, ...stillTimes] = process.argv.slice(2)
 if (!jobFile) {
-  console.error('Usage: node tools/social-video/build-data.mjs tools/social-video/jobs/<name>.json')
+  console.error('Usage: node tools/social-video/products/dopagaki/build-data.mjs tools/social-video/products/dopagaki/jobs/<name>.json')
   process.exit(1)
 }
 const name = basename(jobFile, '.json')

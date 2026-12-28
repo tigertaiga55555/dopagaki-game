@@ -1,0 +1,191 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../../shared/theme.css" />
+<link rel="stylesheet" href="../../shared/ad.css" />
+<link rel="stylesheet" href="look.css" />
+<style>
+  /* Short of the third-base-coach game: opening, the shouts at the TV, real plays with the decision held, closing screen. */
+  #stage, #hook, #outro { background: inherit; }
+  .button { position: absolute; height: 210px; width: 468px; border-radius: 44px; font-size: 128px; font-style: italic; line-height: 196px; }
+  .button.g { background: #16d94f; box-shadow: 0 16px 0 #15803d; } .button.s { background: #ea1236; box-shadow: 0 16px 0 #8f0b22; }
+  #kicker { top: 158px; font-size: 66px; color: #fde047; letter-spacing: 0.06em; }
+  #logo { top: 262px; } #logo div:first-child { font-size: 160px; } #logo div + div { font-size: 148px; }
+  #diamond { top: 660px; width: 1080px; height: 690px; }
+  #ask { top: 876px; font-size: 290px; font-style: italic; left: -30px !important; }
+  #hook .button { top: 1376px; width: 424px; height: 196px; font-size: 116px; line-height: 182px; } #hookGo { left: 104px !important; right: auto !important; margin: 0 !important; } #hookStop { left: 552px !important; right: auto !important; margin: 0 !important; }
+  .shout { position: absolute; width: fit-content; padding: 44px 56px 56px; border-radius: 60px; font-size: 104px; background: #fff; color: #10151c; box-shadow: 0 20px 0 rgba(0, 0, 0, 0.35); }
+  .shout::after { content: ''; position: absolute; bottom: -62px; border: 34px solid transparent; border-top-color: #fff; }
+  #shout0 { top: 420px; left: 70px !important; right: auto !important; margin: 0 !important; } #shout0::after { left: 130px; }
+  #shout1 { top: 760px; right: 60px !important; left: auto !important; margin: 0 !important; } #shout1::after { right: 130px; }
+  #state { top: 128px; width: fit-content; padding: 13px 40px 19px; border-radius: 40px; font-size: 54px; background: #0c1826; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35); }
+  #card img, #strip img, #pop img { position: absolute; left: 0; max-width: none; }
+  #strip { border-radius: 40px; overflow: hidden; background: #072c17; }
+  #pop { border-radius: 44px; overflow: hidden; background: #fff; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+  #outLogo { top: 190px; } #outLogo div:first-child { font-size: 152px; } #outLogo div + div { font-size: 140px; }
+  #outro .button { top: 566px; width: 330px; height: 142px; border-radius: 36px; font-size: 86px; line-height: 132px; }
+  #outGo { left: 190px !important; right: auto !important; margin: 0 !important; } #outStop { left: 560px !important; right: auto !important; margin: 0 !important; }
+  #bar { top: 770px; width: 850px; height: 150px; justify-content: center; } #search { font-size: 78px; } #free { font-size: 60px; }
+</style>
+<div id="hook" class="scene">
+  <div id="hookRays" class="rays" style="top: 150px"></div>
+  <svg id="diamond" viewBox="0 0 1080 800">
+    <path d="M540 40 960 420 540 800 120 420z" fill="#9a4a12" /><path d="M540 170 816 420 540 670 264 420z" fill="#22a94c" />
+    <path d="M540 40 960 420 540 800 120 420z" fill="none" stroke="#fff" stroke-width="10" opacity=".9" />
+    <g fill="#fff"><path d="M540 8 572 40 540 72 508 40z" /><path d="M960 388 992 420 960 452 928 420z" /><path d="M120 388 152 420 120 452 88 420z" /></g>
+    <path id="path" d="M120 420 540 800" fill="none" stroke="#fde047" stroke-width="16" stroke-dasharray="34 26" />
+    <circle id="runner" r="46" fill="#dc2626" stroke="#fff" stroke-width="12" />
+  </svg>
+  <div id="ask" class="gold">?</div>
+  <div id="kicker"></div><div id="logo" class="logo"><div></div><div></div></div>
+  <div id="hookGo" class="button g">GO!</div><div id="hookStop" class="button s">STOP!</div>
+</div>
+<div id="stage" class="scene">
+  <div id="stageRays" class="rays" style="top: 40px"></div>
+  <canvas id="sparks" width="1080" height="1920"></canvas>
+  <div id="shout0" class="shout"></div><div id="shout1" class="shout"></div>
+  <div id="state"></div>
+  <div id="card" class="screen"><img id="play" /><i></i><div id="tap"></div></div>
+  <div id="strip"><img id="buttons" /></div>
+  <div id="shade" class="scene" style="background: #02140a"></div>
+  <div id="pop"><img id="answer" /></div>
+</div>
+<div id="outro" class="scene bright">
+  <div id="outRays" class="rays" style="top: -400px"></div><canvas id="outSparks" width="1080" height="1920"></canvas>
+  <div id="outLogo" class="logo"><div></div><div></div></div>
+  <div id="outGo" class="button g">GO!</div><div id="outStop" class="button s">STOP!</div>
+  <div id="bar"><span id="typed"></span></div><div id="search" style="color: #fde047"></div><div id="free"></div><div id="cta"></div>
+</div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="captions"></div>
+<script>window.SPARKS = ['#fde047', '#fff', '#3df07c', '#ff9d2e']</script>
+<script src="../../shared/theme.js"></script>
+<script src="../../shared/ad.js"></script>
+<script>
+  let job
+  // Parts of the recording (628 px wide) that are shown; nothing else ever reaches the picture, so the advertising slots cannot.
+  let AREAS
+  window.setup = async (c) => {
+    job = c; AREAS = c.areas
+    await loadFonts()
+    for (const id of ['logo', 'outLogo']) c.title.forEach((text, i) => { $(id).children[i].textContent = text })
+    $('logo').children[1].style.transform = $('outLogo').children[1].style.transform = 'translateX(26px)' // the closing "。" is mostly blank
+    $('kicker').textContent = c.kicker
+    c.shouts.forEach((text, i) => { $('shout' + i).textContent = text })
+    $('typed').textContent = c.address; $('typed').style.fontSize = fitSize(c.address, 770, 110) + 'px'
+    $('search').textContent = c.outro.search; $('free').textContent = c.outro.free
+    setupCaptions(c.captions)
+    window.setVariant(Object.values(c.variants)[0])
+  }
+  // Shows one area of a recording frame in a box; "zoom" enlarges around a point of the recording.
+  async function place(img, box, area, src, { top, width, zoom = 1, at = [0, 0] }) {
+    const [x, y, w, h] = AREAS[area], k = width / w
+    Object.assign($(box).style, { top: top + 'px', width: width + 'px', height: h * k + 'px', display: '' })
+    if ($(img).src !== src) { $(img).src = src; await $(img).decode() }
+    const px = (at[0] - x) * k, py = (at[1] - y) * k // stays in place while zooming
+    Object.assign($(img).style, { width: 628 * k * zoom + 'px', left: px - at[0] * k * zoom + 'px', top: py - at[1] * k * zoom + 'px' })
+    return k
+  }
+  const now = {}
+  window.readAt = () => ({ ...now })
+
+  window.renderAt = async (t) => {
+    t += 1e-6
+    const frame = Math.floor(t * job.fps + 0.01)
+    const cut = job.cuts.findLast((c) => c.start <= frame)
+    const n = Math.min(frame - cut.start, cut.count - 1), s = t - cut.start / job.fps // frames and seconds since the cut
+    const show = (id, opacity) => { $(id).style.display = opacity > 0 ? '' : 'none'; $(id).style.opacity = opacity }
+    for (const key of Object.keys(now)) delete now[key]
+    const fx = $('fx').getContext('2d'), sparks = $('sparks').getContext('2d')
+    fx.clearRect(0, 0, 1080, 1920); sparks.clearRect(0, 0, 1080, 1920)
+    const flash = (amount) => { if (amount > 0.005) { fx.fillStyle = `rgba(255,255,255,${amount})`; fx.fillRect(0, 0, 1080, 1920) } }
+    renderCaptions(t, true)
+    show('hook', cut.scene === 'hook' ? 1 : 0); show('outro', cut.scene === 'outro' ? 1 : 0)
+    show('stage', cut.scene !== 'hook' && cut.scene !== 'outro' ? 1 : 0)
+    const beat = Math.max(0, Math.sin(s * Math.PI * 2 / 0.9))
+
+    if (cut.scene === 'hook') {
+      // The first picture is the thumbnail; then the runner leaves third and the two answers take turns.
+      const leave = clamp((s - cut.count / job.fps + 0.2) / 0.2), hit = s > 0.9 ? Math.exp(-(s - 0.9) * 7) : 0
+      const run = 0.34 + 0.4 * ramp(s, 0.15, 1.8)
+      $('hook').style.transform = `scale(${1 + 0.2 * leave ** 2})`
+      $('hookRays').style.transform = `rotate(${s * 12}deg)`
+      $('runner').setAttribute('cx', mix(120, 540, run)); $('runner').setAttribute('cy', mix(420, 800, run))
+      $('path').style.strokeDashoffset = -s * 90
+      $('ask').style.transform = `scale(${1 + 0.06 * Math.sin(s * Math.PI * 2)})`
+      const turn = Math.floor(s / 0.3) % 2
+      $('hookGo').style.transform = `scale(${s > 0.05 && !turn ? 1.06 : 1})`; $('hookStop').style.transform = `scale(${s > 0.05 && turn ? 1.06 : 1})`
+      $('logo').style.transform = `translate(${12 * hit * Math.sin(s * 90)}px, ${8 * hit * Math.cos(s * 70)}px) scale(${1 + 0.05 * hit})`
+      flash(0.9 * leave ** 3)
+      return
+    }
+    if (cut.scene === 'outro') {
+      const c = $('outSparks').getContext('2d')
+      c.clearRect(0, 0, 1080, 1920); burst(c, s, 540, 460, 0.9)
+      $('outRays').style.transform = `rotate(${t * 12}deg)`
+      const step = (id, at, from = 0.75, more = 1) => { $(id).style.opacity = at ? clamp((s - at) / 0.07) : 1; $(id).style.transform = `scale(${pop(s, at, from) * more})` }
+      step('outLogo', 0, 0.8); step('outGo', 0.15); step('outStop', 0.25); step('bar', 0.45); step('search', 0.7); step('free', 0.95); step('cta', 1.3, 0.75, 1 + 0.022 * beat)
+      flash(0.8 * Math.exp(-s * 14))
+      return
+    }
+
+    for (const id of ['shout0', 'shout1', 'state', 'card', 'strip', 'pop', 'shade', 'tap']) show(id, 0)
+    show('stageRays', cut.scene === 'play' ? 0.35 : 0.8)
+    $('stageRays').style.transform = `rotate(${t * 10}deg)`
+    const source = cut.images?.[n]
+    if (cut.images) Object.assign(now, { scene: cut.scene, frame: cut.frames[n] })
+
+    if (cut.scene === 'shout') {
+      const later = clamp((s - cut.turn / job.fps) / 0.12)
+      cut.at.forEach((at, i) => {
+        const age = s - at / job.fps, id = 'shout' + i
+        show(id, age >= 0 ? clamp(age / 0.05) * (1 - 0.9 * later) : 0)
+        const jolt = 14 * Math.exp(-age * 9) * Math.sin(age * 70)
+        $(id).style.transform = `translateX(${jolt}px) rotate(${i ? 4 : -4}deg) scale(${pop(s, at / job.fps, 0.4)})`
+      })
+      flash(0.5 * Math.exp(-s * 14))
+      return
+    }
+    if (cut.scene === 'title' || cut.scene === 'rank') {
+      const wide = cut.scene === 'rank'
+      const k = await place('play', 'card', cut.scene, source, wide ? { top: 640, width: 980 } : { top: 440, width: 760 })
+      show('card', 1)
+      $('card').style.transform = `translateY(${220 * (1 - clamp(s / 0.25)) ** 3}px)`
+      if (cut.taps) { $('card').append($('tap')); const [x, y] = AREAS[cut.scene]; renderTap({ taps: cut.taps, at: cut.at.map(([a, b]) => [(a - x) * k, (b - y) * k]) }, frame - cut.start) }
+      if (wide) burst(sparks, s - 0.1, 540, 800, 0.8)
+      flash(0.35 * Math.exp(-s * 14))
+      return
+    }
+
+    // A play: the field and, below it, the strip with the buttons, both from the same recording frame.
+    if (cut.state) { show('state', 1); $('state').textContent = cut.state }
+    const since = (f) => (f === undefined ? -1 : cut.frames[n] - f)
+    const close = cut.close ? ramp(cut.frames[n], cut.close[0], cut.close[1]) * (1 - ramp(cut.frames[n], cut.stamp - 7, cut.stamp - 1)) : 0
+    const plain = cut.scene === 'plain'
+    await place('play', 'card', 'field', source, { top: plain ? 500 : 420, width: plain ? 960 : 910, zoom: 1 + 0.42 * close, at: [306, 902] })
+    show('card', 1)
+    const stamped = since(cut.stamp)
+    const shake = stamped >= 0 && stamped < 16 ? 15 * Math.exp(-stamped * 0.22) * Math.sin(stamped * 2.4) : 0
+    $('card').style.transform = `translateX(${shake}px) scale(${1 + (cut.jump ? 0.05 * Math.exp(-s * 11) : 0)})`
+    if (!plain) {
+      const k = await place('buttons', 'strip', 'strip', source, { top: 1262, width: 910 })
+      show('strip', 1)
+      if (cut.hold) $('strip').style.transform = `scale(${1 + 0.025 * Math.max(0, Math.sin(s * Math.PI * 2 / 0.6))})`; else $('strip').style.transform = ''
+      if (cut.taps) {
+        $('strip').append($('tap'))
+        const [x, y] = AREAS.strip
+        renderTap({ taps: cut.taps, at: cut.at.map(([a, b]) => [(a - x) * k, (b - y) * k]) }, frame - cut.start)
+      }
+    }
+    if (cut.cheer && stamped >= 0) burst(sparks, stamped / job.fps, 540, 640)
+    if (cut.pop) {
+      const p = (frame - cut.start - cut.popAt) / job.fps
+      if (p >= 0) {
+        show('shade', 0.7 * clamp(p / 0.1))
+        await place('answer', 'pop', 'answer', cut.pop, { top: 560, width: 980 })
+        show('pop', 1); $('pop').style.transform = `scale(${pop(p, 0, 0.6)})`
+        if (cut.cheer) burst(sparks, p, 540, 900)
+      }
+    }
+    flash(cut.jump ? 0.45 * Math.exp(-s * 12) : 0)
+  }
+</script>

@@ -1,9 +1,9 @@
 // Builds vertical (1080x1920) short videos: hook/thumbnail + untouched gameplay + App Store outro.
 //
-//   node tools/social-video/build.mjs tools/social-video/jobs/<number>.json
+//   node tools/social-video/products/dopagaki/build.mjs tools/social-video/products/dopagaki/jobs/<number>.json
 //
 // Job file, one entry per language:
-//   gameplay    clip path, relative to tools/social-video (or absolute); full-screen iPhone recording, status bar optional
+//   gameplay    clip path, relative to products/dopagaki (or absolute); full-screen iPhone recording, status bar optional
 //   hook        opening text; "\n" breaks lines, a line wrapped in *...* is the highlighted one
 //   hookStyle   optional: "sizes" font size (px) per hook line instead of the automatic fit, "spacing" letter spacing (em),
 //               "whiteGlow" stronger glow on the normal lines, "rush" game screens push towards the viewer
@@ -15,16 +15,14 @@
 //   highlights  optional [center, left, right] seconds of the game screens shown in the opening (picked automatically if omitted)
 // Output (30 fps): out/<number>/dopagaki-short-<number>-<lang>.mp4 and dopagaki-thumbnail-<number>-<lang>.png,
 // plus the reusable out/outro-<lang>.mp4
-import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { promisify } from 'node:util'
+import { FPS, TV709, VIDEO, capture, ffmpeg, probe } from '../../shared/video.mjs'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
-const FPS = 30
 const HOOK = { zoomStart: 0.66, duration: 0.9 }
 const OUTRO_SECONDS = 2
 const GAME_WIDTH = 888
@@ -32,15 +30,6 @@ const STATUS_BAR_HEIGHT = 96
 // Side-margin colour matching the game background in iPhone recordings (#0d071c).
 // ffmpeg's pad filter converts with BT.601 while the video is BT.709, so this is the pre-compensated value.
 const BG = '0x0d051b'
-// The level is fixed because irregular frame spacing in a recording can make x264 pick one that iPhones refuse to play.
-const VIDEO = ['-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high', '-level:v', '4.2', '-pix_fmt', 'yuv420p',
-  '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
-const TV709 = 'out_range=tv:out_color_matrix=bt709'
-
-const run = promisify(execFile)
-const ffmpeg = (...args) => run('ffmpeg', ['-v', 'error', '-y', ...args])
-const capture = (command, ...args) => execFileSync(command, ['-v', 'error', ...args], { maxBuffer: 2 ** 30 })
-const probe = (file, ...args) => capture('ffprobe', ...args, '-of', 'default=nw=1:nk=1', file).toString().trim().split('\n')
 
 // Places the clip exactly where it sat on the phone screen: full recordings and clips whose top was already cropped
 // off are both bottom-aligned, and the status-bar area is filled by extending the game background just below it.
@@ -228,12 +217,12 @@ function verify(source, output) {
   if (!pcm(output).subarray(start, start + length).equals(game.subarray(0, length))) throw new Error('Gameplay audio changed')
 }
 
-export { DIR, FPS, GAME_WIDTH, TV709, VIDEO, ffmpeg, layoutFilter, probe, renderPage }
+export { DIR, GAME_WIDTH, layoutFilter, renderPage }
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const jobFile = process.argv[2]
   if (!jobFile) {
-    console.error('Usage: node tools/social-video/build.mjs tools/social-video/jobs/<name>.json')
+    console.error('Usage: node tools/social-video/products/dopagaki/build.mjs tools/social-video/products/dopagaki/jobs/<name>.json')
     process.exit(1)
   }
   const job = JSON.parse(readFileSync(jobFile, 'utf8'))

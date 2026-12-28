@@ -1,7 +1,7 @@
 // Builds a "challenge from the developer" short: hook, highlights cut from a full play, the record, the challenge letter
 // being issued, and an end card that sends viewers to a hashtag search on X. Uses the same look and encoder as build.mjs.
 //
-//   node tools/social-video/build-challenge.mjs tools/social-video/jobs/<number>.json
+//   node tools/social-video/products/dopagaki/build-challenge.mjs tools/social-video/products/dopagaki/jobs/<number>.json
 //
 // Job file, one entry per language. All positions in the recording are frame numbers at 30 fps, all points are clip pixels:
 //   gameplay, hook, hookStyle   as in build.mjs; highlights are the [center, left, right] frames shown in the opening
@@ -20,7 +20,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DIR, FPS, GAME_WIDTH, TV709, VIDEO, ffmpeg, layoutFilter, probe, renderPage } from './build.mjs'
+import { FPS, TV709, VIDEO, ffmpeg, probe } from '../../shared/video.mjs'
+import { DIR, GAME_WIDTH, layoutFilter, renderPage } from './build.mjs'
 
 const RATE = 44100
 const HOOK = { zoomStart: 0.76, duration: 1 }
@@ -129,7 +130,7 @@ async function buildLocale(browser, locale, job, name, outDir, tmp) {
 
 const jobFile = process.argv[2]
 if (!jobFile) {
-  console.error('Usage: node tools/social-video/build-challenge.mjs tools/social-video/jobs/<name>.json')
+  console.error('Usage: node tools/social-video/products/dopagaki/build-challenge.mjs tools/social-video/products/dopagaki/jobs/<name>.json')
   process.exit(1)
 }
 const job = JSON.parse(readFileSync(jobFile, 'utf8'))

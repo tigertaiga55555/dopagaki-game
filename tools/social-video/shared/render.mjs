@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FPS, TV709, VIDEO, ffmpeg } from './build.mjs'
+import { FPS, TV709, VIDEO, ffmpeg } from './video.mjs'
 
 export const WORKERS = 3 // browsers rendering side by side
 

@@ -1,5 +1,5 @@
 // Sound of battle.html: the game's own effects and music during the match, the synthesiser everywhere else.
-import { RATE, TAU, brightLoop, closing, createKit, wavFile } from './sound-kit.mjs'
+import { RATE, TAU, brightLoop, closing, createKit, wavFile } from '../../shared/sound-kit.mjs'
 
 const FPS = 30
 

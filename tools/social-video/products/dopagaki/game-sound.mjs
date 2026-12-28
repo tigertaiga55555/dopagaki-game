@@ -2,10 +2,10 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { DIR } from './build.mjs'
-import { RATE } from './sound-kit.mjs'
+import { RATE } from '../../shared/sound-kit.mjs'
 
 const { build } = createRequire(import.meta.url)('esbuild')
-const SRC = join(DIR, '../../src/utils')
+const SRC = join(DIR, '../../../../src/utils')
 
 async function bundle() {
   const contents = `import { sfx } from './sound'

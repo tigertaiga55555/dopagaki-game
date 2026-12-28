@@ -1,5 +1,5 @@
 // Self-made sound for data.html: everything is synthesised here, on the same schedule as the picture.
-import { RATE, TAU, brightLoop, closing, createKit, hz, wavFile } from './sound-kit.mjs'
+import { RATE, TAU, brightLoop, closing, createKit, hz, wavFile } from '../../shared/sound-kit.mjs'
 
 export function synth({ points, scenes, game, fps = 30 }) {
   const kit = createKit(scenes.end)

@@ -1,0 +1,19 @@
+/* Look of 「じゃあお前が回してみろよ。」: the game's night-game green, its italic white headline on a red shadow, GO green, STOP red. */
+body { background: radial-gradient(1000px 900px at 50% 24%, #1a8a47, transparent 74%), radial-gradient(900px 700px at 50% 104%, rgba(194, 65, 12, 0.35), transparent 70%), #052e16; }
+.rays { background: repeating-conic-gradient(rgba(253, 224, 71, 0.2) 0 5deg, transparent 5deg 15deg); }
+.logo { font-style: italic; letter-spacing: -0.02em; line-height: 1.12; color: #fff; filter: drop-shadow(0 13px 0 #b91c1c) drop-shadow(0 20px 26px rgba(0, 0, 0, 0.5)); }
+.gold { color: #fde047; filter: drop-shadow(0 10px 0 #7a3a00); }
+.white { filter: drop-shadow(0 8px 0 #03200f); }
+.red { color: #ff4a5e; filter: drop-shadow(0 10px 0 #4a0010); }
+.go { color: #3df07c; filter: drop-shadow(0 10px 0 #03200f); }
+.outlined span { -webkit-text-stroke-color: #03200f; filter: drop-shadow(0 9px 0 #03200f); }
+.outlined .note span { -webkit-text-stroke-width: 10px; filter: none; }
+#captions .note { color: #d6f5df; }
+.screen { background: #052e16; border-radius: 48px; box-shadow: 0 0 90px rgba(61, 240, 124, 0.45); }
+.screen > i { border: 7px solid #fde047; }
+.bright { background: radial-gradient(1000px 900px at 50% 30%, #fff27a, transparent 72%), linear-gradient(170deg, #ffd21f, #35c95f 52%, #0a7a45) !important; }
+.bright .rays { background: repeating-conic-gradient(rgba(255, 255, 255, 0.24) 0 5deg, transparent 5deg 15deg); }
+#bar { color: #052e16; box-shadow: 0 0 0 8px #15803d, 0 22px 70px rgba(3, 32, 15, 0.5); }
+#search { -webkit-text-stroke-color: #03200f; filter: drop-shadow(0 9px 0 #03200f); }
+#free { background: #06401f; }
+#cta { background: #e11d48; box-shadow: 0 0 0 6px #fff, 0 20px 60px rgba(3, 32, 15, 0.5); }

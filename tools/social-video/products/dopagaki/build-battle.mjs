@@ -1,6 +1,6 @@
 // Builds a short about the 1 vs 1 mode from two screen recordings: a match and a matchmaking that finds nobody.
 //
-//   node tools/social-video/build-battle.mjs tools/social-video/jobs/<number>.json [--stills <folder> <seconds>...]
+//   node tools/social-video/products/dopagaki/build-battle.mjs tools/social-video/products/dopagaki/jobs/<number>.json [--stills <folder> <seconds>...]
 //
 // Job file, one entry per language. All frame numbers count the 30 fps frames of a recording, all places are recording pixels:
 //   scenes        start of each scene in seconds; captions as in build-data.mjs
@@ -14,23 +14,22 @@
 //   gameSounds    sounds the game plays at a frame, as called in src/engine/useRushGame.ts
 //   variants      closing words per platform; one video each
 // Output: out/<number>/dopagaki-short-<number>-<variant>.mp4 and dopagaki-short-<number>-thumbnail.png
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DIR, FPS, TV709, ffmpeg, probe } from './build.mjs'
+import { WORKERS, renderShort } from '../../shared/render.mjs'
+import { FPS, TV709, clipPictures, probe } from '../../shared/video.mjs'
+import { DIR } from './build.mjs'
 import { battleEvents, synth } from './battle-sound.mjs'
 import { renderGameSound } from './game-sound.mjs'
-import { WORKERS, renderShort } from './render.mjs'
 
 const WIDTH = 800 // clip pictures, see FRAME in battle.html
-// Without the colour tags: Chromium would otherwise convert the pictures once more and darken them.
-const RGB = 'format=yuv444p,scale=in_range=tv:in_color_matrix=bt709,format=rgb24,setparams=color_primaries=unknown:color_trc=unknown'
 
 const [jobFile, flag, stillDir, ...stillTimes] = process.argv.slice(2)
 if (!jobFile) {
-  console.error('Usage: node tools/social-video/build-battle.mjs tools/social-video/jobs/<name>.json')
+  console.error('Usage: node tools/social-video/products/dopagaki/build-battle.mjs tools/social-video/products/dopagaki/jobs/<name>.json')
   process.exit(1)
 }
 const name = basename(jobFile, '.json')
@@ -46,18 +45,7 @@ async function prepare(job) {
     return [key, { path, scale: WIDTH / Number(probe(path, '-select_streams', 'v:0', '-show_entries', 'stream=width')[0]) }]
   }))
   let batch = 0
-  // Pictures of the given frames, in the given order.
-  const pictures = async (clip, frames, filter = `scale=${WIDTH}:-2:flags=lanczos:${TV709}`) => {
-    const dir = join(tmp, `clip${batch++}`)
-    mkdirSync(dir)
-    const wanted = [...new Set(frames)].sort((a, b) => a - b)
-    const runs = [] // consecutive frames, to keep the expression short
-    for (const f of wanted) { const run = runs.at(-1); if (run && run[1] === f - 1) run[1] = f; else runs.push([f, f]) }
-    await ffmpeg('-i', clips[clip].path, '-an', '-vf', `fps=${FPS},select='${runs.map(([a, b]) => `between(n,${a},${b})`).join('+')}',${filter},${RGB}`, '-fps_mode', 'passthrough', join(dir, '%04d.png'))
-    const files = readdirSync(dir).sort().map((f) => pathToFileURL(join(dir, f)).href)
-    if (files.length !== wanted.length) throw new Error(`${clip}: ${files.length} frames instead of ${wanted.length}`)
-    return frames.map((f) => files[wanted.indexOf(f)])
-  }
+  const pictures = (clip, frames, filter = `scale=${WIDTH}:-2:flags=lanczos:${TV709}`) => clipPictures(clips[clip].path, frames, join(tmp, `clip${batch++}`), filter)
   const scaled = (clip, at) => {
     const k = clips[clip].scale
     return at && (typeof at[0] === 'number' ? at.map((v) => v * k) : at.map((p) => (p.path ? { ...p, path: p.path.map((q) => q.map((v) => v * k)) } : p.map((v) => v * k))))
