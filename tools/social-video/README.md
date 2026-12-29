@@ -31,7 +31,7 @@ tools/social-video/
 |---|---|
 | ドパガキゲーム（紹介・挑戦状・データ・対戦） | `node products/dopagaki/build.mjs products/dopagaki/jobs/03.json`（`build-challenge` / `build-data` / `build-battle` も同様） |
 | じゃあお前が回してみろよ。 | `node products/mawashitemiroyo/build-coach.mjs products/mawashitemiroyo/jobs/01.json` |
-| 同・視聴者参加クイズ | 同じコマンドで `jobs/02-v2.json`（`page: quiz.html`。`02.json` は初版。問題を差し替えれば続編を作れる） |
+| 同・視聴者参加クイズ | 同じコマンドで `jobs/02-v3.json`（`page: quiz.html`。`02.json`・`02-v2.json` は旧版。問題を差し替えれば続編を作れる） |
 
 書き出し前の確認には `--stills <フォルダ> <秒>...` を付けます（指定した時刻の静止画だけを作成）。
 
