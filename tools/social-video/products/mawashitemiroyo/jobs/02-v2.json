@@ -1,0 +1,50 @@
+{
+  "ja": {
+    "page": "quiz.html",
+    "sound": "quiz-sound.mjs",
+    "clip": "clips/02-play.mp4",
+    "title": ["じゃあお前が", "回してみろよ。"],
+    "query": "じゃあお前が回してみろよ",
+    "outro": { "search": "で検索！", "free": ["無料・登録不要", "スマホで今すぐ遊べます！"] },
+    "variants": {
+      "ig-tiktok": ["いいねとフォローで", "応援お願いします！"],
+      "youtube": ["チャンネル登録と高評価で", "応援お願いします！"]
+    },
+    "questions": [
+      { "tag": "第1問", "teams": ["楽天", "西武"], "score": [3, 0], "inning": "2回表", "outs": 2, "bases": [2], "who": [["二塁走者", "宗山塁"], ["中堅手", "長谷川信哉"]],
+        "hit": "センター前ヒット！", "answer": "STOP", "fact": "センターからの返球で本塁アウト" },
+      { "tag": "第2問", "teams": ["広島", "西武"], "score": [1, 0], "inning": "2回裏", "outs": 2, "bases": [1, 2], "who": [["二塁走者", "古賀悠斗"], ["左翼手", "S．ファビアン"]],
+        "hit": "レフト前ヒット！", "answer": "STOP", "fact": "レフトからの返球で本塁アウト" },
+      { "tag": "第3問", "teams": ["ソフトバンク", "日本ハム"], "score": [0, 0], "inning": "4回裏", "outs": 0, "bases": [1], "who": [["一塁走者", "レイエス"], ["中堅手", "周東佑京"]],
+        "hit": "右中間を破る二塁打！", "answer": "STOP", "fact": "リプレー検証を経て本塁アウト" }
+    ],
+    "areas": { "field": [8, 380, 612, 510] },
+    "ads": [
+      [0, 70, [0, 0, 628, 260]], [0, 70, [0, 1060, 628, 220]],
+      [550, 580, [0, 1130, 628, 150]], [1937, 2145, [0, 0, 628, 260]], [1937, 2145, [0, 1130, 628, 150]],
+      [3493, 3605, [0, 1130, 628, 150]], [3953, 4022, [0, 1130, 628, 150]], [4008, 4070, [0, 0, 628, 1280]]
+    ],
+    "cuts": [
+      { "id": "open", "scene": "open", "from": 1005, "last": 1005, "count": 57 },
+      { "id": "rule", "scene": "rule", "count": 63 },
+
+      { "id": "q1", "scene": "play", "question": 0, "from": 3191, "count": 121, "ball": 3211, "say": 44 },
+      { "id": "q1hold", "scene": "hold", "question": 0, "from": 3312, "last": 3340, "count": 90 },
+      { "id": "q1real", "scene": "real", "question": 0, "from": 3345, "last": 3484, "count": 163, "throw": 3385, "stamp": 3461, "close": [3420, 3450] },
+
+      { "id": "q2", "scene": "play", "question": 1, "from": 2889, "count": 113, "ball": 2908, "say": 43 },
+      { "id": "q2hold", "scene": "hold", "question": 1, "from": 3002, "last": 3017, "count": 90 },
+      { "id": "q2real", "scene": "real", "question": 1, "from": 3019, "last": 3155, "count": 161, "throw": 3046, "stamp": 3132, "close": [3092, 3121] },
+
+      { "id": "q3", "scene": "play", "question": 2, "from": 112, "count": 165, "ball": 113, "say": 48 },
+      { "id": "q3hold", "scene": "hold", "question": 2, "from": 277, "last": 306, "count": 90 },
+      { "id": "q3real", "scene": "real", "question": 2, "from": 313, "last": 490, "count": 165, "throw": 356, "stamp": 425, "close": [386, 414] },
+
+      { "id": "tally", "scene": "tally", "count": 81 },
+      { "id": "lead1", "scene": "lead", "from": 930, "count": 20, "lead": 0 },
+      { "id": "lead2", "scene": "lead", "from": 1290, "count": 20, "lead": -0.6667 },
+      { "id": "lead3", "scene": "lead", "from": 632, "count": 23, "lead": -1.3333 },
+      { "id": "outro", "scene": "outro", "count": 138 }
+    ]
+  }
+}
