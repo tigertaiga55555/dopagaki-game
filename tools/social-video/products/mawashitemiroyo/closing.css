@@ -1,0 +1,14 @@
+/* Closing screen of every short of this product, and the GO / STOP buttons drawn for the videos. */
+.button { position: absolute; height: 210px; width: 468px; border-radius: 44px; font-size: 128px; font-style: italic; line-height: 196px; }
+.button.g { background: #16d94f; box-shadow: 0 16px 0 #15803d; } .button.s { background: #ea1236; box-shadow: 0 16px 0 #8f0b22; }
+#outLogo { top: 190px; } #outLogo div:first-child { font-size: 152px; } #outLogo div + div { font-size: 140px; }
+#glass, #caret { display: none; }
+#bar.query { width: 940px; padding: 0 34px; gap: 18px; justify-content: flex-start; } #bar.query svg { display: block; } #bar.query #typed { white-space: nowrap; }
+#bar.query ~ #search { top: 946px; font-size: 104px; }
+#bar.query #caret { display: block; width: 6px; height: 78px; margin-left: -14px; background: #15803d; }
+#outro .button { top: 566px; width: 330px; height: 142px; border-radius: 36px; font-size: 86px; line-height: 132px; }
+#outGo { left: 190px !important; right: auto !important; margin: 0 !important; } #outStop { left: 560px !important; right: auto !important; margin: 0 !important; }
+#bar { top: 770px; width: 850px; height: 150px; justify-content: center; } #search { font-size: 78px; } #free { font-size: 60px; }
+/* A second line under "free": everything moves up a little. */
+#outro.three #outLogo { top: 158px; } #outro.three .button { top: 528px; } #outro.three #bar { top: 722px; } #outro.three #bar.query ~ #search { top: 892px; }
+#outro.three #free { top: 1030px; padding: 20px 50px 28px; line-height: 1.32; } #outro.three #cta { top: 1270px; }

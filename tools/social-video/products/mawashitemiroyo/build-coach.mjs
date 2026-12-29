@@ -3,6 +3,7 @@
 //   node products/mawashitemiroyo/build-coach.mjs products/mawashitemiroyo/jobs/<number>.json [--stills <folder> <seconds>...]   (from tools/social-video)
 //
 // Job file, one entry per language. Frame numbers count the 30 fps frames of the recording, places and areas are its pixels:
+//   page, sound the template: quiz.html with quiz-sound.mjs, or coach.html with coach-sound.mjs if omitted
 //   clip        the recording, relative to this folder
 //   areas       the only parts of the recording that are ever shown: [x, y, width, height]. They leave out the advertising slots
 //   ads         where the recording shows advertising: [first frame, last frame, [x, y, width, height]]; the build stops if a shown area touches one
@@ -11,6 +12,7 @@
 //               picture moves in on home plate, "pop"/"popAt" frame of the answer and when it appears, "ball"/"throw" frames for the sound
 //   captions    inside a cut, in frames from its start: "after", "for" (to the end of the cut if omitted); lines as in shared/ad.js
 //   query       words typed into the search bar of the closing screen; or "address", a web address shown there instead
+//   questions   quiz: what the scoreboard says, the hit, the answer and the fact shown with it; all of it as the recording gives it
 //   variants    closing words per platform
 // Output (30 fps): out/<number>/mawashitemiroyo-short-<number>-<variant>.mp4 and -thumbnail.png
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -20,7 +22,6 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { WORKERS, renderShort } from '../../shared/render.mjs'
 import { FPS, TV709, clipPictures, refuseAds } from '../../shared/video.mjs'
-import { synth } from './coach-sound.mjs'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
 const [jobFile, flag, stillDir, ...stillTimes] = process.argv.slice(2)
@@ -46,9 +47,9 @@ export function timeline(job) {
 
 async function prepare(job, tmp) {
   const line = timeline(job)
-  // The scene decides which areas are shown, see renderAt in coach.html.
-  const areas = { title: ['title'], rank: ['rank'], play: ['field', 'strip'], plain: ['field'] }
-  refuseAds(line.cuts.flatMap((c) => [...(c.frames ?? []).flatMap((frame) => areas[c.scene].map((a) => ({ frame, area: job.areas[a] }))), ...(c.pop ? [{ frame: c.pop, area: job.areas.answer }] : [])]), job.ads)
+  // The scene decides which areas are shown, see renderAt in coach.html; the quiz only ever shows the field.
+  const areas = job.page === 'quiz.html' ? null : { title: ['title'], rank: ['rank'], play: ['field', 'strip'], plain: ['field'] }
+  refuseAds(line.cuts.flatMap((c) => [...(c.frames ?? []).flatMap((frame) => (areas?.[c.scene] ?? ['field']).map((a) => ({ frame, area: job.areas[a] }))), ...(c.pop ? [{ frame: c.pop, area: job.areas.answer }] : [])]), job.ads)
   const wanted = line.cuts.flatMap((c) => [...(c.frames ?? []), ...(c.pop ? [c.pop] : [])])
   // The recording is small, so a light sharpening goes with the enlargement on the page.
   const files = await clipPictures(resolve(DIR, job.clip), wanted, join(tmp, 'clip'), `scale=1256:-2:flags=lanczos:${TV709},unsharp=5:5:0.5:5:5:0`)
@@ -63,7 +64,7 @@ async function prepare(job, tmp) {
 async function openPage(props, browser) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
   page.on('pageerror', (e) => { throw e })
-  await page.goto(pathToFileURL(join(DIR, 'coach.html')).href)
+  await page.goto(pathToFileURL(join(DIR, props.page ?? 'coach.html')).href)
   await page.evaluate((p) => window.setup(p), props)
   return page
 }
@@ -84,6 +85,7 @@ try {
       }
       continue
     }
+    const { synth } = await import(pathToFileURL(join(DIR, job.sound ?? 'coach-sound.mjs')).href)
     const { finish } = await renderShort({
       browsers, openPage: (browser) => openPage(props, browser), dir: join(tmp, locale), seconds: props.seconds,
       outro: props.cuts.at(-1).start / FPS, variants: job.variants, sound: synth(props),

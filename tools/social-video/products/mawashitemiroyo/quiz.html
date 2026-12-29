@@ -1,0 +1,266 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../../shared/theme.css" />
+<link rel="stylesheet" href="../../shared/ad.css" />
+<link rel="stylesheet" href="look.css" />
+<link rel="stylesheet" href="closing.css" />
+<style>
+  @font-face { font-family: 'NSJ'; font-weight: 900; src: url('../../shared/fonts/noto-sans-jp-66-900-normal.woff2'); unicode-range: U+9AD9; } /* 髙, missing in the main file */
+  /* Quiz for the viewer: title, rule, questions (play, countdown, what really happened), own score, closing screen. */
+  #open, #rule, #quiz, #tally, #lead, #outro { background: none; }
+  .left { right: auto !important; margin: 0 !important; }
+  .screen img { position: absolute; left: 0; max-width: none; }
+  /* title, also the thumbnail */
+  #heavy, #coach, #can { stroke-linejoin: round; }
+  #heavy { top: 238px; line-height: 1; letter-spacing: -0.02em; color: #ff1636; -webkit-text-stroke: 30px #fff; paint-order: stroke fill; filter: drop-shadow(0 14px 0 #6d0014) drop-shadow(0 18px 30px rgba(0, 0, 0, 0.75)); }
+  #coach, #can { -webkit-text-stroke: 18px #02140a; paint-order: stroke fill; filter: drop-shadow(0 8px 0 #02140a); transform-origin: 50% 0; }
+  #coach { top: 512px; } #can { top: 640px; color: #fde047; -webkit-text-stroke-width: 24px !important; }
+  #badge { top: 836px; left: 84px !important; width: 204px; height: 204px; border-radius: 50%; background: #fde047; color: #10151c; box-shadow: 0 0 0 8px #fff, 0 14px 40px rgba(0, 0, 0, 0.6); padding-top: 40px; font-size: 52px; line-height: 1; transform: rotate(-8deg); } #badge b { display: block; font-size: 78px; margin-top: 2px; letter-spacing: -0.03em; }
+  #open .button { top: 1474px; width: 450px; height: 156px; font-size: 108px; line-height: 144px; } #openGo { left: 72px !important; } #openStop { left: 558px !important; }
+  #open .button, #rule .button { box-shadow: 0 0 0 7px #fff, 0 20px 40px rgba(0, 0, 0, 0.6); }
+  /* rule */
+  #rule .year { top: 330px; font-size: 88px; } #rule .three { top: 442px; font-size: 200px; }
+  #rule .row { width: 920px; height: 330px; border-radius: 48px; background: rgba(4, 16, 26, 0.88); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.4); font-size: 78px; padding-top: 34px; }
+  #ruleGo { top: 740px; } #ruleStop { top: 1110px; } #rule .button { left: 0; right: 0; margin: auto; top: 134px; width: 520px; height: 162px; line-height: 150px; font-size: 118px; }
+  /* question */
+  #tag { top: 112px; left: 60px !important; height: 92px; padding: 0 30px; border-radius: 22px; background: #fde047; color: #10151c; font-size: 66px; line-height: 84px; }
+  #final { top: 112px; left: 304px !important; height: 92px; padding: 0 20px; border-radius: 22px; background: #ea1236; font-size: 52px; line-height: 86px; }
+  #chips { top: 120px; left: auto; right: 60px; display: flex; gap: 12px; margin: 0 !important; } #chips div { width: 118px; height: 76px; border-radius: 38px; font-size: 40px; line-height: 70px; background: rgba(4, 16, 26, 0.85); color: #7f9488; box-shadow: inset 0 0 0 4px #4b6457; }
+  #chips .on { color: #fde047; box-shadow: inset 0 0 0 5px #fde047; } #chips .GO { background: #16b944; color: #fff; box-shadow: none; } #chips .STOP { background: #ea1236; color: #fff; box-shadow: none; }
+  #game { top: 222px; width: 960px; height: 156px; border-radius: 24px; background: linear-gradient(#13263a, #0a1522); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35), 0 12px 30px rgba(0, 0, 0, 0.5); }
+  #teams, #when, #who { position: absolute; display: flex; align-items: center; }
+  #teams { transform-origin: 0 50%; right: auto; width: max-content; margin: 0; left: 30px; top: 12px; height: 74px; gap: 18px; font-size: 46px; } #teams b { font-size: 70px; line-height: 70px; padding-bottom: 8px; } #teams i { font-style: normal; color: #7f93a8; font-size: 50px; }
+  #when { right: 24px; top: 12px; height: 74px; gap: 14px; font-size: 44px; } #who { left: 0; right: 0; top: 92px; height: 52px; justify-content: center; gap: 44px; font-size: 40px; } #who span { color: #9fb3c6; margin-right: 14px; font-size: 34px; } #who div:first-child b { color: #ff8b99; }
+  #ask { top: 388px; height: 116px; line-height: 104px; -webkit-text-stroke: 20px #02140a; paint-order: stroke fill; filter: drop-shadow(0 8px 0 #02140a); } #ask span { display: inline-block; }
+  #timer { width: 216px; height: 216px; left: 766px !important; top: 1082px; border-radius: 50%; box-shadow: 0 0 0 6px #fff, 0 12px 40px rgba(0, 0, 0, 0.7); } #timer b { position: absolute; inset: 20px; border-radius: 50%; background: #0a1522; font-size: 150px; line-height: 160px; }
+  #quiz .button { top: 1344px; height: 170px; width: 420px; line-height: 156px; font-size: 112px; } #go { left: 100px !important; } #stop { left: 560px !important; }
+  #right { top: 1342px; width: 880px; height: 150px; border-radius: 44px; box-shadow: 0 0 0 7px #fff, 0 20px 50px rgba(0, 0, 0, 0.6); font-size: 104px; line-height: 136px; } #right.GO { background: #12b03f; } #right.STOP { background: #ea1236; } #right i { margin-left: 24px; }
+  #fact { top: 1508px; font-size: 52px; -webkit-text-stroke: 12px #02140a; paint-order: stroke fill; }
+  /* own score */
+  #tally .q { top: 236px; font-size: 100px; } #tally .n { top: 366px; } #recap { top: 580px; display: flex; justify-content: center; gap: 24px; } #recap div { width: 288px; height: 170px; border-radius: 34px; font-size: 46px; padding-top: 22px; background: rgba(4, 16, 26, 0.88); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.4); } #recap b { display: block; margin-top: 14px; font-size: 76px; font-style: italic; } #recap .GO b { color: #3df07c; } #recap .STOP b { color: #ff4a5e; }
+  #tiles { top: 830px; width: 860px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } #tiles div { height: 210px; border-radius: 40px; background: #fff; color: #10151c; font-size: 84px; line-height: 200px; box-shadow: 0 14px 0 rgba(0, 0, 0, 0.4); } #tiles b { font-size: 132px; }
+  #tally .c { top: 1366px; }
+  /* what the game offers */
+  #lead .a { top: 250px; } #lead .b { top: 370px; } #lead .d { top: 1370px; }
+  .big { -webkit-text-stroke: 22px #02140a; paint-order: stroke fill; }
+</style>
+<canvas id="park" width="1080" height="1920"></canvas>
+<canvas id="lamps" width="1080" height="1920"></canvas>
+<div id="red" class="scene" style="background: radial-gradient(900px 1300px at 50% 50%, transparent 55%, rgba(200, 0, 30, 0.75))"></div>
+<div id="card" class="screen"><img id="play" /><i></i></div>
+<div id="open" class="scene">
+  <div id="heavy">責任重大</div><div id="coach">あなたに3塁コーチャーが</div><div id="can">務まりますか？</div>
+  <div id="badge" class="left">全<b>3問</b></div>
+  <div id="openGo" class="button g left">GO!</div><div id="openStop" class="button s left">STOP!</div>
+</div>
+<div id="rule" class="scene">
+  <div class="year big">2026年のプロ野球から</div><div class="three big gold">全3問！</div>
+  <div id="ruleGo" class="row">ホームへ回すなら<div class="button g">GO</div></div><div id="ruleStop" class="row">三塁で止めるなら<div class="button s">STOP</div></div>
+</div>
+<div id="quiz" class="scene">
+  <div id="tag" class="left"></div><div id="final" class="left">最終問題！</div><div id="chips"><div></div><div></div><div></div></div>
+  <div id="game"><div id="teams"></div><div id="when"></div><div id="who"></div></div>
+  <div id="ask"></div><div id="timer" class="left"><b></b></div>
+  <div id="go" class="button g left">GO</div><div id="stop" class="button s left">STOP</div>
+  <div id="right"></div><div id="fact"></div>
+</div>
+<div id="tally" class="scene">
+  <div class="q big">3問中、</div><div class="n big gold">何問正解できた？</div>
+  <div id="recap"></div><div id="tiles"></div>
+  <div class="c big">コメントで教えてください！</div>
+</div>
+<div id="lead" class="scene"><div class="a big">実際のプロ野球から</div><div class="b big gold">厳選した100問を収録！</div><div class="d big">続きはゲームで！</div></div>
+<div id="outro" class="scene bright"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="captions"></div>
+<script>window.SPARKS = ['#fde047', '#fff', '#3df07c', '#ff9d2e']</script>
+<script src="../../shared/theme.js"></script>
+<script src="../../shared/ad.js"></script>
+<script src="closing.js"></script>
+<script>
+  let job
+  const TOWERS = [[150, 150, -0.12], [930, 150, 0.12]]
+  // A ballpark at night: sky, stands full of people, light towers, grass.
+  function paintPark() {
+    const c = $('park').getContext('2d')
+    const fill = (style, x, y, w, h) => { c.fillStyle = style; c.fillRect(x, y, w, h) }
+    const down = (y0, y1, ...stops) => { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g }
+    fill(down(0, 700, '#020817', '#0a2347', '#12406a'), 0, 0, 1080, 1920)
+    fill(down(520, 1040, '#0b1a2b', '#16283a', '#0a1a1c'), 0, 520, 1080, 520)
+    for (let i = 0; i < 5200; i++) {
+      const y = 530 + 500 * random(), r = 2 + 4 * random() * (y / 900)
+      c.globalAlpha = 0.25 + 0.5 * random(); c.fillStyle = ['#f3d9c2', '#fff', '#e64b4b', '#f6d047', '#4c86d9', '#26384c'][Math.floor(random() * 6)]
+      c.beginPath(); c.arc(1080 * random(), y, r, 0, 7); c.fill()
+    }
+    c.globalAlpha = 1
+    fill('#0a3a22', 0, 1020, 1080, 60); fill('#fde047', 0, 1020, 1080, 8)
+    for (let i = 0; i < 9; i++) fill(i % 2 ? '#0f7a37' : '#0c6930', 0, 1080 + 7 * i * i + 34 * i, 1080, 60 + 14 * i)
+    fill(down(1080, 1920, 'rgba(0,0,0,0)', 'rgba(2,20,10,0.75)'), 0, 1080, 1080, 840)
+    const l = $('lamps').getContext('2d')
+    for (const [x, y, turn] of TOWERS) {
+      l.save(); l.translate(x, y); l.fillStyle = '#26323f'; l.fillRect(-9, 0, 18, 430); l.rotate(turn)
+      l.fillStyle = '#1a2430'; l.fillRect(-130, -78, 260, 156)
+      l.globalCompositeOperation = 'lighter'
+      for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) {
+        const [a, b] = [-100 + 50 * i, -50 + 50 * k], g = l.createRadialGradient(a, b, 0, a, b, 40)
+        g.addColorStop(0, '#fff'); g.addColorStop(0.42, 'rgba(240,248,255,0.95)'); g.addColorStop(0.56, 'rgba(150,195,255,0.35)'); g.addColorStop(1, 'rgba(120,180,255,0)')
+        l.fillStyle = g; l.fillRect(a - 46, b - 46, 92, 92)
+      }
+      const g = l.createRadialGradient(0, 0, 20, 0, 0, 760); g.addColorStop(0, 'rgba(190,220,255,0.62)'); g.addColorStop(0.35, 'rgba(120,175,255,0.2)'); g.addColorStop(1, 'rgba(120,175,255,0)')
+      l.fillStyle = g; l.fillRect(-800, -800, 1600, 1600)
+      l.restore()
+    }
+  }
+  const set = (id, html) => { if ($(id).dataset.html !== html) { $(id).innerHTML = $(id).dataset.html = html } }
+  const fit = (el, width, max, tall = 1) => { el.style.fontSize = fitSize(el.textContent, width, max) + 'px'; el.style.transform = tall === 1 ? '' : `scaleY(${tall})` }
+
+  window.setup = async (c) => {
+    job = c
+    await loadFonts(); await document.fonts.load("900 64px 'NSJ'", '髙')
+    paintPark()
+    setupClosing(c); setupCaptions([]); window.setVariant(Object.values(c.variants)[0])
+    fit($('heavy'), 990, 280); fit($('coach'), 990, 120, 1.22); fit($('can'), 960, 170)
+    fit(document.querySelector('#tally .n'), 960, 150); fit(document.querySelector('#tally .c'), 940, 100)
+    fit(document.querySelector('#lead .a'), 900, 104); fit(document.querySelector('#lead .b'), 980, 120); fit(document.querySelector('#lead .d'), 880, 130)
+    $('recap').innerHTML = c.questions.map((q) => `<div class="${q.answer}">${q.tag}<b>${q.answer}</b></div>`).join('')
+    $('tiles').innerHTML = [0, 1, 2, 3].map((n) => `<div><b>${n}</b>問</div>`).join('')
+  }
+  // The field is the only part of the recording that is ever shown: the buttons below it carry the recorder's own answer.
+  async function place(src, { top, width, zoom = 1, at = [0, 0] }) {
+    const [x, y, w, h] = job.areas.field, k = width / w
+    Object.assign($('card').style, { top: top + 'px', width: width + 'px', height: h * k + 'px' })
+    if ($('play').src !== src) { $('play').src = src; await $('play').decode() }
+    const px = (at[0] - x) * k, py = (at[1] - y) * k // stays in place while zooming
+    Object.assign($('play').style, { width: 628 * k * zoom + 'px', left: px - at[0] * k * zoom + 'px', top: py - at[1] * k * zoom + 'px' })
+  }
+  const now = {}
+  window.readAt = () => ({ ...now })
+
+  function board(q, i, solved) {
+    set('tag', q.tag)
+    ;[...$('chips').children].forEach((el, k) => { const done = k < i || (k === i && solved); el.className = done ? job.questions[k].answer : k === i ? 'on' : ''; el.textContent = done ? job.questions[k].answer : k + 1 })
+    set('teams', `${q.teams[0]}<b>${q.score[0]}</b><i>-</i><b>${q.score[1]}</b>${q.teams[1]}`)
+    $('teams').style.transform = `scale(${Math.min(1, 560 / $('teams').offsetWidth)})`
+    const base = (n, x, y) => `<path d="M${x} ${y - 17}l17 17-17 17-17-17z" fill="${q.bases.includes(n) ? '#fbb40a' : '#44566a'}" />`
+    set('when', `${q.inning} ${q.outs}死<svg width="100" height="66" viewBox="0 0 100 66">${base(2, 50, 19)}${base(3, 24, 45)}${base(1, 76, 45)}</svg>`)
+    set('who', q.who.map(([role, name]) => `<div><span>${role}</span><b>${name}</b></div>`).join(''))
+    fit($('final'), 250, 50)
+  }
+  function ask(html, max, width = 960) { set('ask', html); fit($('ask'), width, max) }
+
+  window.renderAt = async (t) => {
+    t += 1e-6
+    const frame = Math.floor(t * job.fps + 0.01)
+    const cut = job.cuts.findLast((c) => c.start <= frame)
+    const n = Math.min(frame - cut.start, cut.count - 1), s = t - cut.start / job.fps // frames and seconds since the cut
+    const show = (id, opacity) => { $(id).style.display = opacity > 0 ? '' : 'none'; $(id).style.opacity = opacity }
+    const scale = (id, x) => { $(id).style.transform = `scale(${x})` }
+    for (const key of Object.keys(now)) delete now[key]
+    const fx = $('fx').getContext('2d')
+    fx.clearRect(0, 0, 1080, 1920)
+    const flash = (amount, colour = '255,255,255') => { if (amount > 0.005) { fx.fillStyle = `rgba(${colour},${amount})`; fx.fillRect(0, 0, 1080, 1920) } }
+    const scenes = { open: 'open', rule: 'rule', play: 'quiz', hold: 'quiz', real: 'quiz', tally: 'tally', lead: 'lead', outro: 'outro' }
+    for (const id of new Set(Object.values(scenes))) show(id, scenes[cut.scene] === id ? 1 : 0)
+    show('park', cut.scene === 'outro' ? 0 : 1); show('lamps', cut.scene === 'outro' ? 0 : cut.scene === 'open' ? 1 : 0)
+    $('park').style.filter = cut.scene === 'open' ? '' : 'brightness(0.55)'
+    show('red', 0); show('card', cut.images ? 1 : 0); $('card').style.transform = ''
+    if (cut.images) Object.assign(now, { scene: cut.scene, question: cut.question, frame: cut.frames[n] })
+    const source = cut.images?.[n]
+
+    if (cut.scene === 'open') {
+      // The first picture is the thumbnail.
+      await place(source, { top: 800, width: 790 })
+      scale('card', 1 + 0.012 * s)
+      const hit = 0.07 * Math.exp(-s * 9), again = s > 0.8 ? 0.08 * Math.exp(-(s - 0.8) * 9) : 0, leave = clamp((s - cut.count / job.fps + 0.17) / 0.17)
+      scale('heavy', n ? 1 + hit + again : 1)
+      const turn = Math.floor(s / 0.27) % 2
+      scale('openGo', n > 2 && !turn ? 1.07 : 1); scale('openStop', n > 2 && turn ? 1.07 : 1)
+      $('open').style.transform = `scale(${1 + 0.16 * leave ** 2})`
+      flash(0.85 * leave ** 3)
+      return
+    }
+    if (cut.scene === 'rule') {
+      const [year, three] = document.querySelector('#rule').children
+      year.style.transform = `scale(${pop(s, 0, 0.8)})`
+      three.style.opacity = clamp((s - 0.12) / 0.06); three.style.transform = `scale(${pop(s, 0.12, 0.5)})`
+      ;[['ruleGo', 0.5, -1], ['ruleStop', 0.85, 1]].forEach(([id, at, side]) => { $(id).style.opacity = clamp((s - at) / 0.08); $(id).style.transform = `translateX(${side * 420 * (1 - clamp((s - at) / 0.2)) ** 3}px)` })
+      flash(0.7 * Math.exp(-s * 12))
+      return
+    }
+    if (cut.scene === 'tally') {
+      const step = (el, at) => { el.style.opacity = at ? clamp((s - at) / 0.06) : 1; el.style.transform = `scale(${pop(s, at, 0.7)})` }
+      const [q, m, recap, tiles, c] = $('tally').children
+      step(q, 0); step(m, 0.12); step(recap, 0.35); step(c, 1.05)
+      const lit = s > 1.05 ? Math.floor((s - 1.05) / 0.2) % 4 : -1
+      ;[...tiles.children].forEach((el, k) => { const at = 0.55 + 0.1 * k; el.style.opacity = clamp((s - at) / 0.06); el.style.transform = `scale(${pop(s, at, 0.5) * (k === lit ? 1.05 : 1)})`; el.style.background = k === lit ? '#fde047' : '#fff' })
+      flash(0.5 * Math.exp(-s * 14))
+      return
+    }
+    if (cut.scene === 'lead') {
+      const step = (el, at) => { el.style.opacity = at ? clamp((s - at) / 0.06) : 1; el.style.transform = `scale(${pop(s, at, 0.7)})` }
+      const [a, b, d] = $('lead').children
+      step(a, -0.3 + cut.lead); step(b, -0.15 + cut.lead); step(d, 1 + cut.lead)
+      if (!cut.lead) { step(a, 0); step(b, 0.15) }
+      await place(source, { top: 524, width: 940 })
+      $('card').style.transform = `scale(${1 + 0.05 * Math.exp(-s * 11)})`
+      flash(0.4 * Math.exp(-s * 13))
+      return
+    }
+    if (cut.scene === 'outro') { renderClosing(s, t); flash(0.8 * Math.exp(-s * 14)); return }
+
+    // A question.
+    const q = job.questions[cut.question], last = cut.question === job.questions.length - 1
+    const stamped = cut.stamp === undefined ? -1 : cut.frames[n] >= cut.stamp ? frame - cut.start - (cut.stamp - cut.from) : -1 // frames since the umpire's call
+    const solved = stamped >= 0, a = stamped / job.fps
+    board(q, cut.question, solved)
+    show('final', last && !(cut.scene === 'play' && s < cut.say / job.fps) ? 1 : 0) // first in large letters, then up here
+    const close = cut.close ? ramp(cut.frames[n], cut.close[0], cut.close[1]) * (1 - ramp(cut.frames[n], cut.stamp - 5, cut.stamp + 1)) : 0
+    await place(source, { top: 524, width: 940, zoom: 1 + 0.42 * close, at: [306, 902] })
+    const shake = solved && stamped < 16 ? 15 * Math.exp(-stamped * 0.22) * Math.sin(stamped * 2.4) : 0
+    $('card').style.transform = `translateX(${shake}px) scale(${1 + (cut.scene === 'play' ? 0.05 * Math.exp(-s * 11) : 0)})`
+    for (const id of ['timer', 'right', 'fact']) show(id, 0)
+    $('tag').style.transform = `scale(${cut.scene === 'play' ? pop(s, 0, 1.7) : 1})`; $('final').style.transform = `scale(${cut.scene === 'play' ? pop(s, cut.say / job.fps, 1.7) : 1})`
+
+    if (cut.scene === 'play') {
+      const at = cut.say / job.fps
+      if (s >= at) ask(q.hit, 92); else ask(last ? '<span class="gold">最終問題！</span>' : '<span style="color:#d6f5df">打球を見て、判断！</span>', last ? 104 : 84)
+      scale('ask', pop(s, s >= at ? at : 0, 0.8))
+      show('go', 0.4); show('stop', 0.4); scale('go', 0.94); scale('stop', 0.94)
+      flash(0.45 * Math.exp(-s * 12))
+      return
+    }
+    if (cut.scene === 'hold') {
+      ask('<span style="color:#3df07c">回す？</span><span style="color:#ff4a5e">止める？</span>', 110)
+      const second = Math.floor(n / job.fps), part = s - second, beat = Math.exp(-part * 7)
+      scale('ask', pop(s, 0, 0.7))
+      show('timer', 1)
+      $('timer').style.background = `conic-gradient(${last ? '#ff2f4d' : '#fde047'} ${360 * (1 - s / (cut.count / job.fps))}deg, #33465a 0)`
+      const digit = $('timer').firstElementChild
+      digit.textContent = Math.round(cut.count / job.fps) - second; digit.style.color = last ? '#ff5a72' : '#fde047'
+      now.count = digit.textContent
+      scale('timer', 1 + (last ? 0.2 : 0.14) * beat)
+      show('go', 1); show('stop', 1)
+      const turn = Math.floor(s / 0.25) % 2
+      scale('go', turn ? 1 : 1.05); scale('stop', turn ? 1.05 : 1)
+      if (last) show('red', 0.45 + 0.55 * beat)
+      return
+    }
+    // What really happened. Nothing on the page tells the answer before the call.
+    if (!solved) {
+      ask('実際のプレーは…', 96); scale('ask', pop(s, 0, 0.8))
+      show('go', 0.4); show('stop', 0.4); scale('go', 0.94); scale('stop', 0.94)
+      if (last) show('red', 0.5 * close)
+      return
+    }
+    show('go', 0); show('stop', 0)
+    const safe = q.answer === 'GO'
+    now.answer = q.answer
+    ask(`<span class="${safe ? 'gold' : 'red'}">${safe ? 'SAFE！' : 'OUT！'}</span>`, 128)
+    scale('ask', pop(a, 0, 1.9))
+    $('right').className = q.answer; set('right', `正解は<i>${q.answer}</i>`)
+    show('right', clamp((a - 0.2) / 0.05)); scale('right', pop(a, 0.2, 0.5))
+    set('fact', q.fact); show('fact', clamp((a - 0.3) / 0.08))
+    burst(fx, a, 540, 860, 0.95)
+    flash(0.55 * Math.exp(-a * 13), safe ? '255,255,255' : '255,60,80')
+  }
+</script>
