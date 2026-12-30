@@ -1,0 +1,32 @@
+/* Look of 「だれかとデュエット」: the studio colours of the service, its yellow and blue singers, a time line instead of game scoreboards. */
+@font-face { font-family: 'Seed'; font-weight: 800; src: url('fonts/line-seed-jp-800.woff2'); }
+:root { --night: #0a1030; --panel: #131c4a; --ink: #0d1430; --sun: #ffd02e; --sky: #7db8ff; --me: #bb90ff; --you: #eef1ff; --blue: #1f3bd1; }
+* { margin: 0; box-sizing: border-box; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: var(--night); color: #fff; font: 800 64px/1 'Seed'; font-feature-settings: 'palt'; white-space: nowrap; text-align: center; }
+body > *, .scene, .scene > * { position: absolute; }
+.scene, body > canvas { left: 0; top: 0; width: 1080px; height: 1920px; }
+
+/* Captions: every line rises out of its own edge. */
+.words { left: 0; right: 0; }
+.words > div { overflow: hidden; padding: 0.1em 0 0.12em; margin-bottom: -0.02em; }
+.words span { display: inline-block; will-change: transform; }
+.sun { color: var(--sun); } .sky { color: var(--sky); } .me { color: var(--me); } .ink { color: var(--ink); }
+
+/* Pieces of the real screens. */
+.card { left: 0; right: 0; margin: auto; overflow: hidden; border-radius: 34px; background: var(--night); }
+.card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 3px solid rgba(255, 255, 255, 0.16); pointer-events: none; }
+.cut { position: absolute; left: 0; overflow: hidden; }
+.cut img { position: absolute; max-width: none; }
+.line { position: absolute; width: 5px; margin-left: -2.5px; background: #fff; border-radius: 3px; box-shadow: 0 0 22px rgba(255, 255, 255, 0.9); }
+.line::before { content: ''; position: absolute; left: -7px; top: -6px; width: 19px; height: 19px; border-radius: 50%; background: #fff; }
+.tap { width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: rgba(224, 69, 123, 0.22); border: 7px solid #ff6d9f; }
+.face { width: 100%; height: 100%; display: block; }
+.who { display: flex; align-items: center; gap: 18px; height: 104px; padding: 0 38px 0 12px; border-radius: 52px; color: var(--ink); font-size: 50px; }
+.who svg { width: 80px; height: 80px; }
+
+/* Search. */
+.bar { left: 40px; width: 1000px; height: 172px; border-radius: 40px; background: #fff; color: var(--ink); display: flex; align-items: center; padding: 0 0 0 30px; gap: 20px; }
+.bar b { font-weight: 800; font-size: 88px; letter-spacing: -0.01em; }
+.bar i { width: 6px; height: 96px; background: var(--blue); margin-left: -12px; }
+.fact { display: flex; justify-content: center; align-items: center; height: 96px; border: 4px solid var(--sky); border-radius: 22px; color: #fff; font-size: 52px; background: rgba(10, 16, 48, 0.75); }
+.ask { border-radius: 30px; background: var(--sun); color: var(--ink); display: flex; flex-direction: column; justify-content: center; gap: 22px; box-shadow: inset 0 -12px 0 #d99a00; padding-bottom: 12px; }

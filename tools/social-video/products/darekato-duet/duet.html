@@ -1,0 +1,274 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="look.css">
+<!-- Introduction of 「だれかとデュエット」. Every scene of the job file has a function in SCENES that draws it for a time. -->
+<canvas id="back" width="1080" height="1920"></canvas>
+<div id="stage"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="sweep" class="line" style="top:0;height:1920px;width:9px;margin-left:-4px"></div>
+<div id="captions" hidden></div>
+<script>window.SPARKS = ['#ffd02e', '#bb90ff', '#7db8ff', '#ffffff']</script>
+<script src="../../shared/theme.js"></script>
+<script src="../../shared/ad.js"></script>
+<script src="parts.js"></script>
+<script>
+  const SWEEP = 0.3 // a playhead crosses the picture and opens the next scene
+  const PX = 41.75, LEAD = 151 // the finished duet: recording pixels per second and the place of 00:00, see stitch.py
+  let job
+  const out = (p) => 1 - (1 - clamp(p)) ** 4
+  const make = (parent, cls, css = '', html = '') => { const el = document.createElement('div'); el.className = cls; el.style.cssText = css; el.innerHTML = html; parent.append(el); return el }
+  const put = (el, transform, opacity = 1) => { el.style.transform = transform; el.style.opacity = opacity; el.style.visibility = opacity > 0.004 ? '' : 'hidden' }
+  const inner = (el, html) => { if (el.dataset.html !== html) el.innerHTML = el.dataset.html = html }
+
+  // Words: lines of [text, largest size, colour]; each rises at its own second.
+  function words(parent, top, lines, width = 1000) {
+    const box = make(parent, 'words', `top:${top}px`)
+    box.lines = lines.map(([text, max, color = '', at = 0]) => {
+      const row = make(box, ''), span = document.createElement('span')
+      span.textContent = text; span.className = color
+      row.style.fontSize = fitSize(text, width, max) + 'px'; row.append(span)
+      return { span, at }
+    })
+    box.show = (s) => box.lines.forEach(({ span, at }) => { const p = out((s - at) / 0.32); span.style.transform = `translateY(${112 * (1 - p)}%)` })
+    return box
+  }
+  // A piece of a recorded screen: area [x, y, w, h] of a picture that is "wide" recording pixels wide, shown "width" pixels wide.
+  const pending = []
+  function piece(parent, area, width, top = 0, wide = 444, left = 0) {
+    const k = width / area[2], el = make(parent, 'cut', `top:${top}px;left:${left}px;width:${width}px;height:${area[3] * k}px`), img = new Image()
+    img.style.cssText = `width:${wide * k}px;left:${-area[0] * k}px;top:${-area[1] * k}px`
+    el.append(img); el.tall = area[3] * k
+    el.set = (src) => { if (img.src !== src) { img.src = src; pending.push(img.decode()) } return el }
+    return el
+  }
+  const shot = (id, s) => { const c = job.shots[id]; return c.images[Math.min(c.images.length - 1, Math.max(0, Math.floor(s * c.fps + 1e-6)))] }
+  function card(parent, top, width, height, glow = 'rgba(80,110,255,.45)') { return make(parent, 'card', `top:${top}px;width:${width}px;height:${height}px;box-shadow:0 30px 90px rgba(0,0,0,.5),0 0 110px ${glow}`) }
+  const tapAt = (el, s, at) => { const q = (s - at) / 0.38; put(el, `scale(${q < 0 ? 1.5 + q * -1.2 : 0.75 + 0.6 * q})`, q < 0 ? clamp(1 + q * 2.4) : clamp(1 - q)) }
+
+  // The finished duet, playing: the recorded waveforms run past the playhead.
+  function finished(parent, top, width) {
+    const k = width / 444, el = make(parent, 'cut', `top:${top}px;width:${width}px;height:${231 * k}px`)
+    const strip = new Image(); strip.src = job.stills.duet; strip.style.cssText = `height:${231 * k}px;top:0;left:0`
+    el.append(strip); pending.push(strip.decode())
+    const heads = piece(el, [0, 245, 72, 231], 72 * k).set(job.stills.finish)
+    const line = make(el, 'line', `left:${143 * k}px;top:${14 * k}px;height:${216 * k}px`)
+    el.play = (t) => { strip.style.transform = `translateX(${(143 - LEAD - t * PX) * k}px)` }
+    el.line = line; el.k = k; el.heads = heads; el.tall = 231 * k
+    return el
+  }
+  const PARTS = [[0, 6.3], [6.3, 21.1], [21.1, 29.9], [29.9, 37.3]] // whose voice is heard in the finished duet
+
+  const SCENES = {
+    // The first picture is the thumbnail.
+    hook(el, { lines }) {
+      const text = lines.map(([t, max, color], i) => { const w = make(el, 'words', `top:${[196, 330, 556][i]}px`); const row = make(w, ''); row.style.fontSize = fitSize(t, 1010, max) + 'px'; const span = document.createElement('span'); span.textContent = t; span.className = color; row.append(span); return span })
+      const c = card(el, 712, 1000, 624, 'rgba(120,110,255,.6)'), duet = finished(c, 0, 1000)
+      piece(c, [0, 479, 444, 46], 1000, duet.tall).set(job.stills.finish)
+      const left = make(el, '', 'left:62px;top:1376px;width:236px;height:236px'), right = make(el, '', 'left:782px;top:1376px;width:236px;height:236px')
+      const mic = make(el, '', 'left:470px;top:1372px;width:140px;height:240px', microphone)
+      return (s, c2) => {
+        duet.play(3.3 + 1.9 * s)
+        text.forEach((span, i) => { const at = 0.5 * i + 0.02, q = s - at; span.style.transform = q > 0 && s > 0.01 ? `scale(${1 + 0.075 * Math.exp(-q * 8)})` : '' })
+        const first = Math.floor(s) % 2 === 0
+        inner(left, face(first ? 'sing' : 'hum', '#ffd02e')); inner(right, face(first ? 'hum' : 'sing', '#7db8ff'))
+        const hop = (on) => on ? -16 * Math.abs(Math.sin(s * Math.PI * 2)) : 0
+        put(left, `translateY(${hop(first)}px) rotate(${-7 + (first ? 3 * Math.sin(s * 6.3) : 0)}deg)`); put(right, `translateY(${hop(!first)}px) rotate(${7 + (first ? 0 : 3 * Math.sin(s * 6.3))}deg)`)
+        put(mic, `scale(${1 + 0.05 * Math.exp(-(s % 0.5) * 9) * (s > 0.01)})`)
+        for (const [from, to, color, on] of [[306, 462, '#ffd02e', first], [618, 774, '#7db8ff', !first]]) for (let x = from; x < to; x += 20) {
+          const i = x / 20, h = (on ? 150 : 74) * (0.25 + 0.75 * wobble(i * 1.3 + Math.floor(s * 15) * 0.9))
+          c2.fillStyle = color; c2.globalAlpha = on ? 1 : 0.6; c2.beginPath(); c2.roundRect(x, 1494 - h / 2, 12, h, 6); c2.fill(); c2.globalAlpha = 1
+        }
+      }
+    },
+    name(el, { lines }) {
+      const text = words(el, 214, [lines[0]]), logo = make(el, '', 'left:385px;top:352px;width:310px;height:310px')
+      const name = words(el, 690, [lines[1]], 1010)
+      const c = card(el, 890, 940, 631, 'rgba(60,90,255,.7)'); piece(c, [0, 131, 444, 298], 940).set(job.stills.home)
+      return (s) => {
+        text.show(s); name.show(s)
+        inner(logo, mark(Math.floor(s * 4) % 2 ? 'smile' : 'sing', Math.floor(s * 4) % 2 ? 'sing' : 'smile'))
+        put(logo, `scale(${pop(s, 0.5, 0.2)}) rotate(${4 * Math.sin(s * 6.28)}deg)`, clamp((s - 0.5) / 0.06))
+        put(c, `translateY(${260 * (1 - out((s - 0.75) / 0.45))}px)`, clamp((s - 0.75) / 0.15))
+      }
+    },
+    match(el, { lines }) {
+      const text = words(el, 208, lines)
+      const c = card(el, 560, 900, 560, 'rgba(60,90,255,.6)'); c.style.background = '#fff'
+      piece(c, [0, 131, 444, 170], 900).set(job.stills.home); piece(c, [0, 846, 444, 90], 900, 360).set(job.stills.home)
+      const tap = make(c, 'tap', 'position:absolute;left:640px;top:450px')
+      const wait = card(el, 560, 900, 560, 'rgba(90,110,255,.7)'), w = piece(wait, [58, 192, 328, 204], 900)
+      const me = make(el, '', 'left:150px;top:1218px;width:240px;height:240px', face('oh', '#bb90ff')), other = make(el, '', 'left:690px;top:1218px;width:240px;height:240px')
+      const people = [['smile', '#eef1ff'], ['cool', '#ff8fab'], ['wink', '#5fe0b0'], ['who', '#8b97cf'], ['hum', '#ffa05c'], ['sing', '#ffd02e'], ['oh', '#7db8ff']]
+      return (s, c2) => {
+        text.show(s); w.set(shot('wait', s)); tapAt(tap, s, 0.62)
+        const q = out((s - 0.72) / 0.35); put(wait, `translateY(${90 * (1 - q)}px)`, clamp((s - 0.72) / 0.12)); put(c, `scale(${1 - 0.05 * q})`, 1 - clamp((s - 0.8) / 0.12))
+        const spin = s < 0.72 ? 3 : Math.floor((s - 0.72) / 0.13) % people.length
+        inner(other, s > 2.2 ? face('who', '#eef1ff') : face(...people[spin]))
+        put(me, `scale(${pop(s, 0.15, 0.4)})`, clamp((s - 0.15) / 0.06)); put(other, `scale(${pop(s, 0.3, 0.4) * (s > 2.2 ? pop(s, 2.2, 1.25) : 1)})`, clamp((s - 0.3) / 0.06))
+        if (s > 0.4) for (let i = 0; i < 13; i++) { const near = (i / 13 - s * 1.4) % 1, on = near > -0.35 || near < -0.9; c2.fillStyle = i < 7 ? '#bb90ff' : '#eef1ff'; c2.globalAlpha = on ? 1 : 0.3; const h = 16 + (on ? 62 * wobble(i + Math.floor(s * 12)) : 0); c2.beginPath(); c2.roundRect(414 + i * 20, 1338 - h / 2, 12, h, 6); c2.fill() } c2.globalAlpha = 1
+      }
+    },
+    song(el, { lines }) {
+      const text = words(el, 208, lines)
+      const c = card(el, 560, 900, 892, 'rgba(255,208,46,.35)'); c.style.background = '#fff'
+      const list = piece(c, [0, 400, 444, 440], 900), k = 900 / 444
+      const pick = make(c, '', `position:absolute;left:14px;top:${313 * k}px;width:872px;height:${101 * k}px;border-radius:20px;border:8px solid #ffd02e;background:rgba(255,208,46,.22)`)
+      const tap = make(c, 'tap', `position:absolute;left:520px;top:${362 * k}px`)
+      const dim = make(c, '', 'position:absolute;inset:0;background:rgba(8,12,40,.55)')
+      const sheet = make(c, '', 'position:absolute;left:0;bottom:0;width:900px;height:446px;background:#fff;border-radius:40px 40px 0 0;overflow:hidden')
+      piece(sheet, [0, 1246, 900, 240], 692, 14, 1170).set(job.stills.song); piece(sheet, [0, 1950, 1170, 236], 900, 226, 1170).set(job.stills.song)
+      const tap2 = make(sheet, 'tap', 'position:absolute;left:770px;top:316px')
+      return (s) => {
+        text.show(s); list.set(shot('list', s - 0.1))
+        put(pick, '', clamp((s - 1.36) / 0.08)); tapAt(tap, s, 1.42)
+        const q = out((s - 1.56) / 0.3); put(dim, '', q); put(sheet, `translateY(${450 * (1 - q)}px)`, clamp((s - 1.54) / 0.02)); tapAt(tap2, s, 2.15)
+      }
+    },
+    meet(el, { lines }) {
+      const text = words(el, 268, lines), c = card(el, 484, 900, 628, 'rgba(120,110,255,.65)'), found = piece(c, [0, 245, 444, 310], 900)
+      const tap = make(c, 'tap', 'position:absolute;left:740px;top:540px')
+      const me = make(el, '', 'left:290px;top:1196px;width:250px;height:250px', face('sing', '#bb90ff')), you = make(el, '', 'left:540px;top:1196px;width:250px;height:250px', face('smile', '#eef1ff'))
+      return (s, c2) => {
+        text.show(s); found.set(shot('found', s)); tapAt(tap, s, 0.95)
+        const q = out((s - 0.05) / 0.4), bump = 14 * Math.exp(-Math.max(0, s - 0.4) * 6) * Math.sin(Math.max(0, s - 0.4) * 22)
+        put(me, `translateX(${-420 * (1 - q) - bump}px) rotate(${-6 + bump * 0.3}deg)`); put(you, `translateX(${420 * (1 - q) + bump}px) rotate(${6 - bump * 0.3}deg)`)
+        burst(c2, s - 0.28, 540, 1320, 0.55)
+      }
+    },
+    turns(el, { lines }) { return singing(el, lines, [['self', 0], ['other', 1.75]]) },
+    listen(el, { lines }) { return singing(el, lines, [['hear', 0], ['next', 2.25]]) },
+    oneshot(el, { lines }) {
+      const text = lines.map(([t, max, color, at], i) => { const w = make(el, 'words', `top:${[212, 414, 612][i]}px`), row = make(w, ''); row.style.cssText = `overflow:visible;font-size:${fitSize(t, 1000, max)}px`; const span = document.createElement('span'); span.textContent = t; span.className = color; row.append(span); return { span, at } })
+      const c = card(el, 962, 960, 508, 'rgba(255,208,46,.4)'), rec = piece(c, [0, 570, 444, 235], 960)
+      return (s, c2, c1) => {
+        rec.set(shot('hurry', s))
+        text.forEach(({ span, at }, i) => { const q = s - at; put(span, `scale(${q < 0 ? 1 : 1 + (i === 2 ? 0.9 : 0.55) * (1 - out(q / 0.22))})`, clamp(q / 0.07)) })
+        const last = text.at(-1).at, shake = s > last ? 12 * Math.exp(-(s - last) * 7) * Math.sin(s * 70) : 0
+        put(c, `translateX(${shake}px)`)
+        for (let i = 0; i < 4; i++) { const q = ((s * 0.9 + i / 4) % 1); c1.strokeStyle = '#ffd02e'; c1.globalAlpha = 0.5 * (1 - q) * clamp(s / 0.3); c1.lineWidth = 6; c1.beginPath(); c1.arc(258, 1228, 160 + 620 * q, 0, 7); c1.stroke() } c1.globalAlpha = 1
+      }
+    },
+    finish(el, { lines }) {
+      const text = words(el, 190, lines), W = 1080
+      const glow = make(el, '', 'left:0;top:480px;width:1080px;height:720px')
+      make(el, '', 'left:0;top:548px;width:1080px;height:940px;background:linear-gradient(#0a0f29 88%,rgba(10,15,41,0))')
+      const duet = finished(el, 548, W), base = piece(el, [0, 479, 444, 48], W, 548 + 562).set(job.stills.finish)
+      const button = piece(el, [8, 578, 428, 68], 1000, 1262).set(job.stills.finish); button.style.left = '40px'; button.style.borderRadius = '26px'
+      const tap = make(el, 'tap', 'left:900px;top:1336px')
+      return (s, c2) => {
+        text.show(s)
+        const p = clamp((s - 0.95) / 3.95), t = 36.6 * (p < 0.5 ? 0.5 * (2 * p) ** 1.25 : 1 - 0.5 * (2 - 2 * p) ** 1.25)
+        duet.play(t)
+        const now = PARTS.findIndex(([a, b]) => t >= a && t < b), me = now % 2 === 0, y = 548 + (me ? 88 : 189) * duet.k
+        const beat = s > 0.95 ? Math.exp(-(s % 0.5) * 6) : 0
+        put(duet, `scale(${pop(s, 0, 0.86)})`); put(base, '', clamp((s - 0.1) / 0.1)); put(button, `scale(${pop(s, 0.25, 0.7) * (s > 0.8 && s < 0.95 ? 0.96 : 1)})`, clamp((s - 0.25) / 0.06)); tapAt(tap, s, 0.85)
+        glow.style.background = `radial-gradient(620px 300px at ${143 * duet.k}px ${me ? 280 : 520}px, ${me ? 'rgba(187,144,255,.75)' : 'rgba(225,232,255,.55)'}, transparent 75%)`; glow.style.opacity = 0.55 + 0.45 * beat
+        c2.save(); c2.globalCompositeOperation = 'lighter' // light where the voice passes the playhead
+        const g = c2.createRadialGradient(143 * duet.k, y, 0, 143 * duet.k, y, 170); g.addColorStop(0, me ? 'rgba(187,144,255,.8)' : 'rgba(210,220,255,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c2.globalAlpha = s > 0.95 ? 0.35 + 0.5 * beat : 0; c2.fillStyle = g; c2.fillRect(0, y - 180, 700, 360); c2.restore()
+        burst(c2, s, 540, 830, 1); burst(c2, s - 0.18, 180, 500, 0.8); burst(c2, s - 0.3, 900, 520, 0.8)
+        for (const [i, [a]] of PARTS.entries()) if (i) { const when = s - 0.95 - 3.95 * back(a / 36.6); burst(c2, when, 143 * duet.k, 548 + (i % 2 ? 189 : 88) * duet.k, 0.45) }
+        const flash = 0.75 * Math.exp(-s * 11); if (flash > 0.01) { c2.fillStyle = `rgba(255,255,255,${flash})`; c2.fillRect(0, 0, 1080, 1920) }
+      }
+    },
+    people(el, { lines }) {
+      const text = words(el, 192, lines), c = card(el, 556, 940, 336, 'rgba(255,208,46,.4)'), k = 940 / 1170; c.style.background = '#fff'
+      piece(c, [0, 176, 1170, 146], 940, 8, 1170).set(job.stills.room); piece(c, [0, 690, 1170, 258], 940, 128, 1170).set(job.stills.room)
+      const ring = make(c, '', `position:absolute;left:${845 * k}px;top:${128 + 80 * k}px;width:${276 * k}px;height:${172 * k}px;border:9px solid #ff6d9f;border-radius:20px`)
+      const crew = [['sing', '#ffd02e'], ['smile', '#7db8ff'], ['wink', '#ff8fab'], ['cool', '#5fe0b0'], ['oh', '#ffa05c']]
+      const lanes = make(el, 'card', 'top:934px;width:940px;height:570px;background:#0f1740')
+      const heads = crew.map(([kind, color], i) => make(lanes, '', `position:absolute;left:14px;top:${11 + i * 111}px;width:100px;height:100px`, face(kind, color)))
+      return (s, c2) => {
+        text.show(s)
+        put(ring, `scale(${pop(s, 0.55, 1.5)})`, clamp((s - 0.55) / 0.08))
+        const at = (i) => 0.25 + 0.14 * i, head = 210 + 740 * clamp((s - 0.9) / 1.9)
+        heads.forEach((h, i) => put(h, `scale(${pop(s, at(i), 0.3)})`, clamp((s - at(i)) / 0.06)))
+        crew.forEach(([, color], i) => {
+          const y = 995 + i * 111, x0 = 210 + i * 148, q = clamp((s - 0.35 - 0.14 * i) / 0.25), on = head >= x0 && head < x0 + 148
+          c2.globalAlpha = 0.16; c2.fillStyle = color; c2.fillRect(196, y - 50, 804, 100)
+          c2.globalAlpha = q * (head >= x0 ? 1 : 0.5); c2.beginPath(); c2.roundRect(x0, y - 48, 146, 96, 12); c2.globalAlpha *= 0.4; c2.fill(); c2.globalAlpha = q * (head >= x0 ? 1 : 0.55)
+          for (let b = 0; b < 9; b++) { const h = (on ? 86 : 66) * (0.25 + 0.75 * wobble(b * 1.9 + i * 5)); c2.beginPath(); c2.roundRect(x0 + 9 + b * 15, y - h / 2, 9, h, 4.5); c2.fill() }
+        })
+        c2.globalAlpha = clamp((s - 0.6) / 0.2); c2.fillStyle = '#fff'; c2.shadowColor = '#fff'; c2.shadowBlur = 20; c2.fillRect(head - 2.5, 942, 5, 554); c2.shadowBlur = 0; c2.globalAlpha = 1
+      }
+    },
+    search(el, { lines, on, tag, suffix, facts, times }) {
+      const text = words(el, 200, lines)
+      const pair = make(el, '', 'left:0;top:0;width:1080px;height:1920px'), a = make(pair, '', 'position:absolute;left:120px;top:740px;width:330px;height:330px'), b = make(pair, '', 'position:absolute;left:630px;top:740px;width:330px;height:330px')
+      const ui = make(el, '', 'left:0;top:0;width:1080px;height:1920px')
+      const head = make(ui, '', 'position:absolute;left:0;right:0;top:474px;display:flex;justify-content:center;align-items:center;gap:26px;font-size:112px', `${xTile(140)}<span>${on}</span>`)
+      const bar = make(ui, 'bar', 'position:absolute;top:646px', `<svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#1f3bd1" stroke-width="3" stroke-linecap="round" style="flex:none"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg><b></b><i></i>`), typed = bar.children[1], caret = bar.children[2]
+      typed.style.fontSize = fitSize(tag, 806, 100) + 'px'
+      const go = make(ui, '', 'position:absolute;left:0;right:0;top:846px;font-size:104px', suffix)
+      const info = facts.map((f, i) => make(ui, 'fact', `position:absolute;left:150px;width:780px;top:${992 + 114 * i}px`, f))
+      const ask = make(ui, 'ask', 'position:absolute;left:130px;width:820px;top:1244px;height:270px'); ask.id = 'ask'
+      return (s, c2) => {
+        text.show(s)
+        const [open, type, full, more, call] = times, q = out((s - open) / 0.35)
+        const first = Math.floor(s * 2) % 2 === 0
+        inner(a, face(first ? 'sing' : 'hum', '#ffd02e')); inner(b, face(first ? 'hum' : 'sing', '#7db8ff'))
+        put(pair, `translateY(${-90 * q}px) scale(${1 - 0.1 * q})`, clamp((s - 0.2) / 0.15) * (1 - clamp((s - open) / 0.14)))
+        a.style.transform = `translateY(${first ? -18 * Math.sin((s * 2 % 1) * 3.14) : 0}px) rotate(-6deg)`; b.style.transform = `translateY(${first ? 0 : -18 * Math.sin((s * 2 % 1) * 3.14)}px) rotate(6deg)`
+        if (s < open + 0.1 && s > 0.2) for (let i = 0; i < 7; i++) { const h = 30 + 120 * wobble(i + Math.floor(s * 14)); c2.fillStyle = i < 3 ? '#ffd02e' : i > 3 ? '#7db8ff' : '#fff'; c2.globalAlpha = 1 - clamp((s - open) / 0.1); c2.beginPath(); c2.roundRect(474 + i * 20, 905 - h / 2, 12, h, 6); c2.fill() } c2.globalAlpha = 1
+        put(head, `translateY(${60 * (1 - q)}px)`, clamp((s - open) / 0.12)); put(bar, `translateY(${140 * (1 - q)}px) scale(${1 + 0.05 * Math.exp(-Math.max(0, s - full) * 9) * (s >= full)})`, clamp((s - open) / 0.12))
+        const n = s < type ? 0 : Math.min(tag.length, 1 + Math.floor((s - type) / ((full - type) / (tag.length - 1)) + 1e-6))
+        typed.textContent = tag.slice(0, n); caret.style.opacity = n && n < tag.length ? 1 : Math.floor(s * 2) % 2 ? 0 : 1
+        bar.style.boxShadow = `0 0 0 ${s >= full ? 10 : 6}px ${s >= full ? '#ffd02e' : '#7db8ff'},0 0 90px rgba(125,184,255,.55)`
+        put(go, `scale(${pop(s, full + 0.12, 0.6)})`, clamp((s - full - 0.12) / 0.06))
+        info.forEach((f, i) => put(f, `translateY(${50 * (1 - out((s - more - 0.18 * i) / 0.3))}px)`, clamp((s - more - 0.18 * i) / 0.1)))
+        put(ask, `scale(${pop(s, call, 0.7) * (1 + 0.022 * Math.exp(-((s - call) % 1) * 6) * (s > call + 0.3))})`, clamp((s - call) / 0.06))
+        window.shown.tag = typed.textContent
+      }
+    },
+  }
+  // Recording and listening: the two tracks and the panel below them, as on the service, under the singer whose turn it is.
+  function singing(el, lines, turns) {
+    const text = words(el, 172, lines), W = 900, k = W / 444
+    const chips = [['自分', 'oh', '#bb90ff'], ['相手', 'smile', '#eef1ff']].map(([name, kind, color], i) => make(el, 'who', `top:520px;${i ? 'right' : 'left'}:90px;background:${color}`, face(kind, color).replace(color, i ? '#fff' : '#d3b6ff') + name))
+    const c = card(el, 652, W, 860), tracks = piece(c, [0, 195, 444, 176], W), panel = {}
+    for (const [id] of turns) { const area = job.shots[id].panel, h = area[3] * k; panel[id] = piece(c, area, W, 860 - h) }
+    return (s, c2) => {
+      text.show(s)
+      const at = turns.findLastIndex(([, from]) => s >= from), [id, from] = turns[at], src = shot(id, s - from), mine = job.shots[id].voice === 0, q = out((s - from) / 0.3)
+      tracks.set(src)
+      for (const [other] of turns) { panel[other].style.visibility = other === id ? '' : 'hidden'; if (other === id) panel[other].set(src) }
+      c.style.boxShadow = `0 30px 90px rgba(0,0,0,.5),0 0 ${100 + 50 * Math.exp(-(s % 0.5) * 5)}px ${mine ? 'rgba(187,144,255,.75)' : 'rgba(225,232,255,.5)'}`
+      chips.forEach((chip, i) => { const active = (i === 0) === mine, p = at ? (active ? q : 1 - q) : active ? 1 : 0; put(chip, `scale(${0.8 + 0.24 * p + (active ? 0.05 * Math.exp(-(s % 0.5) * 7) : 0)})`, 0.38 + 0.62 * p) })
+      const dir = mine ? 1 : -1 // the voice travels from the singer to the other one
+      for (let i = 0; i < 17; i++) { const x = 372 + i * 20, p = ((s * 1.5 * dir - i / 17) % 1 + 1) % 1, on = dir > 0 ? p < 0.4 : p > 0.6, h = 14 + (on ? 74 * wobble(i + Math.floor(s * 12)) : 0); c2.fillStyle = mine ? '#bb90ff' : '#eef1ff'; c2.globalAlpha = on ? 1 : 0.28; c2.beginPath(); c2.roundRect(x, 572 - h / 2, 12, h, 6); c2.fill() } c2.globalAlpha = 1
+    }
+  }
+  const back = (y) => (y < 0.5 ? 0.5 * (2 * y) ** 0.8 : 1 - 0.5 * (2 - 2 * y) ** 0.8) // when the played duet reaches a part
+
+  window.setup = async (props) => {
+    job = props; window.shown = {}
+    await document.fonts.load("800 64px 'Seed'", 'あ#'); await document.fonts.ready
+    job.scenes.forEach((scene) => { scene.el = make($('stage'), 'scene'); scene.draw = SCENES[scene.id](scene.el, scene) })
+    window.setVariant(Object.values(job.variants)[0])
+    await Promise.all(pending.splice(0))
+  }
+  window.setVariant = (lines) => { $('ask').innerHTML = lines.map((l) => `<div style="font-size:${fitSize(l, 740, 78)}px">${l}</div>`).join('') }
+  window.readAt = () => ({ ...window.shown })
+
+  const TINT = { hook: 0, name: 0, match: 1, song: 0, meet: 1, turns: 1, oneshot: 0, listen: 1, finish: 1, people: 2, search: 0 }
+  const VOICES = [['#ffd02e', '#7db8ff'], ['#bb90ff', '#eef1ff'], ['#ffd02e', '#7db8ff', '#ff8fab', '#5fe0b0', '#ffa05c']]
+  function backdrop(c, t, id) {
+    c.globalAlpha = 1; c.fillStyle = '#0a1030'; c.fillRect(0, 0, 1080, 1920)
+    const glow = (x, y, r, color) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'rgba(10,16,48,0)'); c.fillStyle = g; c.fillRect(0, 0, 1080, 1920) }
+    glow(160 + 90 * Math.sin(t * 0.7), 420, 900, 'rgba(47,75,214,.55)'); glow(980 - 90 * Math.sin(t * 0.6), 1250, 860, TINT[id] === 1 ? 'rgba(130,80,220,.42)' : 'rgba(40,110,220,.42)')
+    for (let x = 1080 - ((t * 60) % 108); x > -10; x -= 108) { c.fillStyle = 'rgba(150,170,255,.09)'; c.fillRect(x, 0, 3, 1920) } // the time line runs on
+    voices(c, t, { y: 1716, height: 170, colors: VOICES[TINT[id]], alpha: id === 'hook' ? 0.5 : 0.85 })
+  }
+  window.renderAt = async (t) => {
+    t += 1e-6
+    const now = job.scenes.findLastIndex((x) => x.at <= t), s = t - job.scenes[now].at, wipe = now > 0 && s < SWEEP ? 1080 * (1 - (1 - s / SWEEP) ** 2) : null
+    const fx = $('fx').getContext('2d'), b = $('back').getContext('2d')
+    fx.clearRect(0, 0, 1080, 1920)
+    window.shown = { scene: job.scenes[now].id }
+    job.scenes.forEach((scene, i) => { const on = i === now || (wipe !== null && i === now - 1); scene.el.style.display = on ? '' : 'none'; scene.el.style.clipPath = wipe === null ? '' : i === now ? `inset(0 ${1080 - wipe}px 0 0)` : `inset(0 0 0 ${wipe}px)` })
+    const part = (i, x, w, time) => { fx.save(); b.save(); for (const c of [fx, b]) { c.beginPath(); c.rect(x, 0, w, 1920); c.clip() } backdrop(b, t, job.scenes[i].id); job.scenes[i].draw(time, fx, b); fx.restore(); b.restore() }
+    if (wipe === null) part(now, 0, 1080, s)
+    else { part(now - 1, wipe, 1080 - wipe, t - job.scenes[now - 1].at); part(now, 0, wipe, s) }
+    $('sweep').style.display = wipe === null ? 'none' : ''; $('sweep').style.left = wipe + 'px'
+    await Promise.all(pending.splice(0))
+  }
+</script>
