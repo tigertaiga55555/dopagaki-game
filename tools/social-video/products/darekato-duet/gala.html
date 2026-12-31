@@ -1,0 +1,265 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="gala.css">
+<!-- New Year's Eve edition: a song battle of two AI voices. Every scene of the job file has a function in SCENES that draws it for a time. -->
+<svg width="0" height="0" style="position:absolute"><defs>
+  <!-- The recorded screens in the colours of the two sides: their brightness is mapped to wine, gold and white, or the other way round. -->
+  <filter id="onred" color-interpolation-filters="sRGB"><feColorMatrix values=".3 .5 .2 0 0 .3 .5 .2 0 0 .3 .5 .2 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues=".29 .62 .95 1 1"/><feFuncG type="table" tableValues=".0 .16 .66 .82 1"/><feFuncB type="table" tableValues=".04 .10 .22 .45 1"/></feComponentTransfer></filter>
+  <filter id="onwhite" color-interpolation-filters="sRGB"><feColorMatrix values=".3 .5 .2 0 0 .3 .5 .2 0 0 .3 .5 .2 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="1 .93 .80 .72 .42"/><feFuncG type="table" tableValues=".99 .84 .55 .44 .02"/><feFuncB type="table" tableValues=".95 .62 .12 .10 .07"/></feComponentTransfer></filter>
+</defs></svg>
+<canvas id="back" width="1080" height="1920"></canvas>
+<div id="stage"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="captions" hidden></div>
+<script>window.SPARKS = ['#ffd84a', '#fff3b0', '#ff5a63', '#ffffff']</script>
+<script src="../../shared/theme.js"></script>
+<script src="../../shared/ad.js"></script>
+<script src="parts.js"></script>
+<script src="singers.js"></script>
+<script>
+  let job
+  const TAU = Math.PI * 2
+  const out = (p) => 1 - (1 - clamp(p)) ** 4
+  const make = (parent, cls, css = '', html = '') => { const el = document.createElement('div'); el.className = cls; el.style.cssText = css; el.innerHTML = html; parent.append(el); return el }
+  const put = (el, transform, opacity = 1) => { el.style.transform = transform; el.style.opacity = opacity; el.style.visibility = opacity > 0.004 ? '' : 'hidden' }
+  const pending = []
+  function piece(parent, area, width, top = 0, wide = 444, left = 0) { // area [x, y, w, h] of a recorded screen, shown "width" pixels wide
+    const k = width / area[2], el = make(parent, 'cut', `position:absolute;top:${top}px;left:${left}px;width:${width}px;height:${area[3] * k}px`), img = new Image()
+    img.style.cssText = `width:${wide * k}px;left:${-area[0] * k}px;top:${-area[1] * k}px`
+    el.append(img)
+    el.set = (src) => { if (img.src !== src) { img.src = src; pending.push(img.decode()) } return el }
+    return el
+  }
+  const shot = (id, s) => { const c = job.shots[id]; return c.images[Math.min(c.images.length - 1, Math.max(0, Math.floor(s * c.fps + 1e-6)))] }
+  function gilt(parent, text, max, top, width = 1000, pale = false) {
+    const size = fitSize(text, width - 40, max), row = make(parent, 'row', `top:${top}px`), el = make(row, 'gilt' + (pale ? ' pale' : ''), `font-size:${size}px;--rim:${size * 0.2}px`, `<b>${text}</b>`.repeat(3))
+    el.size = size
+    return el
+  }
+  const step = (el, s, at, from = 0.6, more = 1) => put(el, `scale(${pop(s, at, from) * more})`, clamp((s - at) / 0.07))
+  const stand = (parent, kind, left, top, width) => { const el = singer(kind); el.style.cssText = `left:${left}px;top:${top}px;width:${width}px`; parent.append(el); return el }
+
+  // ---- What is sung at a time
+  const VOWEL = /^[aiueoN]$/
+  function sung(who, t) {
+    for (const v of job.voices) {
+      const s = t - v.at
+      if (v.who !== who || s < 0 || s > v.seconds) continue
+      const i = v.sounds.findIndex(([a, b]) => s >= a && s < b), now = i < 0 ? null : v.sounds.slice(i, i + 2).find(([, , p]) => VOWEL.test(p)) ?? null
+      return { level: levelAt(v, s), sound: now && now[2], held: now ? Math.max(0, s - now[0]) : 0 }
+    }
+    return { level: 0, sound: null, held: 0 }
+  }
+  const levelAt = (v, s) => { const x = s * 30, i = Math.floor(x); return i < 0 ? 0 : (v.level[i] ?? 0) + ((v.level[i + 1] ?? 0) - (v.level[i] ?? 0)) * (x - i) }
+  const act = (el, who, t, idle = 0) => { const v = sung(who, t); el.act(t, v.sound ? v.level : idle, v.sound, v.held); return v }
+
+  // ---- The stage
+  const sheets = {}
+  function curtain(id, [shade, base, light]) {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920
+    const g = c.getContext('2d')
+    for (let x = 0, i = 0; x < 1080; i++) {
+      const w = 60 + 26 * wobble(i * 2.3), f = g.createLinearGradient(x, 0, x + w, 0)
+      f.addColorStop(0, shade); f.addColorStop(0.3, base); f.addColorStop(0.52, light); f.addColorStop(0.72, base); f.addColorStop(1, shade)
+      g.fillStyle = f; g.fillRect(x, 0, w + 1, 1920); x += w
+    }
+    const v = g.createLinearGradient(0, 0, 0, 1920)
+    v.addColorStop(0, id === 'red' ? 'rgba(40,0,6,.62)' : 'rgba(150,110,50,.4)'); v.addColorStop(0.35, 'rgba(0,0,0,0)'); v.addColorStop(1, id === 'red' ? 'rgba(40,0,6,.6)' : 'rgba(150,110,50,.35)')
+    g.fillStyle = v; g.fillRect(0, 0, 1080, 1920)
+    sheets[id] = c
+  }
+  const FLAKES = Array.from({ length: 190 }, (_, i) => ({ x: (i * 397.3) % 1130 - 25, y: (i * 733.7) % 2050, v: 150 + (i * 61) % 170, w: 13 + (i * 7) % 15, a: 40 + (i * 13) % 60, p: i * 1.7, c: i % 5 === 0 ? '#e0202f' : i % 5 === 1 ? '#ffffff' : i % 2 ? '#ffd65a' : '#f0b429' }))
+  function confetti(c, t, amount = 1) {
+    for (const f of FLAKES.slice(0, Math.round(FLAKES.length * amount))) {
+      const y = (f.y + f.v * t) % 2050 - 60, turn = Math.cos(t * 5 + f.p)
+      c.save(); c.translate(f.x + f.a * Math.sin(t * 1.6 + f.p), y); c.rotate(f.p + t * 1.3); c.globalAlpha = 0.95; c.fillStyle = f.c; c.fillRect(-f.w / 2, (-f.w * 0.72 * Math.abs(turn)) / 2 - 1, f.w, f.w * 0.72 * Math.abs(turn) + 2)
+      if (turn > 0.86) { c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(-f.w / 2, -f.w * 0.3, f.w, f.w * 0.6) }
+      c.restore()
+    }
+  }
+  function beam(c, x, y, angle, spread, length, color, alpha) {
+    const g = c.createRadialGradient(x, y, 0, x, y, length)
+    g.addColorStop(0, color.replace('$', alpha)); g.addColorStop(0.5, color.replace('$', alpha * 0.42)); g.addColorStop(1, color.replace('$', 0))
+    c.fillStyle = g; c.beginPath(); c.moveTo(x, y)
+    c.lineTo(x + Math.sin(angle - spread) * length, y + Math.cos(angle - spread) * length); c.lineTo(x + Math.sin(angle + spread) * length, y + Math.cos(angle + spread) * length); c.fill()
+  }
+  function rays(c, x, y, t, color, count = 18) { c.save(); c.translate(x, y); c.rotate(t * 0.16); for (let i = 0; i < count; i++) { const g = c.createRadialGradient(0, 0, 120, 0, 0, 1500); g.addColorStop(0, color); g.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 1600, (i / count) * TAU, ((i + 0.5) / count) * TAU); c.fill() } c.restore() }
+  function bulbs(c, y, t, power) { for (let i = 0; i < 18; i++) { const x = 30 + i * 60, on = 0.45 + 0.55 * Math.max(0, Math.sin(t * 9 - i * 0.9)) * (0.4 + 0.6 * power), g = c.createRadialGradient(x, y, 0, x, y, 34); g.addColorStop(0, `rgba(255,250,215,${on})`); g.addColorStop(0.3, `rgba(255,205,90,${on * 0.75})`); g.addColorStop(1, 'rgba(255,180,40,0)'); c.fillStyle = g; c.fillRect(x - 34, y - 34, 68, 68) } }
+  // side: "red", "white" or "split" (red left, white right); power 0..1 follows the voice
+  function theatre(c, t, side, power = 0.5, open = 0) {
+    const sway = 6 * Math.sin(t * 0.9)
+    c.globalAlpha = 1
+    if (side === 'split') { c.drawImage(sheets.white, sway, 0); c.save(); c.beginPath(); c.rect(0, 0, 540, 1920); c.clip(); c.drawImage(sheets.red, -sway, 0); c.restore() }
+    else c.drawImage(sheets[side], sway - 6, 0, 1092, 1920)
+    const deep = side === 'white' ? 'rgba(255,250,238,' : 'rgba(255,70,70,', middle = c.createRadialGradient(540, 760, 60, 540, 760, 900)
+    middle.addColorStop(0, deep + (side === 'white' ? '.95)' : '.42)')); middle.addColorStop(1, deep + '0)'); c.fillStyle = middle; c.fillRect(0, 0, 1080, 1920)
+    if (side === 'split') { const g = c.createLinearGradient(500, 0, 580, 0); g.addColorStop(0, 'rgba(255,214,90,0)'); g.addColorStop(0.5, 'rgba(255,236,160,1)'); g.addColorStop(1, 'rgba(255,214,90,0)'); c.fillStyle = g; c.fillRect(500, 0, 80, 1920) }
+    // floor
+    const f = c.createLinearGradient(0, 1500, 0, 1920); f.addColorStop(0, side === 'white' ? 'rgba(196,150,70,.0)' : 'rgba(30,0,5,0)'); f.addColorStop(0.25, side === 'white' ? 'rgba(196,150,70,.55)' : 'rgba(30,0,5,.7)'); f.addColorStop(1, side === 'white' ? 'rgba(140,96,30,.75)' : 'rgba(20,0,4,.92)')
+    c.fillStyle = f; c.fillRect(0, 1500, 1080, 420)
+    c.save(); c.globalCompositeOperation = side === 'white' ? 'source-over' : 'lighter'
+    const color = side === 'white' ? 'rgba(244,190,70,$)' : 'rgba(255,214,130,$)'
+    for (const [i, x] of [60, 300, 540, 780, 1020].entries()) beam(c, x, -30, (540 - x) / 1500 + 0.28 * Math.sin(t * 1.5 + i * 1.8), 0.085, 1750, color, (side === 'white' ? 0.42 : 0.4) * (0.55 + 0.6 * power))
+    c.restore()
+    bulbs(c, 34, t, power); bulbs(c, 1888, t + 0.5, power)
+  }
+  // The sung waveform, running into the playhead like a recording. voices of the job, colours per singer
+  const TONE = { a: ['#ffffff', '#ffe08a'], b: ['#ff4d5c', '#ffb3b8'] }
+  function strip(c, t, who, y, height, x0 = 60, x1 = 1020, head = 760) {
+    c.fillStyle = 'rgba(38,6,12,.9)'; c.beginPath(); c.roundRect(x0, y - height / 2 - 22, x1 - x0, height + 44, 30); c.fill(); c.lineWidth = 6; c.strokeStyle = '#f3c55a'; c.stroke()
+    const v = job.voices.find((x) => x.who === who && t >= x.at - 0.4 && t <= x.at + x.seconds + 0.6), speed = 230, gap = 16, first = Math.floor(((t - 10) * speed) / gap)
+    c.save(); c.beginPath(); c.rect(x0 + 14, y - height, x1 - x0 - 28, height * 2); c.clip()
+    c.fillStyle = 'rgba(255,224,138,.35)'; c.fillRect(x0 + 14, y - 2, x1 - x0 - 28, 4)
+    for (let i = first; i <= (t * speed) / gap; i++) {
+      const at = (i * gap) / speed, x = head - (t - at) * speed
+      if (x < x0 || !v) continue
+      const h = Math.max(6, height * levelAt(v, at - v.at) ** 0.8), near = Math.exp(-(((x - head) / 70) ** 2))
+      c.fillStyle = TONE[who][near > 0.5 ? 1 : 0]; c.beginPath(); c.roundRect(x - 5, y - h / 2, 10, h, 5); c.fill()
+    }
+    c.restore()
+    c.save(); c.shadowColor = '#ffe08a'; c.shadowBlur = 26; c.fillStyle = '#ffe9a8'; c.fillRect(head + 4, y - height / 2 - 14, 6, height + 28); c.beginPath(); c.arc(head + 7, y - height / 2 - 14, 11, 0, TAU); c.fill(); c.restore()
+  }
+  const NOTES = Array.from({ length: 9 }, (_, i) => i)
+  function notes(c, t, power, color, x, y) { // notes flying out of the microphone while there is a voice
+    for (const i of NOTES) { const p = (t * 0.55 + i * 0.382) % 1, a = i % 2 ? -0.05 - 0.07 * i : -3.1 + 0.07 * i, r = 130 + 560 * p, up = y + Math.sin(a) * r * 0.8; if (up < 470) continue; c.save(); c.translate(x + Math.cos(a) * r * 1.05, up); c.rotate(0.4 * Math.sin(t * 3 + i)); c.scale(1.5, 1.5); c.globalAlpha = clamp(power * 1.6) * Math.sin(p * Math.PI) * clamp((up - 470) / 60); c.fillStyle = color; c.strokeStyle = color; c.lineWidth = 5; c.beginPath(); c.ellipse(-9, 16, 11, 8, -0.4, 0, TAU); c.fill(); c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -22); c.quadraticCurveTo(18, -16, 14, 2); c.stroke(); c.restore() }
+  }
+
+  const SCENES = {
+    title(el) { // the first picture is the thumbnail
+      const plates = [...'紅白の裏で'].map((ch, i) => make(el, `plate ${i % 2 ? 'w' : 'r'}`, `left:${76 + i * 187}px;top:226px;width:180px;height:180px;font-size:132px`, ch))
+      const b = stand(el, 'b', 20, 1066, 500), a = stand(el, 'a', 560, 1066, 500)
+      const top = gilt(el, 'AI', 330, 384), low = gilt(el, '歌合戦。', 330, 722, 1000)
+      return (s, t, c2, c1) => {
+        const beat = s > 0.02 ? Math.exp(-(s % 0.5) * 8) : 0.4
+        theatre(c1, t, 'split', 0.7 + 0.3 * beat); rays(c1, 540, 800, t, 'rgba(255,206,80,.62)')
+        for (let i = 0; i < 45; i++) { // the voices of both sides, in front of the singers
+          const x = i * 24 + 5, side = i < 22, h = 34 + 210 * wobble(i * 1.3 + Math.floor(s * 14) * 0.8) * (0.35 + 0.65 * Math.sin((side ? i / 22 : (i - 22) / 22) * Math.PI))
+          c2.fillStyle = side ? '#ff4555' : '#ffffff'; c2.strokeStyle = side ? '#fff0d0' : '#c5101f'; c2.lineWidth = 5; c2.beginPath(); c2.roundRect(x, 1672 - h / 2, 14, h, 7); c2.stroke(); c2.fill()
+        }
+        plates.forEach((p, i) => put(p, `translateY(${s > 0.02 ? -26 * Math.exp(-Math.max(0, s - 0.07 * i) * 7) * (s >= 0.07 * i) : 0}px) rotate(${[-3, 2, -2, 3, -2][i]}deg)`))
+        const hit = s > 0.5 ? 0.12 * Math.exp(-(s - 0.5) * 7) : 0
+        put(top, `scale(${1 + hit})`); put(low, `scale(${1 + hit})`)
+        a.act(t, 0.55 + 0.35 * Math.sin(s * 13), ['a', 'o', 'e'][Math.floor(s * 5) % 3], 1); b.act(t, 0.55 + 0.35 * Math.sin(s * 13 + 1.5), ['a', 'e', 'o'][Math.floor(s * 5 + 0.5) % 3], 1)
+        confetti(c1, t, 0.85); burst(c2, s - 0.5, 540, 760, 1)
+      }
+    },
+    match(el, { lines, notes: small }) {
+      const first = lines.slice(0, 2).map((l, i) => gilt(el, l, 124, 222 + i * 150, 980, true)), second = lines.slice(2).map((l, i) => gilt(el, l, 150, 214 + i * 160, 980))
+      const wait = make(el, 'screen', 'left:120px;top:600px;width:840px;height:522px'), w = piece(wait, [58, 192, 328, 204], 840); w.classList.add('onred')
+      const b = stand(el, 'b', 30, 590, 480), a = stand(el, 'a', 570, 590, 480)
+      const plates = [['r', '赤組', 'AI B', 40], ['w', '白組', 'AI A', 580]].map(([cls, side, name, left], i) => make(el, 'name ' + cls, `left:${left}px;top:1196px;width:460px;height:150px;flex-direction:column;gap:12px`, `<span style="font-size:66px">${side} ${name}</span><span class="credit" style="font-size:31px;line-height:1">${job.credits[i ? 'a' : 'b']}</span>`))
+      const cross = gilt(el, '×', 210, 780, 300)
+      make(el, 'note', 'top:1392px;font-size:36px', small.join('<br>'))
+      return (s, t, c2, c1) => {
+        const on = s > 1.3
+        theatre(c1, t, on ? 'split' : 'red', 0.8)
+        if (on) rays(c1, 540, 880, t, 'rgba(255,206,80,.5)')
+        first.forEach((l, i) => put(l, `scale(${pop(s, 0.08 + 0.14 * i, 0.7)})`, clamp((s - 0.08 - 0.14 * i) / 0.07) * (on ? 0 : 1))); second.forEach((l, i) => step(l, s, 1.3 + 0.16 * i))
+        w.set(shot('wait', s)); put(wait, `translateY(${110 * (1 - out((s - 0.2) / 0.35))}px) scaleX(${on ? 1 - clamp((s - 1.3) / 0.1) : 1})`, clamp((s - 0.2) / 0.1) * (s < 1.4 ? 1 : 0))
+        const q = out((s - 1.34) / 0.32), bump = 18 * Math.exp(-Math.max(0, s - 1.6) * 6) * Math.sin(Math.max(0, s - 1.6) * 24)
+        put(b, `translateX(${-560 * (1 - q) - bump}px)`, on ? 1 : 0); put(a, `translateX(${560 * (1 - q) + bump}px)`, on ? 1 : 0)
+        b.act(t, -1); a.act(t, -1)
+        step(cross, s, 1.62, 2.2); plates.forEach((p, i) => step(p, s, 1.7 + 0.1 * i))
+        if (on) confetti(c1, t, 0.35); burst(c2, s - 1.6, 540, 900, 0.9)
+        const flash = s > 1.3 ? 0.7 * Math.exp(-(s - 1.3) * 12) : 0; if (flash > 0.01) { c2.fillStyle = `rgba(255,248,225,${flash})`; c2.fillRect(0, 0, 1080, 1920) }
+      }
+    },
+    solo(el, { who, shot: id }) {
+      const red = who === 'b', other = red ? 'a' : 'b'
+      const plate = make(el, 'name ' + (red ? 'r' : 'w'), 'left:250px;top:196px;width:580px;height:132px;font-size:88px', `<span>${red ? '赤組' : '白組'}</span><span>AI ${who.toUpperCase()}</span>`)
+      const info = make(el, 'row', 'top:346px;gap:20px;align-items:center', `<span class="chip">AIの歌声によるデモ</span><span class="chip" style="font-size:32px;padding:18px 24px 21px">${job.credits[who]}</span>`)
+      const spare = stand(el, other, red ? 818 : 22, 830, 240), star = stand(el, who, 230, 432, 620)
+      const box = make(el, 'screen', 'left:120px;top:1324px;width:840px;height:367px'), rec = piece(box, [0, 577, 444, 194], 840); rec.classList.add(red ? 'onred' : 'onwhite')
+      return (s, t, c2, c1) => {
+        const v = act(star, who, t); act(spare, other, t, -1)
+        theatre(c1, t, red ? 'red' : 'white', v.level)
+        for (let i = 0; i < 4; i++) { const q = (t * 0.7 + i / 4) % 1; c1.strokeStyle = red ? '#ffd65a' : '#d9a02c'; c1.globalAlpha = 0.75 * (1 - q) * clamp(v.level * 1.5); c1.lineWidth = 9; c1.beginPath(); c1.arc(540, 700, 260 + 620 * q, 0, TAU); c1.stroke() } c1.globalAlpha = 1
+        const g = c1.createRadialGradient(540, 700, 40, 540, 700, 460 + 160 * v.level); g.addColorStop(0, red ? 'rgba(255,214,120,.8)' : 'rgba(255,214,110,.85)'); g.addColorStop(1, 'rgba(255,200,80,0)'); c1.globalAlpha = 0.45 + 0.55 * v.level; c1.fillStyle = g; c1.fillRect(0, 0, 1080, 1920); c1.globalAlpha = 1
+        put(star, `translateY(${-14 * v.level}px) scale(${1 + 0.035 * v.level})`); star.style.transformOrigin = '50% 90%'; put(spare, '', 0.8)
+        rec.set(shot(id, s)); step(plate, s, 0.05, 0.7); put(info, '', clamp((s - 0.15) / 0.1)); put(box, `scale(${1 + 0.012 * v.level})`)
+        notes(c2, t, v.level, red ? '#ffe08a' : '#c5101f', 560, 640); strip(c2, t, who, 1196, 170)
+      }
+    },
+    finish(el, { line }) {
+      const text = gilt(el, line, 190, 214, 1040)
+      const b = stand(el, 'b', 60, 430, 440), a = stand(el, 'a', 580, 430, 440)
+      const box = make(el, 'screen', 'left:40px;top:990px;width:1000px;height:590px;background:#0b102b')
+      piece(box, [0, 479, 444, 47], 1000, 316).set(job.stills.finish); piece(box, [8, 578, 428, 68], 940, 428, 444, 30).set(job.stills.finish)
+      return (s, t, c2, c1) => {
+        const va = act(a, 'a', t, -1), vb = act(b, 'b', t, -1), level = Math.max(va.level, vb.level)
+        theatre(c1, t, 'split', 0.6 + 0.4 * level); rays(c1, 540, 700, t * 1.6, 'rgba(255,206,80,.66)')
+        step(text, s, 0, 1.7, 1 + 0.02 * level); step(box, s, 0.05, 0.85)
+        // Two recorded parts, one after the other, become one duet: A in white, B in red.
+        const [pa, pb] = [job.voices.find((v) => v.who === 'a'), job.voices.find((v) => v.who === 'b')], total = pa.seconds + pb.seconds, near = out((s - 0.05) / 0.5), one = out((s - 1.05) / 0.4), head = clamp((s - 0.55) / 2.3) * total
+        c2.save(); c2.beginPath(); c2.roundRect(46, 1000, 988, 300, 20); c2.clip()
+        for (const [k, v, from, y0] of [[0, pa, 0, 1078], [1, pb, pa.seconds, 1222]]) {
+          const y = y0 + (1150 - y0) * one, shift = (k ? 1 : -1) * 700 * (1 - near), x0 = 70 + (from / total) * 940 + shift, x1 = x0 + (v.seconds / total) * 940
+          c2.globalAlpha = 0.25; c2.fillStyle = k ? '#ff4d5c' : '#fff'; c2.beginPath(); c2.roundRect(x0, y - 66 - 40 * one, x1 - x0 - 6, 132 + 80 * one, 14); c2.fill()
+          for (let x = x0 + 8; x < x1 - 12; x += 11) { const at = ((x - x0) / (x1 - x0)) * v.seconds, h = Math.max(5, (118 + 74 * one) * levelAt(v, at) ** 0.8), done = from + at < head; c2.globalAlpha = done || !one ? 1 : 0.55; c2.fillStyle = done && Math.abs(from + at - head) < 0.35 ? '#ffe08a' : k ? '#ff4d5c' : '#ffffff'; c2.beginPath(); c2.roundRect(x, y - h / 2, 7, h, 3.5); c2.fill() }
+        }
+        c2.globalAlpha = 1; const x = 70 + (head / total) * 940; c2.shadowColor = '#ffe08a'; c2.shadowBlur = 24; c2.fillStyle = '#fff'; if (s > 0.5) c2.fillRect(x - 3, 1010, 6, 280)
+        c2.restore()
+        confetti(c1, t, clamp(0.35 + s)); confetti(c2, t + 40, 0.14); burst(c2, s, 540, 760, 1); burst(c2, s - 0.35, 160, 420, 0.8); burst(c2, s - 0.5, 920, 420, 0.8); burst(c2, s - 1.05, 540, 1150, 0.9)
+        const flash = 0.8 * Math.exp(-s * 9) + (s > 1.05 ? 0.3 * Math.exp(-(s - 1.05) * 9) : 0); if (flash > 0.01) { c2.fillStyle = `rgba(255,250,232,${flash})`; c2.fillRect(0, 0, 1080, 1920) }
+      }
+    },
+    service(el, { lines, name, fact }) {
+      const text = lines.map((l, i) => gilt(el, l, 142, 236 + i * 176, 1000, i === 0))
+      const logo = make(el, '', 'left:400px;top:640px;width:280px;height:280px'), title = make(el, 'row', `top:948px;font:800 ${fitSize(name, 900, 108)}px/1 Seed;color:#fff;text-shadow:0 6px 24px rgba(40,0,5,.8)`, name), pill = make(el, 'row', 'top:1104px', `<span class="pill">${fact}</span>`)
+      const b = stand(el, 'b', 40, 1290, 330), a = stand(el, 'a', 710, 1290, 330)
+      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `歌声はAIです<br>${job.credits.a}<br>${job.credits.b}`)
+      return (s, t, c2, c1) => {
+        theatre(c1, t, 'red', 0.6); text.forEach((l, i) => step(l, s, [0.06, 0.7][i], 0.7))
+        const flip = Math.floor(s * 2) % 2, markup = mark(flip ? 'smile' : 'sing', flip ? 'sing' : 'smile'); if (logo.dataset.now !== markup) logo.innerHTML = logo.dataset.now = markup
+        put(logo, `scale(${pop(s, 1.05, 0.3)}) rotate(${4 * Math.sin(s * 6.28)}deg)`, clamp((s - 1.05) / 0.06)); step(title, s, 1.15); step(pill, s, 1.55); put(credit, '', clamp((s - 0.1) / 0.2))
+        a.act(t, -1); b.act(t, -1); confetti(c1, t, 0.3)
+      }
+    },
+    search(el, { on, tag, suffix, times }) {
+      const head = make(el, 'row', 'top:226px;align-items:center;gap:30px;font:800 150px/1 Seed;text-shadow:0 8px 26px rgba(40,0,5,.7)', `${xTile(176)}<span>${on}</span>`)
+      const bar = make(el, 'bar', 'position:absolute;top:462px;height:196px', `<svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#c5101f" stroke-width="3" stroke-linecap="round" style="flex:none"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg><b></b><i style="background:#c5101f"></i>`), typed = bar.children[1], caret = bar.children[2]
+      typed.style.fontFamily = 'Seed'; const probe = make(document.body, '', 'position:absolute;visibility:hidden;font:800 100px/1 Seed', tag); typed.style.fontSize = Math.min(104, (806 / probe.offsetWidth) * 100) + 'px'; probe.remove()
+      const go = gilt(el, suffix, 150, 704, 900)
+      const ask = make(el, 'ask', 'position:absolute;left:110px;width:860px;top:936px;height:300px'); ask.id = 'ask'
+      const b = stand(el, 'b', 60, 1270, 360), a = stand(el, 'a', 660, 1270, 360)
+      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `歌声はAIです<br>${job.credits.a}<br>${job.credits.b}`)
+      return (s, t, c2, c1) => {
+        theatre(c1, t, 'red', 0.7); rays(c1, 540, 560, t, 'rgba(255,196,70,.3)')
+        const [open, type, full, call] = times, q = out((s - open) / 0.3)
+        put(head, `translateY(${-60 * (1 - q)}px)`, clamp((s - open) / 0.1)); put(bar, `translateY(${120 * (1 - q)}px) scale(${s >= full ? 1 + 0.05 * Math.exp(-(s - full) * 9) : 1})`, clamp((s - open) / 0.1))
+        const n = s < type ? 0 : Math.min(tag.length, 1 + Math.floor((s - type) / ((full - type) / (tag.length - 1)) + 1e-6))
+        typed.textContent = tag.slice(0, n); caret.style.opacity = n && n < tag.length ? 1 : Math.floor(s * 2) % 2 ? 0 : 1
+        bar.style.boxShadow = `0 0 0 ${s >= full ? 12 : 7}px #f3c55a,0 0 100px rgba(255,214,110,.7)`
+        step(go, s, full + 0.12); put(ask, `scale(${pop(s, call, 0.7) * (s > call + 0.3 ? 1 + 0.02 * Math.exp(-((s - call) % 1) * 6) : 1)})`, clamp((s - call) / 0.06)); put(credit, '')
+        a.act(t, -1); b.act(t, -1); confetti(c1, t, 0.3)
+        window.shown.tag = typed.textContent
+      }
+    },
+  }
+
+  window.setup = async (props) => {
+    job = props; window.shown = {}
+    await Promise.all([document.fonts.load("800 64px 'Gala'", '歌'), document.fonts.load("800 64px 'GalaLatin'", 'AI'), document.fonts.load("800 64px 'Seed'", 'あ#')]); await document.fonts.ready
+    curtain('red', ['#5c0310', '#b80d1e', '#f0384a']); curtain('white', ['#cbb994', '#f3ead8', '#ffffff'])
+    job.scenes.forEach((scene) => { scene.el = make($('stage'), 'scene'); scene.draw = SCENES[scene.id](scene.el, scene) })
+    window.setVariant(Object.values(job.variants)[0])
+    await Promise.all(pending.splice(0))
+  }
+  window.setVariant = (lines) => { $('ask').innerHTML = ''; for (const l of lines) { const row = make($('ask'), '', "font-family:'Seed'", l); document.body.append(row); row.style.cssText += ';position:absolute;font-size:100px'; const size = Math.min(84, (780 / row.offsetWidth) * 100); row.style.cssText = `font:800 ${size}px/1 'Seed'`; $('ask').append(row) } }
+  window.readAt = () => ({ ...window.shown })
+
+  const PASS = 0.2 // a curtain crosses the picture between two scenes
+  window.renderAt = async (t) => {
+    t += 1e-6
+    const now = job.scenes.findLastIndex((x) => x.at <= t), scene = job.scenes[now], c2 = $('fx').getContext('2d'), c1 = $('back').getContext('2d')
+    c1.clearRect(0, 0, 1080, 1920); c2.clearRect(0, 0, 1080, 1920)
+    window.shown = { scene: scene.id }
+    job.scenes.forEach((x, i) => { x.el.style.display = i === now ? '' : 'none' })
+    c1.save(); c2.save(); scene.draw(t - scene.at, t, c2, c1); c1.restore(); c2.restore()
+    for (const x of job.scenes) if (x.curtain && Math.abs(t - x.at) < PASS) {
+      const q = (t - x.at) / PASS, left = 1130 * (q < 0 ? -(q ** 2) : q ** 2) * (x.curtain === 'red' ? 1 : -1)
+      c2.save(); c2.globalAlpha = 1; c2.shadowColor = 'rgba(30,0,5,.7)'; c2.shadowBlur = 40; c2.drawImage(sheets[x.curtain], left, 0); c2.shadowBlur = 0; c2.fillStyle = '#f3c55a'; c2.fillRect(left - 16, 0, 16, 1920); c2.fillRect(left + 1080, 0, 16, 1920); c2.restore()
+    }
+    await Promise.all(pending.splice(0))
+  }
+</script>

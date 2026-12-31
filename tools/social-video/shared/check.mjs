@@ -17,7 +17,8 @@ await Promise.all(files.map(async (file) => {
   const v = streams.find((s) => s.codec_type === 'video'), a = streams.find((s) => s.codec_type === 'audio')
   const text = log('-i', file, '-filter_complex', '[0:v]blackdetect=d=0.1:pix_th=0.05[v];[0:a]ebur128=peak=true[a]', '-map', '[v]', '-map', '[a]')
   const loud = last(text, /I:\s+(-?[\d.]+) LUFS/g), peak = last(text, /Peak:\s+(-?[\d.]+) dBFS/g)
-  const like = options.thumbnail ? last(log('-i', file, '-i', options.thumbnail, '-filter_complex', '[0:v]select=eq(n\\,0),scale=in_color_matrix=bt709,format=rgb24[a];[1:v]format=rgb24[b];[a][b]psnr', '-frames:v', '1'), /average:([\d.]+)/g) : undefined
+  const like = options.thumbnail ? last(log('-i', file, '-i', options.thumbnail, '-filter_complex', '[0:v]select=eq(n\\,0),scale=in_color_matrix=bt709,format=rgb24[a];[1:v]scale=out_color_matrix=bt709,format=yuv420p,scale=in_color_matrix=bt709,format=rgb24[b];[a][b]psnr', '-frames:v', '1'), /average:([\d.]+)/g) : undefined
+  // (the thumbnail takes the colour format of a film first: it keeps fine colour lines that no film can hold)
   const checks = {
     '1080x1920': v.width === 1080 && v.height === 1920,
     'H.264 high 4.2, yuv420p, BT.709': v.codec_name === 'h264' && v.profile === 'High' && v.level === 42 && v.pix_fmt === 'yuv420p' && v.color_space === 'bt709',

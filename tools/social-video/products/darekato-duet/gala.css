@@ -1,0 +1,30 @@
+/* New Year's Eve edition of 「だれかとデュエット」: a television stage in red, white and gold. */
+@import url('look.css');
+@font-face { font-family: 'Gala'; font-weight: 800; src: url('fonts/shippori-mincho-b1-800.woff2'); }
+@font-face { font-family: 'GalaLatin'; font-weight: 800; src: url('fonts/shippori-mincho-b1-latin-800.woff2'); }
+:root { --red: #c5101f; --wine: #4a0510; --ivory: #fffaf0; --goldfill: linear-gradient(#fffbe0 4%, #ffe27a 30%, #f2b52c 50%, #b97708 56%, #ffd861 78%, #fff2b0 96%); }
+body { background: var(--wine); font-family: 'Gala', 'GalaLatin', 'Seed'; font-feature-settings: 'palt'; }
+
+/* Gold letters: a wide gold rim, a dark rim, the gradient. */
+.gilt { display: inline-block; position: relative; line-height: 1.12; }
+.gilt b { font-weight: 800; display: block; }
+.gilt b + b { position: absolute; inset: 0; }
+.gilt b:nth-child(1) { color: #ffe59a; -webkit-text-stroke: var(--rim) #ffe59a; filter: drop-shadow(0 14px 22px rgba(30, 0, 5, 0.7)); }
+.gilt b:nth-child(2) { color: #5a0410; -webkit-text-stroke: calc(var(--rim) * 0.72) #5a0410; }
+.gilt b:nth-child(3) { background: var(--goldfill); -webkit-background-clip: text; color: transparent; }
+.gilt.pale b:nth-child(3) { background: linear-gradient(#fff 40%, #ffeec4 100%); -webkit-background-clip: text; }
+
+.plate { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 26px; border: 8px solid #f3c55a; box-shadow: 0 12px 26px rgba(30, 0, 5, 0.55), inset 0 0 0 4px rgba(120, 60, 0, 0.35); }
+.plate.r { background: linear-gradient(#ea2b39, #a80716); color: #fff; } .plate.w { background: linear-gradient(#fff, #eee4d0); color: #c5101f; }
+.row { left: 0; right: 0; display: flex; justify-content: center; }
+.name { display: flex; align-items: center; justify-content: center; gap: 22px; border-radius: 22px; border: 6px solid #f3c55a; box-shadow: 0 12px 26px rgba(30, 0, 5, 0.45); }
+.name.r { background: linear-gradient(#d91d2c, #8d0512); color: #fff; } .name.w { background: linear-gradient(#fff, #efe6d4); color: #7a0a16; }
+.credit, .note { font: 800 34px/1.5 'Seed'; }
+.note { left: 60px; right: 60px; padding: 16px 0; border-radius: 20px; background: rgba(40, 2, 8, 0.72); color: #fff3d4; }
+.chip { font: 800 40px/1 'Seed'; padding: 15px 28px 17px; border-radius: 40px; background: #2a0a10; color: #ffe08a; border: 4px solid #f3c55a; }
+.screen { overflow: hidden; border-radius: 34px; box-shadow: 0 0 0 8px #f3c55a, 0 24px 60px rgba(30, 0, 5, 0.6); }
+.onred { filter: url(#onred); } .onwhite { filter: url(#onwhite); }
+.singer { position: absolute; } .singer svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 22px 26px rgba(30, 0, 5, 0.45)); }
+.pill { display: inline-block; font: 800 66px/1 'Seed'; padding: 28px 54px 32px; border-radius: 60px; background: #fff; color: #b10a1a; box-shadow: 0 0 0 7px #f3c55a, 0 18px 40px rgba(30, 0, 5, 0.5); }
+.bar { font-family: 'Seed'; }
+.ask { font-family: 'Seed'; background: linear-gradient(#ffe58c, #f7bd35); color: #5a0410; box-shadow: inset 0 -12px 0 #c98a1b, 0 18px 40px rgba(30, 0, 5, 0.5); }

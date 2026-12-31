@@ -33,7 +33,7 @@ tools/social-video/
 | ドパガキゲーム（紹介・挑戦状・データ・対戦） | `node products/dopagaki/build.mjs products/dopagaki/jobs/03.json`（`build-challenge` / `build-data` / `build-battle` も同様） |
 | じゃあお前が回してみろよ。 | `node products/mawashitemiroyo/build-coach.mjs products/mawashitemiroyo/jobs/01.json` |
 | 同・視聴者参加クイズ | 同じコマンドで `jobs/02-v3.json`（`page: quiz.html`。`02.json`・`02-v2.json` は旧版。問題を差し替えれば続編を作れる） |
-| だれかとデュエット | `node products/darekato-duet/build.mjs products/darekato-duet/jobs/01.json` |
+| だれかとデュエット | `node products/darekato-duet/build.mjs products/darekato-duet/jobs/01.json`（大晦日特番「AI歌合戦」は `jobs/02.json`） |
 
 書き出し前の確認には `--stills <フォルダ> <秒>...` を付けます（指定した時刻の静止画だけを作成）。
 
@@ -69,4 +69,5 @@ tools/social-video/
 - **録画の色**: ブラウザが色を二重に変換して暗くなるため、`clipPictures` で色情報を外してから読み込む。
 - **クイズ動画**: 録画の判断ボタンや「あなたの判断」「正解／不正解」は映さず、球場の映像だけを使う。録画のパネルは回答後に「犠牲フライ」などへ変わるため、状況の文字は回答前の表示から書き写す。出題はタッチアップではなく、走者が三塁を回って本塁を狙うプレーから選ぶ。
 - **だれかとデュエット**: 録画の音声は歌声が入るので必ず消し、音楽は `sound.mjs` で作る。動画保存・SNS共有・他のゲーム・歌詞検索・紅白の表示・待機人数は `hidden` に書いてあり、映る設定にすると書き出しが止まる。完成したデュエットは、再生位置を端から端まで動かした録画を `stitch.py` で1枚につなぐと滑らかに流せる。誘導はXの `#だれかとデュエット` だけにする。
+- **AI歌合戦（`jobs/02.json`）**: 画面は `gala.html`、音は `gala-sound.mjs`、歌うロボットは `singers.js`。歌声は無料の VOICEVOX（公式コンテナ `voicevox/voicevox_engine` を `http://127.0.0.1:50021` で起動）で、`sing.py` に音符と歌詞の JSON を渡すと WAV と、波形・口の動きに使う JSON ができる。歌詞の入った楽譜は公開しないので `clips/02-voices.json`（Git 対象外）に置く。**クレジット（VOICEVOX:玄野武宏、VOICEVOX:四国めたん）は動画内と投稿文の両方に必要**。AI の企画デモであること、サービスに AI とのマッチング機能がないこと、テレビ番組と無関係なことの注記は消さない。歌っている間は伴奏を入れない。
 - **実際の投稿、有料サービスの導入はしない。**
