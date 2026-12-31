@@ -53,21 +53,32 @@ export function synth(job, dir) {
   for (const [i, t] of [1, 1.17, 1.33, 1.5, 1.6, 1.7, 1.8, 1.9].entries()) taiko(t, 0.18 + 0.04 * i, i % 2 === 1)
   brass(1.5, 0.45, D, 0.08); applause(0.5, 2.6, 0.3)
   // ---- The match
-  curtain(match); groove(match, match + 1.2, 0.8, [[79, 0.5], [81, 0.5], [83, 0.5], [86, 0.5], [83, 0.5]])
+  const use = job.scenes[1].marks // the service in use: touches and what they open
+  curtain(match)
+  if (!use) { groove(match, match + 1.2, 0.8, [[79, 0.5], [81, 0.5], [83, 0.5], [86, 0.5], [83, 0.5]])
   for (let k = 0; k < 8; k++) koto(match + 0.25 + k * 0.125, 74 + [0, 5, 7, 9][k % 4], 0.09, k % 2 ? 0.5 : -0.5)
   const both = match + 1.3
   boom(hits, both, 0.7, 1.2); cymbal(both, 0.25, 1.4); brass(both, 0.28, C, 0.13); taiko(both, 0.7)
-  boom(hits, both + 0.32, 0.8, 1.2); woods(both + 0.32, 0.45); brass(both + 0.32, 0.8, D, 0.13); chimes(both + 0.4, [86, 90, 93], 0.12)
+  boom(hits, both + 0.32, 0.8, 1.2); woods(both + 0.32, 0.45); brass(both + 0.32, 0.8, D, 0.13); chimes(both + 0.4, [86, 90, 93], 0.12) } else {
+    const click = (t) => { add(hits, t, 0.05, 0.5, (x) => Math.sin(TAU * 1500 * x) * Math.exp(-x * 120) + noise() * Math.exp(-x * 320), { send: 0.1 }) }
+    groove(match, soloA - 0.3, 0.72, [[79, 0.5], [81, 0.5], [83, 0.5], [86, 0.5], [83, 0.5], [81, 0.5], [79, 1], [76, 0.5], [79, 0.5], [81, 1], [83, 0.5], [81, 0.5], [79, 0.5], [76, 0.5], [81, 1], [83, 0.5], [86, 1.5]])
+    for (const id of ['pick', 'choose', 'start', 'sing']) click(match + use[id])
+    for (let k = 0; k < 9; k++) add(hits, match + use.list + 0.2 + k * k * 0.014, 0.02, 0.2, (x) => Math.sin(TAU * 2300 * x) * Math.exp(-x * 260)) // the list runs past
+    chimes(match + use.choose + 0.03, [83, 88], 0.13); chimes(match + use.start + 0.03, [79, 86], 0.12)
+    const found = match + use.found; boom(hits, found, 0.6, 1.2); cymbal(found, 0.2, 1.4); brass(found, 0.5, D, 0.1); chimes(found + 0.05, [86, 90, 93, 98], 0.13)
+    click(job.voices[0].at - 0.36); click(job.voices[1].at + job.voices[1].seconds - 0.12); click(finish + 0.8)
+  }
   // ---- The songs: a tone when recording starts, then nothing but the voice
   const record = (t) => add(hits, t, 0.13, 0.2, (x) => Math.sin(TAU * 988 * x) * Math.exp(-x * 10), { send: 0.15 })
   curtain(soloA); record(job.voices[0].at - 0.17); curtain(soloB); record(job.voices[1].at - 0.17)
   // ---- The duet is complete: four soft chords under the shared last word, applause
   boom(hits, finish, 0.55, 1.4); cymbal(finish, 0.2, 2.4); taiko(finish, 0.45); chimes(finish + 0.02, [79, 83, 86, 91, 95, 98], 0.12, 0.05)
-  const tag = job.voices[2].at
+  const tag = job.voices[2]?.at ?? finish + 0.55
   ;[[Em, 0.27], [[45, 60, 64, 69, 72], 0.27], [D, 0.27], [G, 1.7]].forEach(([c, len], i) => { brass(tag + 0.29 * i, len, c, 0.032); bass(tag + 0.29 * i, c[0] - 12 < 36 ? c[0] : c[0] - 12, len, 0.12) })
+  if (!job.voices[2]) { brass(finish, 0.5, [55, 62, 67, 71, 74, 79], 0.13); taiko(finish, 0.6); [[Em, 0.27], [[45, 60, 64, 69, 72], 0.27], [D, 0.27], [G, 1.6]].forEach(([c, len], i) => { brass(tag + 0.29 * i, len, c, 0.1); taiko(tag + 0.29 * i, 0.5, i % 2 === 1) }); applause(finish + 0.1, service + 0.5, 0.6); chimes(tag + 0.87, [83, 86, 91, 95, 98], 0.14) } // nobody sings here: the band alone
   boom(hits, finish + 1.05, 0.3, 0.9); applause(finish, service + 0.6, 0.3)
   // ---- Invitation and search
-  const stop = service + 7
+  const stop = service + (job.stop ?? 7)
   curtain(service); groove(service, stop, 0.8, TUNE)
   for (const t of [service + 0.06, service + 0.7]) { boom(hits, t, 0.35, 0.7) } chimes(service + 1.05, [83, 86, 91], 0.12); chimes(service + 1.55, [86, 91], 0.12)
   const [open, type, full, call] = job.scenes.at(-1).times.map((t) => t + search), letters = job.scenes.at(-1).tag.length

@@ -19,6 +19,7 @@
 <script>
   let job
   const TAU = Math.PI * 2
+  const within = (x, most) => Math.min(most, Math.max(0, x))
   const out = (p) => 1 - (1 - clamp(p)) ** 4
   const make = (parent, cls, css = '', html = '') => { const el = document.createElement('div'); el.className = cls; el.style.cssText = css; el.innerHTML = html; parent.append(el); return el }
   const put = (el, transform, opacity = 1) => { el.style.transform = transform; el.style.opacity = opacity; el.style.visibility = opacity > 0.004 ? '' : 'hidden' }
@@ -37,7 +38,7 @@
     return el
   }
   const step = (el, s, at, from = 0.6, more = 1) => put(el, `scale(${pop(s, at, from) * more})`, clamp((s - at) / 0.07))
-  const stand = (parent, kind, left, top, width) => { const el = singer(kind); el.style.cssText = `left:${left}px;top:${top}px;width:${width}px`; parent.append(el); return el }
+  const stand = (parent, kind, left, top, width) => { const el = singer(job.cast?.[kind] ?? kind); el.style.cssText = `left:${left}px;top:${top}px;width:${width}px`; parent.append(el); return el }
 
   // ---- What is sung at a time
   const VOWEL = /^[aiueoN]$/
@@ -119,16 +120,45 @@
     c.restore()
     c.save(); c.shadowColor = '#ffe08a'; c.shadowBlur = 26; c.fillStyle = '#ffe9a8'; c.fillRect(head + 4, y - height / 2 - 14, 6, height + 28); c.beginPath(); c.arc(head + 7, y - height / 2 - 14, 11, 0, TAU); c.fill(); c.restore()
   }
+  // A recorded part as the service draws it: name on top, waveform below. played: seconds that were heard (brighter)
+  function clip(c, lane, v, x, y, w, h, name, size, played = 99) {
+    if (w < 4) return
+    const [bar, body, wave] = lane ? ['#eceffe', '#73758c', '#ffffff'] : ['#a877e0', '#49366f', '#c9a4ff'], top = size * 1.15, middle = y + top + (h - top) / 2
+    c.save(); c.beginPath(); c.roundRect(x, y, w, h, 9); c.clip(); c.fillStyle = body; c.fillRect(x, y, w, h); c.fillStyle = bar; c.fillRect(x, y, w, top)
+    c.fillStyle = '#0d1430'; c.font = `800 ${size * 0.78}px Seed`; c.textBaseline = 'middle'; c.fillText(name, x + 10, y + top / 2 + 1)
+    c.fillStyle = wave; c.fillRect(x, middle - 1.5, w, 3)
+    const second = v.scale ?? w / v.seconds
+    for (let i = 0; i < w; i += 3) { const at = i / second, hh = Math.max(3, (h - top - 10) * clamp(levelAt(v, at)) ** 0.8); c.globalAlpha = at <= played ? 1 : 0.5; c.fillRect(x + i, middle - hh / 2, 3.4, hh) }
+    c.restore()
+  }
+  const PX = 41.75 // recorded pixels per second of the service's time line
+  function tracks(c, x, y, k, { now, head, clips }, active) { // x, y: left end of the ruler; k: scale of the recorded screen
+    const left = x + 69 * k, wide = 375 * k, X = (time) => x + (head + (time - now) * PX) * k
+    c.save(); c.beginPath(); c.rect(x, y, 444 * k, 172 * k); c.clip()
+    c.fillStyle = '#11163a'; c.fillRect(x, y, 444 * k, 25 * k)
+    for (const lane of [0, 1]) { c.fillStyle = lane ? (active === 1 ? '#3a3d5c' : '#1a1c35') : active === 0 ? '#29244c' : '#171635'; c.fillRect(left, y + (25 + 74 * lane) * k, wide, 72 * k) }
+    c.font = `800 ${12.5 * k}px Seed`; c.textBaseline = 'middle'
+    for (let n = Math.max(0, Math.floor(now - 9)); n < now + 10; n++) { const at = X(n); c.fillStyle = 'rgba(200,205,255,.16)'; if (at > left) c.fillRect(at, y + 25 * k, 2, 146 * k); c.fillStyle = '#8f95c4'; c.fillRect(at, y + (n % 2 ? 17 : 5) * k, 2, (n % 2 ? 8 : 20) * k); if (n % 2 === 0) { c.fillStyle = '#c3c8ee'; c.fillText(`00:${String(n).padStart(2, '0')}`, at + 5 * k, y + 12 * k) } }
+    c.beginPath(); c.rect(left, y, wide, 172 * k); c.clip()
+    for (const [lane, v, from, to, name] of clips) clip(c, lane, { ...v, scale: PX * k }, X(from), y + (28 + 74 * lane) * k, (to - from) * PX * k, 66 * k, name, 13 * k, now - from)
+    const at = x + head * k; c.shadowColor = '#fff'; c.shadowBlur = 14; c.fillStyle = '#fff'; c.fillRect(at - 2.5, y + 7 * k, 5, 164 * k); c.beginPath(); c.arc(at, y + 11 * k, 4.5 * k, 0, TAU); c.fill(); c.restore()
+  }
+  function finger(c, s, x, y) { // a touch: s seconds after it
+    if (s < -0.22 || s > 0.45) return
+    c.save(); const q = clamp(s / 0.45), near = clamp((s + 0.22) / 0.2); c.globalAlpha = s < 0 ? near * 0.9 : 1 - q
+    c.fillStyle = 'rgba(197,16,31,.55)'; c.strokeStyle = '#fff'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, 44 + (s < 0 ? 26 * (1 - near) : 0), 0, TAU); c.fill(); c.stroke()
+    if (s > 0) { c.strokeStyle = '#ffd65a'; c.lineWidth = 12 * (1 - q); c.beginPath(); c.arc(x, y, 44 + 130 * out(q), 0, TAU); c.stroke() } c.restore()
+  }
   const NOTES = Array.from({ length: 9 }, (_, i) => i)
   function notes(c, t, power, color, x, y) { // notes flying out of the microphone while there is a voice
     for (const i of NOTES) { const p = (t * 0.55 + i * 0.382) % 1, a = i % 2 ? -0.05 - 0.07 * i : -3.1 + 0.07 * i, r = 130 + 560 * p, up = y + Math.sin(a) * r * 0.8; if (up < 470) continue; c.save(); c.translate(x + Math.cos(a) * r * 1.05, up); c.rotate(0.4 * Math.sin(t * 3 + i)); c.scale(1.5, 1.5); c.globalAlpha = clamp(power * 1.6) * Math.sin(p * Math.PI) * clamp((up - 470) / 60); c.fillStyle = color; c.strokeStyle = color; c.lineWidth = 5; c.beginPath(); c.ellipse(-9, 16, 11, 8, -0.4, 0, TAU); c.fill(); c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -22); c.quadraticCurveTo(18, -16, 14, 2); c.stroke(); c.restore() }
   }
 
   const SCENES = {
-    title(el) { // the first picture is the thumbnail
+    title(el, { big = [['AI', 330, 384], ['歌合戦。', 330, 722]] }) { // the first picture is the thumbnail
       const plates = [...'紅白の裏で'].map((ch, i) => make(el, `plate ${i % 2 ? 'w' : 'r'}`, `left:${76 + i * 187}px;top:226px;width:180px;height:180px;font-size:132px`, ch))
       const b = stand(el, 'b', 20, 1066, 500), a = stand(el, 'a', 560, 1066, 500)
-      const top = gilt(el, 'AI', 330, 384), low = gilt(el, '歌合戦。', 330, 722, 1000)
+      const [top, low] = big.map(([line, size, y]) => gilt(el, line, size, y, 1000))
       return (s, t, c2, c1) => {
         const beat = s > 0.02 ? Math.exp(-(s % 0.5) * 8) : 0.4
         theatre(c1, t, 'split', 0.7 + 0.3 * beat); rays(c1, 540, 800, t, 'rgba(255,206,80,.62)')
@@ -203,11 +233,79 @@
         const flash = 0.8 * Math.exp(-s * 9) + (s > 1.05 ? 0.3 * Math.exp(-(s - 1.05) * 9) : 0); if (flash > 0.01) { c2.fillStyle = `rgba(255,250,232,${flash})`; c2.fillRect(0, 0, 1080, 1920) }
       }
     },
+    // ---- The service in use, on its own recorded screens: song, search for a partner, match
+    use(el, { marks, notes: small }) {
+      const W = 900, H = 836, k = W / 444, M = marks
+      const box = make(el, 'screen', `left:90px;top:520px;width:${W}px;height:${H}px;background:#0c1029`)
+      const page = (color) => make(box, '', `position:absolute;inset:0;background:${color}`), home = page('#fff'), list = page('#fff'), wait = page('#0c1029'), found = page('#0c1029')
+      piece(home, [0, 131, 444, 292], W).set(job.stills.home); piece(home, [0, 848, 444, 86], W, H - 86 * k - 18).set(job.stills.home)
+      const field = make(home, '', `position:absolute;left:${28 * k}px;top:${(364 - 131) * k}px;width:${345 * k}px;height:${49 * k}px;padding-left:${12 * k}px;box-sizing:border-box;background:#fff;display:flex;align-items:center;gap:16px;font:800 ${17 * k}px/1 Seed;color:#0d1430`, `ランダム対象<span style="font-size:${15 * k}px;opacity:.6">おまかせ</span>`)
+      const rows = piece(list, [0, 163, 444, 411], W), mine = make(list, '', `position:absolute;left:${10 * k}px;top:${job.row[0] * k}px;width:${424 * k}px;height:${job.row[1] * k}px;border-radius:22px;background:rgba(240,180,41,.35);box-shadow:0 0 0 7px #e8a51d`)
+      const looking = piece(wait, [0, 180, 444, 276], W, 130), match = piece(found, [0, 245, 444, 310], W, 100)
+      const texts = [[0, M.list, ['知らない人と', '歌えるサイトで'], true], [M.list, M.wait, ['好きな曲を', '選んで…'], true], [M.wait, M.found, ['相手を探すと…'], true], [M.found, 99, ['マッチング！'], false]].map(([from, to, lines, pale]) => ({ from, to, els: lines.map((l, i) => gilt(el, l, lines.length > 1 ? 128 : 170, lines.length > 1 ? 190 + i * 152 : 260, 960, pale)) }))
+      const b = stand(el, 'b', 24, 1372, 250), a = stand(el, 'a', 806, 1372, 250)
+      make(el, 'credit', 'left:290px;width:500px;top:1428px;font-size:28px;line-height:1.6;text-align:center;color:#ffe9b8', small.join('<br>'))
+      const taps = [[M.pick, 0.5, (388 - 131) * k], [M.choose, 0.72, (job.row[0] + job.row[1] / 2) * k], [M.start, 0.5, H - 18 - 45 * k], [M.sing, 0.5, 100 + (506 - 245) * k]]
+      return (s, t, c2, c1) => {
+        theatre(c1, t, s >= M.found ? 'split' : 'red', 0.7); if (s >= M.found) rays(c1, 540, 940, t, 'rgba(255,206,80,.6)')
+        for (const x of texts) x.els.forEach((l, i) => put(l, `scale(${pop(s, x.from + 0.06 + 0.1 * i, 0.7)})`, s < x.to ? clamp((s - x.from - 0.06 - 0.1 * i) / 0.06) : 0))
+        const up = s < M.home ? out((s - M.list) / 0.28) : 1 - out((s - M.home) / 0.25)
+        put(home, ''); field.style.visibility = s < M.home ? '' : 'hidden'; put(list, `translateY(${H * (1 - up)}px)`, up > 0.001 ? 1 : 0); list.style.boxShadow = '0 -20px 60px rgba(0,0,30,.4)'
+        const frames = job.shots.list.images, q = clamp((s - M.list - 0.1) / (M.choose - M.list - 0.35)); rows.set(frames[Math.round((q * q * (3 - 2 * q)) * (frames.length - 1))]); put(mine, `scale(${pop(s, M.choose, 0.9)})`, s > M.choose ? 1 : 0)
+        put(wait, '', s >= M.wait ? 1 : 0); put(found, '', s >= M.found ? 1 : 0); looking.set(shot('wait', s - M.wait)); match.set(shot('found', s - M.found))
+        const hit = [M.wait, M.found].reduce((n, at) => n + (s > at ? 0.035 * Math.exp(-(s - at) * 9) : 0), 0); put(box, `translateY(${90 * (1 - out((s - 0.1) / 0.3))}px) scale(${1 + hit})`, clamp((s - 0.1) / 0.1))
+        a.act(t, -1); b.act(t, -1); confetti(c1, t, s >= M.found ? 0.6 : 0.3); if (s >= M.found) burst(c2, s - M.found, 540, 900, 1)
+        for (const [at, x, y] of taps) finger(c2, s - at, 90 + W * x, 520 + y)
+      }
+    },
+    // One turn: the recorded screen of the service below the singer. The tracks are drawn again, with the voice that is heard.
+    part(el, { who, name }) {
+      const red = who === 'b', v = job.voices.find((x) => x.who === who), W = 800, k = W / 444, still = job.stills[red ? 'hear' : 'ready'], top = red ? 716 : 800, H = (red ? 495 : 427) * k
+      const plate = make(el, 'name ' + (red ? 'r' : 'w'), 'left:190px;top:176px;width:700px;height:144px;flex-direction:column;gap:14px', `<span style="font-size:74px;line-height:1">${name}</span><span class="credit" style="font-size:29px;line-height:1">デモ用の合成音声　${job.credits[who]}</span>`)
+      const spare = stand(el, red ? 'a' : 'b', red ? 836 : 24, top - 210, 220), star = stand(el, who, 310, red ? 304 : 344, 460)
+      const box = make(el, 'screen', `left:140px;top:${top}px;width:${W}px;height:${H}px;background:#0c1029`)
+      piece(box, [0, 138, 444, 46], W).set(still); piece(box, [0, 220, 69, 147], 69 * k, 71 * k).set(still)
+      if (red) piece(box, [0, 434, 444, 68], W, 219 * k).set(still)
+      const panel = piece(box, [0, 570, 444, 206], W, H - 206 * k)
+      const [ready, record, done] = [v.at - 0.36, v.at - 0.18, v.at + v.seconds - 0.12]
+      return (s, t, c2, c1) => {
+        const now = act(star, who, t); act(spare, red ? 'a' : 'b', t, -1)
+        theatre(c1, t, red ? 'red' : 'white', now.level)
+        for (let i = 0; i < 4; i++) { const q = (t * 0.7 + i / 4) % 1; c1.strokeStyle = red ? '#ffd65a' : '#d9a02c'; c1.globalAlpha = 0.75 * (1 - q) * clamp(now.level * 1.5); c1.lineWidth = 9; c1.beginPath(); c1.arc(540, 540, 240 + 620 * q, 0, TAU); c1.stroke() } c1.globalAlpha = 1
+        const g = c1.createRadialGradient(540, 540, 40, 540, 540, 420 + 160 * now.level); g.addColorStop(0, 'rgba(255,214,115,.85)'); g.addColorStop(1, 'rgba(255,200,80,0)'); c1.globalAlpha = 0.45 + 0.55 * now.level; c1.fillStyle = g; c1.fillRect(0, 0, 1080, 1920); c1.globalAlpha = 1
+        put(star, `translateY(${-14 * now.level}px) scale(${1 + 0.035 * now.level})`); star.style.transformOrigin = '50% 90%'; put(spare, '')
+        step(plate, s, 0.05, 0.7); put(box, '')
+        panel.set(red || t < record ? still : shot('rec', t - record))
+        const first = job.voices.find((x) => x.who === 'a'), mine = first.seconds
+        tracks(c2, 140, top + 46 * k, k, red ? { now: mine + within(t - v.at, v.seconds), head: 215, clips: [[0, first, 0, mine, '自分'], [1, v, mine, mine + v.seconds, '知らない人']] } : { now: within(t - v.at, 99), head: 300, clips: t > v.at ? [[0, v, 0, within(t - v.at, v.seconds), '自分']] : [] }, red ? 1 : 0)
+        notes(c2, t, now.level, red ? '#ffe08a' : '#c5101f', 560, 560)
+        if (red) finger(c2, t - done, 540, top + 253 * k); else finger(c2, t - ready, 140 + 91 * k, top + H - 83 * k)
+      }
+    },
+    done(el, { line }) {
+      const text = gilt(el, line, 190, 200, 1040), W = 960, k = W / 444, still = job.stills.finish
+      const b = stand(el, 'b', 60, 390, 460), a = stand(el, 'a', 560, 390, 460)
+      const box = make(el, 'screen', 'left:60px;top:856px;width:960px;height:716px;background:#0c1029')
+      piece(box, [0, 145, 444, 60], W, 6).set(still); const face = 1.56; piece(box, [0, 274, 69, 199], 69 * face, 146).set(still); piece(box, [0, 479, 444, 46], W, 464).set(still); piece(box, [8, 579, 428, 69], 924, 562, 444, 18).set(still)
+      return (s, t, c2, c1) => {
+        theatre(c1, t, 'split', 0.8); rays(c1, 540, 700, t * 1.6, 'rgba(255,206,80,.66)'); step(text, s, 0, 1.7); step(box, s, 0.05, 0.85); a.act(t, -1); b.act(t, -1)
+        // The two recorded turns, one after the other, are one duet now.
+        const [pa, pb] = ['a', 'b'].map((w) => job.voices.find((v) => v.who === w)), total = pa.seconds + pb.seconds, near = out((s - 0.1) / 0.45), play = clamp((s - 0.9) / 1.9), x0 = 60 + 69 * face, y0 = 1002, wide = 1020 - x0, px = (wide - 24) / total
+        if (s > 0.12) {
+          c2.save(); c2.beginPath(); c2.rect(x0, y0, wide, 199 * face); c2.clip()
+          for (const [lane, v, from, name] of [[0, pa, 0, '自分'], [1, pb, pa.seconds, '知らない人']]) { const y = y0 + lane * 101.5 * face, h = 97.5 * face; c2.fillStyle = lane ? '#20243f' : '#1a1840'; c2.fillRect(x0, y, wide, h); clip(c2, lane, v, x0 + 12 + from * px + (lane ? 1 : -1) * 700 * (1 - near), y + 5, v.seconds * px, h - 10, name, 34, play * total - from) }
+          c2.shadowColor = '#fff'; c2.shadowBlur = 16; c2.fillStyle = '#fff'; c2.fillRect(x0 + 9 + play * total * px, y0, 6, 199 * face); c2.restore()
+        }
+        confetti(c1, t, clamp(0.35 + s)); confetti(c2, t + 40, 0.14); burst(c2, s, 540, 760, 1); burst(c2, s - 0.35, 160, 420, 0.8); burst(c2, s - 0.5, 920, 420, 0.8)
+        finger(c2, s - 0.8, 590, 1492)
+        const flash = 0.8 * Math.exp(-s * 9); if (flash > 0.01) { c2.fillStyle = `rgba(255,250,232,${flash})`; c2.fillRect(0, 0, 1080, 1920) }
+      }
+    },
     service(el, { lines, name, fact }) {
       const text = lines.map((l, i) => gilt(el, l, 142, 236 + i * 176, 1000, i === 0))
       const logo = make(el, '', 'left:400px;top:640px;width:280px;height:280px'), title = make(el, 'row', `top:948px;font:800 ${fitSize(name, 900, 108)}px/1 Seed;color:#fff;text-shadow:0 6px 24px rgba(40,0,5,.8)`, name), pill = make(el, 'row', 'top:1104px', `<span class="pill">${fact}</span>`)
       const b = stand(el, 'b', 40, 1290, 330), a = stand(el, 'a', 710, 1290, 330)
-      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `歌声はAIです<br>${job.credits.a}<br>${job.credits.b}`)
+      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `${job.voiceNote ?? '歌声はAIです'}<br>${job.credits.a}<br>${job.credits.b}`)
       return (s, t, c2, c1) => {
         theatre(c1, t, 'red', 0.6); text.forEach((l, i) => step(l, s, [0.06, 0.7][i], 0.7))
         const flip = Math.floor(s * 2) % 2, markup = mark(flip ? 'smile' : 'sing', flip ? 'sing' : 'smile'); if (logo.dataset.now !== markup) logo.innerHTML = logo.dataset.now = markup
@@ -222,7 +320,7 @@
       const go = gilt(el, suffix, 150, 704, 900)
       const ask = make(el, 'ask', 'position:absolute;left:110px;width:860px;top:936px;height:300px'); ask.id = 'ask'
       const b = stand(el, 'b', 60, 1270, 360), a = stand(el, 'a', 660, 1270, 360)
-      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `歌声はAIです<br>${job.credits.a}<br>${job.credits.b}`)
+      const credit = make(el, 'credit', 'left:0;right:0;top:1420px;font-size:28px;color:#ffe9b8;line-height:1.7', `${job.voiceNote ?? '歌声はAIです'}<br>${job.credits.a}<br>${job.credits.b}`)
       return (s, t, c2, c1) => {
         theatre(c1, t, 'red', 0.7); rays(c1, 540, 560, t, 'rgba(255,196,70,.3)')
         const [open, type, full, call] = times, q = out((s - open) / 0.3)

@@ -1,10 +1,11 @@
-// The two robot singers of the AI song battle, drawn here: A (white side) and B (red side). Mouth and eyes follow the sung sounds.
+// The singers of the New Year's Eve edition, drawn here: A (white side) and B (red side). Mouth and eyes follow the sung sounds.
+// 'a' and 'b' are robots, 'me' and 'you' have the round faces the service gives the user (violet) and the other person (white).
 const GOLD = '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c9"/><stop offset=".45" stop-color="#f0c04a"/><stop offset=".55" stop-color="#c98a1b"/><stop offset="1" stop-color="#ffe08a"/></linearGradient>'
 const SHAPES = { a: [36, 31], i: [38, 11], u: [17, 15], e: [35, 20], o: [25, 29], N: [24, 5], rest: [22, 3] }
 let singers = 0
 function singer(kind) {
   const own = kind + ++singers // colour names must differ, or a hidden singer would take the colours of the others along
-  const b = kind === 'b', id = (n) => n + own, light = b ? '#ff5a63' : '#ffffff', mid = b ? '#c5101f' : '#ece7dd', dark = b ? '#6d0510' : '#a99f8c', eye = b ? '#ffd9e0' : '#ffe08a'
+  const b = kind === 'b' || kind === 'you', round = kind === 'me' || kind === 'you', id = (n) => n + own, light = b ? '#ff5a63' : '#ffffff', mid = b ? '#c5101f' : '#ece7dd', dark = b ? '#6d0510' : '#a99f8c', eye = round ? '#0d1430' : b ? '#ffd9e0' : '#ffe08a'
   const flower = (x, y, r, c) => `<g transform="translate(${x} ${y})">${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="${-r * 0.62}" rx="${r * 0.42}" ry="${r * 0.55}" transform="rotate(${a})" fill="${c}"/>`).join('')}<circle r="${r * 0.28}" fill="url(#${id('g')})"/></g>`
   const el = document.createElement('div')
   el.className = 'singer'
@@ -20,11 +21,11 @@ function singer(kind) {
        <path d="M138 300L112 352L142 366L126 392L196 580L150 304z" fill="#fffdf6" stroke="url(#${id('g')})" stroke-width="6" stroke-linejoin="round"/><path d="M262 300L288 352L258 366L274 392L204 580L250 304z" fill="#fffdf6" stroke="url(#${id('g')})" stroke-width="6" stroke-linejoin="round"/>
        <path d="M200 322L158 298V346zM200 322L242 298V346z" fill="url(#${id('g')})"/><circle cx="200" cy="322" r="11" fill="#fff4c4"/>${flower(100, 408, 26, '#d3142a')}`}</g>
   <g class="head"><rect x="176" y="252" width="48" height="56" rx="10" fill="url(#${id('g')})"/>
-    ${b ? `<circle cx="92" cy="78" r="46" fill="url(#${id('h')})"/><circle cx="308" cy="78" r="46" fill="url(#${id('h')})"/><circle cx="92" cy="78" r="46" fill="none" stroke="url(#${id('g')})" stroke-width="7"/><circle cx="308" cy="78" r="46" fill="none" stroke="url(#${id('g')})" stroke-width="7"/>`
+    ${round ? `<circle cx="200" cy="156" r="122" fill="${b ? '#f4f5ff' : '#bb90ff'}" stroke="url(#${id('g')})" stroke-width="8"/><path d="M112 104Q140 62 192 56" stroke="#fff" stroke-width="12" stroke-linecap="round" fill="none" opacity="${b ? 1 : 0.6}"/>` : `${b ? `<circle cx="92" cy="78" r="46" fill="url(#${id('h')})"/><circle cx="308" cy="78" r="46" fill="url(#${id('h')})"/><circle cx="92" cy="78" r="46" fill="none" stroke="url(#${id('g')})" stroke-width="7"/><circle cx="308" cy="78" r="46" fill="none" stroke="url(#${id('g')})" stroke-width="7"/>`
       : `<path d="M200 60V18" stroke="url(#${id('g')})" stroke-width="10"/><circle cx="200" cy="14" r="17" fill="url(#${id('g')})"/><path d="M120 66Q150 20 214 46Q262 26 288 74L280 92H124z" fill="url(#${id('g')})"/>`}
     <rect x="58" y="128" width="42" height="86" rx="20" fill="url(#${id('g')})"/><rect x="300" y="128" width="42" height="86" rx="20" fill="url(#${id('g')})"/>
     <rect x="80" y="58" width="240" height="212" rx="78" fill="url(#${id('h')})"/><path d="M112 98Q140 70 190 70" stroke="#fff" stroke-width="12" stroke-linecap="round" fill="none" opacity=".75"/>
-    <rect x="102" y="108" width="196" height="140" rx="54" fill="url(#${id('f')})" stroke="url(#${id('g')})" stroke-width="7"/>
+    <rect x="102" y="108" width="196" height="140" rx="54" fill="url(#${id('f')})" stroke="url(#${id('g')})" stroke-width="7"/>`}
     <g class="eyes"></g><ellipse cx="128" cy="192" rx="13" ry="7" fill="#ff5a78" opacity=".75"/><ellipse cx="272" cy="192" rx="13" ry="7" fill="#ff5a78" opacity=".75"/><path class="mouth"/><path class="tongue" fill="#ff5a78"/>
     ${b ? flower(306, 74, 40, '#fff') + flower(272, 52, 24, '#ffd86b') : ''}</g>
   <g class="mic"><path d="M300 268L352 392" stroke="#2a1a20" stroke-width="30" stroke-linecap="round"/><path d="M300 268L352 392" stroke="url(#${id('g')})" stroke-width="20" stroke-linecap="round"/>

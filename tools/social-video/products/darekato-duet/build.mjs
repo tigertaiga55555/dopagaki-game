@@ -35,7 +35,7 @@ async function prepare(job, tmp) {
   const stills = Object.entries(job.stills), frames = stills.filter(([, s]) => s.frame !== undefined)
   refuseAds([
     ...Object.values(job.shots).flatMap((s) => range(s).flatMap((frame) => [...s.areas, ...(s.panel ? [s.panel] : [])].map((area) => ({ frame, area })))),
-    ...frames.flatMap(([id, { frame }]) => STILL_AREAS[id].map((area) => ({ frame, area }))),
+    ...frames.flatMap(([id, { frame, areas }]) => (areas ?? STILL_AREAS[id]).map((area) => ({ frame, area }))),
   ], job.hidden)
   // The recording is small, so a light sharpening goes with the enlargement.
   const larger = `scale=1110:-2:flags=lanczos:${TV709},unsharp=5:5:0.6:5:5:0`
