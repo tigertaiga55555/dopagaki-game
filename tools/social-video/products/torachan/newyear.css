@@ -1,0 +1,64 @@
+/* New Year look of 「AIで遊ぶとらちゃん」: lacquer red, washi white and gold leaf, with the world of each service in between. */
+@font-face { font-family: 'Noto'; font-weight: 900; src: url('../../shared/fonts/noto-sans-jp-latin-900-normal.woff2'); unicode-range: U+0000-00FF; }
+@font-face { font-family: 'Noto'; font-weight: 900; src: url('../../shared/fonts/noto-sans-jp-japanese-900-normal.woff2'); unicode-range: U+0100-FFFF; }
+@font-face { font-family: 'Dela'; src: url('fonts/dela-gothic-one-newyear.woff2'); }
+:root { --red: #d5121f; --deep: #7d0714; --gold: #ffd257; --paper: #fff9ec; --ink: #3a0a0c; --navy: #0c2f5c; }
+* { margin: 0; box-sizing: border-box; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: var(--deep); color: #fff; font: 900 64px/1 'Noto'; font-feature-settings: 'palt'; white-space: nowrap; text-align: center; }
+.scene, .full { position: absolute; inset: 0; overflow: hidden; }
+#fx, #wipe { position: absolute; left: 0; top: 0; }
+.abs { position: absolute; }
+.mid { position: absolute; left: 0; right: 0; }
+.dela { font-family: 'Dela', 'Noto'; font-weight: 400; }
+
+/* Headlines: the letters, and behind them a thick outline of the same letters. */
+.ttl { position: relative; display: inline-block; z-index: 0; }
+.ttl::before { content: attr(data-t); position: absolute; left: 0; top: 0; z-index: -1; -webkit-text-stroke: var(--w, 22px) var(--line, #6b0010); color: var(--line, #6b0010); stroke-linejoin: round; paint-order: stroke; filter: drop-shadow(0 8px 0 var(--under, rgba(40, 0, 4, 0.55))); }
+.ttl > b { font-weight: inherit; background: var(--fill, linear-gradient(#fff, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; display: inline-block; }
+.gold { --fill: linear-gradient(178deg, #fff8cf 12%, #ffe07a 34%, #f6b21d 56%, #ffe48a 62%, #ffc53a 84%); }
+
+.red { background: radial-gradient(1100px 900px at 50% 42%, #f0303a, #c60f1c 46%, #7d0714 100%); }
+.rays { position: absolute; left: 50%; width: 2800px; height: 2800px; margin-left: -1400px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 214, 110, 0.2) 0 4deg, transparent 4deg 12deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%); }
+.leaf { position: absolute; inset: 0; opacity: 0.16; } /* hemp-leaf pattern, hairlines only */
+.paper { background: radial-gradient(900px 900px at 50% 36%, #fffdf6, #fff3d9 78%, #ffe7b8); }
+
+/* Common head of the four services: seal with the number, icon, name. */
+.seal { position: absolute; left: 56px; top: 128px; width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 36% 28%, #ff5a58, #d5121f 55%, #9d0a16); box-shadow: 0 0 0 7px #fff3c4, 0 0 0 16px #f0b32c, 0 0 0 20px #a86a06, 0 20px 40px rgba(0, 0, 0, 0.45); font: 400 92px/1 'Dela'; color: #fff; z-index: 30; }
+.seal span { transform: translateY(-3px); }
+.name { position: absolute; left: 262px; top: 132px; width: 764px; height: 160px; display: flex; align-items: center; justify-content: flex-start; gap: 22px; z-index: 20; }
+.name img { width: 124px; height: 124px; border-radius: 28px; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 12px 30px rgba(0, 0, 0, 0.35); flex: none; }
+.head { position: absolute; left: 0; right: 0; z-index: 15; }
+.head > div { display: block; }
+.note { font-size: 27px; opacity: 0.86; letter-spacing: 0.02em; }
+
+/* Recordings: cards and phones. */
+.card { position: absolute; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 7px var(--edge, #fff), 0 34px 80px rgba(0, 0, 0, 0.5); }
+.card canvas { display: block; position: absolute; left: 0; top: 0; }
+.stage { position: absolute; inset: 0; perspective: 1900px; perspective-origin: 50% 55%; }
+.phone { position: absolute; transform-style: preserve-3d; }
+.phone > .back { position: absolute; inset: 0; border-radius: 52px; transform: translateZ(-26px); background: linear-gradient(120deg, #8d7440, #ffe9a8 30%, #b98a2b 60%, #6a4c12); box-shadow: 0 50px 70px 12px rgba(40, 0, 4, 0.55); }
+.phone > .body { position: absolute; inset: 0; border-radius: 52px; background: linear-gradient(135deg, #2b2b33, #0b0b10); box-shadow: inset 0 0 0 4px #f3c65a, inset 0 0 0 7px #7c5712; }
+.phone > .glass { position: absolute; inset: 14px; border-radius: 40px; overflow: hidden; background: #000; }
+.phone canvas { width: 100%; height: 100%; display: block; }
+.phone > .glass::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04) 26%, transparent 27%); }
+
+/* 01 ドパガキゲーム */
+.w-dopa { background: radial-gradient(900px 800px at 50% 30%, #5b1fb5, transparent 72%), radial-gradient(900px 800px at 50% 100%, #8a1470, transparent 70%), #0d0420; }
+.w-dopa .rays { background: repeating-conic-gradient(rgba(214, 92, 255, 0.24) 0 4deg, transparent 4deg 12deg); }
+.w-dopa { --line: #2a0650; --edge: #d76bff; }
+.pill { display: inline-block; padding: 16px 30px 20px; border-radius: 999px; font-size: 46px; }
+/* 02 じゃあお前が回してみろよ。 */
+.w-coach { background: radial-gradient(1000px 900px at 50% 40%, #1d9a50, transparent 76%), #04260f; --line: #03200f; --edge: #ffe14d; }
+.board { position: absolute; border-radius: 30px; background: #071a10; box-shadow: inset 0 0 0 6px #2c5b3d, 0 0 0 6px #021208, 0 24px 50px rgba(0, 0, 0, 0.5); }
+.led { display: inline-block; font-family: 'Dela'; color: #ffd94a; text-shadow: 0 0 26px rgba(255, 190, 40, 0.9); }
+/* 03 だれかとデュエット */
+.w-duet { background: radial-gradient(1000px 900px at 20% 22%, #2b48e0, transparent 70%), radial-gradient(900px 900px at 92% 80%, #5b34b8, transparent 70%), #0a1030; --line: #0a1030; --edge: #ffd02e; }
+/* 04 丸わかり物件見学 */
+.w-homes { background: linear-gradient(180deg, #fff 0%, #eef6ff 42%, #cfe5ff 100%); color: var(--navy); --line: #fff; --under: rgba(12, 47, 92, 0.18); --edge: #fff; }
+.w-homes .card { box-shadow: 0 0 0 7px #fff, 0 0 0 10px #b9d4f2, 0 34px 70px rgba(12, 47, 92, 0.32); }
+.w-homes .grid { position: absolute; inset: -100px; background: repeating-linear-gradient(90deg, rgba(30, 100, 190, 0.1) 0 3px, transparent 3px 120px), repeating-linear-gradient(0deg, rgba(30, 100, 190, 0.1) 0 3px, transparent 3px 120px); }
+
+.tile { position: absolute; border-radius: 34px; display: grid; place-items: center; }
+.tile.q { border: 5px dashed #ffe08a; background: rgba(255, 240, 200, 0.14); color: #ffe08a; font: 400 110px/1 'Dela'; }
+.btn { position: absolute; left: 50%; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 22px; }
+.touch { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; border: 7px solid rgba(255, 255, 255, 0.95); background: rgba(255, 70, 70, 0.5); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); z-index: 40; }

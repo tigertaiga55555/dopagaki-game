@@ -1,0 +1,377 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="newyear.css" />
+<div id="scenes"></div>
+<canvas id="wipe" width="1080" height="1920" style="z-index: 50"></canvas>
+<div id="seals" style="position: absolute; inset: 0; z-index: 60"></div>
+<div id="captions" hidden></div>
+<script>window.SPARKS = ['#ffd257', '#fff6cf', '#ff5b56', '#ffffff']</script>
+<script src="../../shared/theme.js"></script>
+<script src="../../shared/ad.js"></script>
+<script src="tiger.js"></script>
+<script>
+let job, S, waiting = []
+const TAU = Math.PI * 2, out = (p) => 1 - (1 - clamp(p)) ** 3, io = (p) => smooth(clamp(p))
+const E = (parent, cls, css = '', html = '') => { const el = document.createElement('div'); el.className = cls; el.style.cssText = css; el.innerHTML = html; parent.append(el); return el }
+
+// Headline: text, largest size, width it must fit. Options: gold, dela, w (outline), line, fill.
+function T(parent, text, max, { width = 980, gold, dela, w, line, fill, mid = 'block' } = {}) {
+  const box = E(parent, '', `display:${mid}`), el = E(box, `ttl${gold ? ' gold' : ''}${dela ? ' dela' : ''}`, `font-size:${max}px`)
+  el.dataset.t = text; el.innerHTML = `<b>${text}</b>`
+  const wide = el.offsetWidth
+  if (wide > width) el.style.fontSize = (max * width) / wide + 'px'
+  const size = parseFloat(el.style.fontSize)
+  el.style.setProperty('--w', (w ?? Math.max(12, size * 0.17)) + 'px')
+  if (line) el.style.setProperty('--line', line)
+  if (fill) el.style.setProperty('--fill', fill)
+  return box
+}
+// Appears with a pop at second "at" (of the scene) and may leave at "to".
+function show(el, s, at, { from = 0.6, to, more = 1, y = 0 } = {}) {
+  const on = s >= at && (to === undefined || s < to + 0.14), leave = to === undefined ? 0 : clamp((s - to) / 0.14)
+  el.style.visibility = on ? '' : 'hidden'
+  if (on) { el.style.opacity = clamp((s - at) / 0.06) * (1 - leave); el.style.transform = `translateY(${y - 46 * leave}px) scale(${pop(s, at, from) * more})` }
+}
+
+// Pictures are decoded when needed and the older ones are let go.
+const cache = new Map()
+function pic(src) {
+  let p = cache.get(src)
+  if (!p) { const im = new Image(); im.src = src; p = im.decode().then(() => im) } else cache.delete(src)
+  cache.set(src, p)
+  if (cache.size > 48) cache.delete(cache.keys().next().value)
+  return p
+}
+const at = (shot, s) => Math.min(shot.images.length - 1, Math.max(0, Math.floor(s * shot.fps + 1e-6)))
+// Canvas painted from pieces of shots: paint([[shot, seconds, area number, x, y, width], ...], after)
+function canvas(parent, w, h, css = '') {
+  const el = document.createElement('canvas'); el.width = w; el.height = h; el.style.cssText = css; parent.append(el)
+  const c = el.getContext('2d'); c.imageSmoothingQuality = 'high'
+  const paint = (bg, pieces, after) => waiting.push((async () => {
+    const ims = await Promise.all(pieces.map(([name, s]) => pic(job.shots[name].images[at(job.shots[name], s)])))
+    c.fillStyle = bg; c.fillRect(0, 0, w, h)
+    pieces.forEach(([name, , a, x, y, wide], i) => { const sh = job.shots[name], [ax, ay, aw, ah] = Array.isArray(a) ? a : sh.areas[a], k = ims[i].naturalWidth / sh.width; c.drawImage(ims[i], ax * k, ay * k, aw * k, ah * k, x, y, wide, (wide * ah) / aw) })
+    if (after) await after(c)
+  })())
+  return { el, c, paint }
+}
+function card(parent, x, y, w, h, css = '') { const el = E(parent, 'card', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;${css}`); return { el, ...canvas(el, w, h) , box: el } }
+
+// Phones standing in space.
+const PHONES = {
+  phoneDopa: (p, s) => p.paint('#0d0420', [['phoneDopa', s, 0, 0, 0, 480]]),
+  phoneCoach: (p, s) => p.paint('#04260f', [['phoneCoach', s, 0, 0, 0, 480]]),
+  phoneDuet: (p, s) => p.paint('#0a1030', [['phoneDuet', s, 0, 0, 70, 480]], (c) => { c.fillStyle = '#131c44'; c.fillRect(0, 880, 480, 200) }),
+  phoneHomes: (p, s) => p.paint('#ffffff', [['phoneHomes', s, 0, 0, 0, 480]]),
+}
+const NAMES = Object.keys(PHONES)
+function phone(stage, name, w) {
+  const h = Math.round((w - 28) * 2.02 + 28), el = E(stage, 'phone', `width:${w}px;height:${h}px;left:${-w / 2}px;top:${-h / 2}px`, '<div class="back"></div><div class="body"></div>')
+  const screen = canvas(E(el, 'glass'), 480, 970)
+  return { el, h, name, draw: (s) => PHONES[name](screen, s), set: ({ x, y, z = 0, rx = 0, ry = 0, rz = 0, s = 1, o = 1, i = 1 }) => { el.style.opacity = o; el.style.zIndex = i; el.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${s})` } }
+}
+
+// Falling paper and sparkles, the same everywhere.
+const bits = Array.from({ length: 90 }, (_, i) => ({ x: random() * 1160 - 40, y: random() * 2100, v: 150 + 190 * random(), w: 14 + 16 * random(), a: random() * TAU, r: 1 + 3 * random(), c: ['#ffd257', '#ffffff', '#ff4a4a', '#ffe9a6'][i % 4], f: random() }))
+function paper(c, t, n = 90) {
+  for (const b of bits.slice(0, n)) {
+    const y = ((b.y + b.v * (t + 3)) % 2100) - 90, x = b.x + 34 * Math.sin(t * 1.4 + b.a)
+    c.save(); c.translate(x, y); c.rotate(b.a + b.r * t * 0.7); c.scale(1, 0.25 + 0.75 * Math.abs(Math.cos(b.a + b.r * t * 1.9))); c.globalAlpha = 0.9
+    c.fillStyle = b.c; c.fillRect(-b.w / 2, -b.w / 3, b.w, b.w / 1.5); c.restore()
+  }
+}
+const stars = Array.from({ length: 26 }, () => ({ x: random() * 1080, y: random() * 1900, r: 9 + 20 * random(), p: random() * TAU, v: 2 + 3 * random() }))
+function glints(c, t, color = '#fff3bd') {
+  for (const g of stars) { const a = Math.max(0, Math.sin(t * g.v + g.p)) ** 3; if (a < 0.03) continue; c.save(); c.globalAlpha = a; c.translate(g.x, g.y); c.fillStyle = color; c.shadowColor = '#ffcf4a'; c.shadowBlur = 18; c.beginPath(); for (let i = 0; i < 8; i++) { const r = (i % 2 ? 0.16 : 1) * g.r; c.lineTo(Math.cos(i * TAU / 8) * r, Math.sin(i * TAU / 8) * r) } c.fill(); c.restore() }
+}
+// Bundles of cords (mizuhiki) that draw themselves: points of a curve, progress 0..1.
+function cords(c, pts, p, colors = ['#ffd257', '#fff', '#ffd257', '#e01b28', '#ffd257'], gap = 11, w = 6) {
+  if (p <= 0) return
+  const [a, b, d, e] = pts
+  colors.forEach((col, k) => {
+    c.beginPath(); c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'
+    for (let i = 0; i <= 80 * Math.min(1, p); i++) { const q = i / 80, m = 1 - q, off = (k - 2) * gap; c.lineTo(m ** 3 * a[0] + 3 * m * m * q * b[0] + 3 * m * q * q * d[0] + q ** 3 * e[0] + off * 0.35, m ** 3 * a[1] + 3 * m * m * q * b[1] + 3 * m * q * q * d[1] + q ** 3 * e[1] + off) }
+    c.stroke()
+  })
+}
+const LEAF = (color) => { // hemp leaf of hairlines
+  const w = 120, h = 208, l = []
+  for (const [ox, oy] of [[0, 0], [w, 0], [0, h], [w, h], [w / 2, h / 2]]) for (let i = 0; i < 6; i++) { const a = (i * 60 + 30) * Math.PI / 180, R = w / Math.sqrt(3), x = ox + R * Math.cos(a), y = oy + R * Math.sin(a), b = a + Math.PI / 3, x2 = ox + R * Math.cos(b), y2 = oy + R * Math.sin(b), mx = ox + (R * Math.cos(a) + R * Math.cos(b)) / 3, my = oy + (R * Math.sin(a) + R * Math.sin(b)) / 3; l.push(`M${ox} ${oy}L${x} ${y}L${x2} ${y2}M${ox} ${oy}L${mx} ${my}M${x} ${y}L${mx} ${my}M${x2} ${y2}L${mx} ${my}`) }
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><path d="${l.join('')}" fill="none" stroke="${color}" stroke-width="2"/></svg>`)}")`
+}
+function redStage(el) {
+  E(el, 'leaf', `background-image:${LEAF('#ffd98a')}`)
+  const rays = E(el, 'rays', 'top:-700px')
+  const fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0')
+  return (t, n) => { rays.style.transform = `rotate(${t * 9}deg)`; fx.c.clearRect(0, 0, 1080, 1920); paper(fx.c, t, n); glints(fx.c, t); return fx.c }
+}
+// Head of a service: seal flies from the middle of the transition into its corner.
+function service(el, no, label, icon, opts = {}) {
+  const seal = E($('seals'), 'seal', '', `<span>${no}</span>`), name = E(el, 'name')
+  if (icon) name.innerHTML = `<img src="${icon}" />`
+  if (label) T(name, label, 92, { width: icon ? 600 : 750, ...opts })
+  return (s, last) => {
+    const p = io((s - 0.16) / 0.3)
+    seal.style.display = s > -0.14 && s < last - 0.24 ? '' : 'none'
+    seal.style.transform = `translate(${mix(400, 0, p)}px,${mix(690, 0, p)}px) scale(${mix(3.5 * out((s + 0.14) / 0.2), 1, p)}) rotate(${mix(-14, -6, p)}deg)`
+    name.style.opacity = clamp((s - 0.34) / 0.1); name.style.transform = `translateX(${60 * (1 - out((s - 0.34) / 0.25))}px)`
+  }
+}
+const touch = (el, s, when, x, y) => { const a = s - when; el.style.display = a > -0.35 && a < 0.28 ? '' : 'none'; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.opacity = Math.min(1, (a + 0.35) / 0.1) * (1 - clamp((a - 0.1) / 0.18)); el.style.transform = `scale(${a < 0 ? 1.5 - 0.6 * io((a + 0.35) / 0.35) : 0.9 + 1.2 * a})` }
+
+const SCENES = {
+  hook(el) {
+    el.classList.add('red')
+    const bg = redStage(el)
+    const y27 = E(el, 'mid', 'top:128px;height:76px'); T(y27, '2027', 78, { gold: 1, dela: 1, w: 12 })
+    const l1 = E(el, 'mid', 'top:196px;display:flex;justify-content:center;align-items:flex-end;gap:14px')
+    const ai = T(l1, 'AI', 300, { gold: 1, dela: 1, w: 40 }); const use = T(l1, 'を使って', 126, { w: 26 }); use.style.paddingBottom = '40px'
+    const l2 = E(el, 'mid', 'top:510px'); T(l2, '大学生が作った', 168, { width: 940, w: 30 })
+    const l3 = E(el, 'mid', 'top:660px;display:flex;justify-content:center;align-items:flex-end;gap:6px')
+    const sv = T(l3, 'サービス', 122, { w: 26, width: 500 }); sv.style.paddingBottom = '36px'
+    const four = T(l3, '4選', 276, { gold: 1, dela: 1, w: 44 })
+    const stage = E(el, 'stage'), ps = NAMES.map((n) => phone(stage, n, 322)), fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:9')
+    const POSE = [[178, 1362, -60, 20, -4], [418, 1322, 10, 7, -1.5], [662, 1322, 10, -7, 1.5], [902, 1362, -60, -20, 4]]
+    return (s, t) => {
+      bg(t, 60)
+      ps.forEach((p, i) => {
+        const [x, y, z, ry, rz] = POSE[i], a = s - (0.45 + 0.5 * i), j = a < 0 ? 0 : a < 0.5 ? Math.sin(clamp(a / 0.5) * Math.PI) ** 0.7 : 0
+        p.set({ x: mix(x, 540, 0.16 * j), y: y - 120 * j + 8 * Math.sin(t * 3 + i), z: z + 340 * j, ry: ry * (1 - j) + 2.5 * Math.sin(t * 1.7), rz: rz * (1 - j), i: j > 0.05 ? 9 : 4 - Math.abs(i - 1.5) })
+        p.draw(s)
+      })
+      const last = s - 2.45, beat = last > 0 ? Math.exp(-last * 7) * 0.14 : 0
+      ai.style.transform = `scale(${1 + 0.05 * Math.exp(-s * 6) + beat * 0.5})`; four.style.transform = `scale(${1 + beat}) rotate(${-2 + 2 * Math.sin(t * 2.4)}deg)`
+      fx.c.clearRect(0, 0, 1080, 1920); for (let i = 0; i < 4; i++) { const a = s - (0.5 + 0.5 * i); if (a > 0 && a < 0.6) burst(fx.c, a, [230, 430, 650, 850][i], 1250, 0.55) } burst(fx.c, last, 700, 800, 0.9)
+    }
+  },
+  hello(el) {
+    el.classList.add('paper'); el.style.zIndex = 5
+    E(el, 'leaf', `opacity:.3;background-image:${LEAF('#e9b64a')}`)
+    const sun = E(el, 'abs', 'left:80px;top:150px;width:920px;height:920px;border-radius:50%;background:radial-gradient(circle at 42% 34%,#ff4b45,#d5121f 62%,#b30c18);box-shadow:0 0 0 10px #fff9ec,0 0 0 20px #f0b32c,0 40px 90px rgba(160,20,0,.35)')
+    const fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0')
+    const year = E(el, 'mid', 'top:280px'); T(year, '2027年', 250, { gold: 1, dela: 1, w: 34, width: 830 })
+    const a = E(el, 'mid', 'top:556px'); T(a, 'あけまして', 170, { dela: 1, width: 800, w: 26 })
+    const b = E(el, 'mid', 'top:758px'); T(b, 'おめでとうございます！', 130, { dela: 1, width: 1000, w: 24 })
+    const cat = tiger(el, 480); cat.el.style.left = '300px'; cat.el.style.top = '1050px'
+    const me = E(el, 'mid', 'top:1500px;left:-60px;z-index:3'); T(me, 'AIで遊ぶとらちゃんです！', 96, { width: 870, line: '#a80c18', w: 22 })
+    return (s, t) => {
+      el.style.clipPath = s < 0.35 ? `circle(${1300 * io((s + 0.15) / 0.5)}px at 540px 900px)` : ''
+      sun.style.transform = `scale(${0.5 + 0.5 * pop(s, 0, 0.3)})`
+      const c = fx.c; c.clearRect(0, 0, 1080, 1920)
+      const p = io((s - 0.1) / 0.8); cords(c, [[-40, 1180], [330, 980], [690, 1240], [1120, 940]], p); cords(c, [[1120, 1750], [760, 1560], [330, 1900], [-40, 1640]], p)
+      paper(c, t, 46); burst(c, s - 0.22, 540, 560, 1)
+      show(year, s, 0.12, { from: 0.3 }); show(a, s, 0.45); show(b, s, 0.72); show(me, s, 1.45)
+      const hop = Math.abs(Math.sin((s - 1.05) * TAU)) * (s > 1.05 ? 26 : 0) * Math.exp(-Math.max(0, s - 2.1) * 3)
+      cat.el.style.transform = `translateY(${mix(700, 0, out((s - 0.9) / 0.3)) - hop}px) rotate(${4 * Math.sin(s * 6)}deg)`
+      cat.set(s % 1.5 > 1.25 || (s > 1.2 && s < 1.45), s > 1.45 && s < 2.6 ? Math.abs(Math.sin(s * 15)) : 0.55)
+    }
+  },
+  dopa(el) {
+    el.classList.add('w-dopa')
+    const rays = E(el, 'rays', 'top:-500px'), head = service(el, '01', 'ドパガキゲーム', 'img/dopagaki.png')
+    const h1 = E(el, 'head', 'top:312px'), row = E(h1, '', 'display:flex;justify-content:center;align-items:flex-end;gap:4px')
+    T(row, '累計', 92).style.paddingBottom = '18px'
+    const num = T(row, '11万人', 212, { gold: 1, dela: 1, width: 620, w: 34 }); T(row, '以上', 92).style.paddingBottom = '18px'
+    T(h1, 'が遊んだ！', 104).style.marginTop = '12px'; E(h1, 'note', 'margin-top:20px', '※Web版の累計ユーザー数（GA4）')
+    const h2 = E(el, 'head', 'top:320px'); T(h2, '60秒で', 142, { gold: 1, dela: 1, w: 28 }); T(h2, 'ドパガキ度を測定！', 112, { width: 980 }).style.marginTop = '8px'
+    const k = card(el, 130, 712, 820, 1000), fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:12')
+    const words = ['反射神経', '判断力', '我慢強さ'].map((w, i) => E(el, 'abs pill', `left:${[40, 400, 690][i]}px;top:${[606, 590, 606][i]}px;z-index:16;background:${['#ff2e93', '#8b3dff', '#ffb31f'][i]};color:${i === 2 ? '#2a0650' : '#fff'};box-shadow:0 0 0 5px #fff,0 12px 30px rgba(0,0,0,.45);font-size:52px`, w))
+    const numText = num.querySelector('b'), numBox = num.firstChild
+    return (s, t, last) => {
+      head(s, last); rays.style.transform = `rotate(${t * 14}deg)`
+      show(h1, s, 0.42, { to: 2.95 }); show(h2, s, 3.1, { to: 99 })
+      const n = Math.round(11 * out((s - 0.45) / 0.6)) + '万人'; numText.textContent = n; numBox.dataset.t = n
+      num.style.transform = `scale(${s > 1.05 ? 1 + 0.16 * Math.exp(-(s - 1.05) * 8) : 1})`
+      words.forEach((w, i) => show(w, s, 3.75 + 0.3 * i))
+      const p = out((s - 0.2) / 0.45), g = s - 0.3, full = job.shots.dopaPlay.images.length / 30
+      const b = full - g < 0 ? Math.exp(-(g - full) * 5) : 0
+      k.box.style.transform = `perspective(1700px) translateY(${mix(1300, 0, p)}px) rotateX(${mix(38, 0, p)}deg) rotateY(${mix(-24, 2.5 * Math.sin(t * 1.6), p)}deg) scale(${1 + 0.05 * b})`
+      if (g < full) k.paint('#0e0522', [['dopaPlay', g, 0, 0, 0, 820], ['dopaPlay', g, 1, 0, 362, 820]], (c) => { const w = c.createLinearGradient(0, 350, 0, 378); w.addColorStop(0, 'rgba(14,5,34,0)'); w.addColorStop(0.5, 'rgba(14,5,34,1)'); w.addColorStop(1, 'rgba(14,5,34,0)'); c.fillStyle = w; c.fillRect(0, 350, 820, 28) })
+      else k.paint('#000', [['dopaFull', g - full, 0, 0, -40, 820]])
+      fx.c.clearRect(0, 0, 1080, 1920); burst(fx.c, s - 1.05, 540, 470, 0.9); burst(fx.c, g - full, 540, 1080, 1)
+    }
+  },
+  coach(el) {
+    el.classList.add('w-coach')
+    const rays = E(el, 'rays', 'top:-500px;opacity:.55'), lights = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0')
+    const head = service(el, '02', '', 'img/mawashitemiroyo.svg'), name = el.querySelector('.name')
+    const two = E(name, '', 'text-align:left;font-style:italic;line-height:1.1'); for (const l of ['じゃあお前が', '回してみろよ。']) T(two, l, 78, { line: '#b91c1c', w: 14 })
+    const h1 = E(el, 'head', 'top:336px;height:300px'), board = E(h1, 'board', 'left:70px;top:0;width:940px;height:262px')
+    const row = E(board, '', 'display:flex;justify-content:center;align-items:center;gap:12px;padding-top:40px;font-size:78px')
+    E(row, '', '', '約'); const led = E(row, 'led', 'font-size:150px', '4万人'); E(row, '', '', 'が遊んだ！'); E(board, 'note', 'margin-top:12px;color:#cfe9d8', '※累計ユーザー数（GA4）')
+    const h2 = E(el, 'head', 'top:400px'), ask = E(h2, '', 'display:flex;justify-content:center;gap:24px')
+    const q1 = T(ask, '回す？', 138, { dela: 1, width: 480, w: 26, line: '#03200f', fill: 'linear-gradient(#c9ffd9,#2fe06f)' }), q2 = T(ask, '止める？', 138, { dela: 1, width: 600, w: 26, line: '#3d0008', fill: 'linear-gradient(#ffd0d0,#ff4a55)' })
+    const h3 = E(el, 'head', 'top:330px'); T(h3, '三塁コーチャー', 136, { gold: 1, width: 960, line: '#03200f' }); T(h3, '体験ゲーム！', 136, { line: '#03200f' }).style.marginTop = '14px'
+    const field = card(el, 50, 660, 980, 817), btns = E(el, 'abs', 'left:90px;top:1420px;width:900px;height:234px'), bc = canvas(btns, 900, 234), tap = E(el, 'touch')
+    const fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:12')
+    const A = 2.45, GO = 3.95
+    return (s, t, last) => {
+      head(s, last); rays.style.transform = `rotate(${t * 9}deg)`
+      const c = lights.c; c.clearRect(0, 0, 1080, 1920)
+      for (const x of [70, 1010]) for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) { const px = x + (x < 500 ? 1 : -1) * i * 38 - (x < 500 ? 20 : -20), py = 40 + r * 38; c.beginPath(); c.fillStyle = '#f3ffe9'; c.shadowColor = '#d8ffe0'; c.shadowBlur = 40; c.arc(px, py, 14, 0, TAU); c.fill() } c.shadowBlur = 0
+      show(h1, s, 0.42, { to: A - 0.12 }); show(h2, s, A, { to: GO + 0.12 }); show(h3, s, GO + 0.25)
+      led.style.opacity = s < 0.95 && Math.floor(s * 16) % 2 ? 0.25 : 1
+      q1.style.transform = `scale(${1 + 0.06 * Math.max(0, Math.sin(s * 9))})`; q2.style.transform = `scale(${1 + 0.06 * Math.max(0, -Math.sin(s * 9))})`
+      const p = out((s - 0.2) / 0.45), sq = io((s - A + 0.1) / 0.22) * (1 - io((s - GO - 0.1) / 0.22))
+      field.box.style.transform = `perspective(1700px) translateY(${mix(1300, -14 * sq + 70 * io((s - GO - 0.1) / 0.3), p)}px) rotateX(${mix(40, 0, p)}deg) rotateY(${mix(22, 0, p)}deg) scale(${1 - 0.12 * sq})`; field.box.style.transformOrigin = '50% 0'
+      // The last metres to home plate are shown close.
+      const real = s - GO - 0.1, z = s < A ? 1 : s < GO + 0.1 ? 1 : 1 + 0.85 * io((real - 0.75) / 0.35) * (1 - io((real - 1.82) / 0.2)), W = 980 * z, x = -(W - 980) * 0.5, y = -(817 * z - 817) * 0.97
+      if (s < A) field.paint('#164a24', [['coachHit', s - 0.45, 0, 0, 0, 980]])
+      else if (s < GO + 0.1) field.paint('#164a24', [['coachAsk', s - A, 0, 0, 0, 980]])
+      else field.paint('#164a24', [['coachReal', real, 0, x, y, W]])
+      if (s > A && s < GO + 0.4) bc.paint('#04260f', [['coachAsk', Math.min(s - A, 1.4), 1, 0, 0, 900]])
+      btns.style.clipPath = 'inset(0 round 40px)'; show(btns, s, A + 0.1, { to: GO + 0.16 }); touch(tap, s, GO, 420, 1570)
+      fx.c.clearRect(0, 0, 1080, 1920); burst(fx.c, real - 2.0, 540, 980, 1)
+    }
+  },
+  duet(el) {
+    el.classList.add('w-duet')
+    const back = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0'), head = service(el, '03', 'だれかとデュエット', 'img/darekato-duet.svg', { fill: 'linear-gradient(#fff,#fff)' })
+    const h1 = E(el, 'head', 'top:322px'); T(h1, '知らない人と', 138, { width: 900 }); T(h1, '歌えるサイト！', 138, { gold: 1, width: 960, line: '#0a1030' }).style.marginTop = '12px'
+    const h2 = E(el, 'head', 'top:322px'); T(h2, '交互に歌って', 138, { width: 900 }); T(h2, '一曲を完成！', 138, { gold: 1, width: 960, line: '#0a1030' }).style.marginTop = '12px'
+    const k = card(el, 60, 660, 960, 950, 'background:#0a1030'), tap = E(el, 'touch')
+    const fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:12')
+    const M = 1.25, R = 2.35, Y = 3.45, D = 4.6, K = 960 / 444
+    return (s, t, last) => {
+      head(s, last)
+      const c = back.c; c.clearRect(0, 0, 1080, 1920) // two voices weaving in the background
+      for (const [col, ph, dir] of [['#bb90ff', 0, 1], ['#ffffff', Math.PI, -1]]) for (let i = 0; i < 45; i++) { const a = Math.abs(Math.sin(i * 0.9 + t * 5 * dir + ph) * Math.sin(i * 0.23 + t * 1.3)) * (0.55 + 0.45 * Math.sin(t * Math.PI + ph)); c.globalAlpha = 0.28; c.fillStyle = col; const h = 20 + 190 * a; c.beginPath(); c.roundRect(i * 24 + 6, 1790 - h / 2 + (dir < 0 ? -40 : 10), 12, h, 6); c.fill() } c.globalAlpha = 1
+      show(h1, s, 0.42, { to: R - 0.14 }); show(h2, s, R)
+      const p = out((s - 0.2) / 0.45), kick = [M, R, Y, D].reduce((m, x) => s >= x ? Math.max(m, Math.exp(-(s - x) * 9)) : m, 0), side = s < Y ? 1 : -1
+      k.box.style.transform = `perspective(1700px) translateY(${mix(1300, 0, p)}px) rotateX(${mix(36, 0, p)}deg) rotateY(${mix(-22, kick * 9 * side, p)}deg) scale(${1 + 0.035 * kick})`
+      if (s < M) k.paint('#0a1030', [['duetWait', s - 0.3, 0, 60, 190, 840]])
+      else if (s < R) k.paint('#0a1030', [['duetFound', s - M, 0, 0, 115, 960]])
+      else if (s < D) { const n = s < Y ? 'duetMe' : 'duetYou', q = s < Y ? s - R : s - Y; k.paint('#0a1030', [[n, q, 0, 0, 0, 960], [n, q, 1, 0, 496, 960]], (c) => { c.fillStyle = '#131c44'; c.fillRect(0, 938, 960, 12) }) }
+      else k.paint('#0a1030', [['duetDone', 0, 0, 0, 14, 960], ['duetDone', 0, 1, 0, 150, 960 * 72 / 444], ['duetDone', 0, 2, 0, 660, 960], ['duetDone', 0, 3, 17, 754, 960 * 428 / 444]], async (c) => {
+        // The finished duet, scrolling past the playhead: one picture stitched from the recording.
+        const im = await pic(job.duetStrip), x0 = 960 * 72 / 444, kk = (231 * K) / im.naturalHeight, off = (s - D) * 560
+        c.save(); c.beginPath(); c.rect(x0, 150, 960 - x0, 231 * K); c.clip(); c.drawImage(im, x0 + 150 - off, 150, im.naturalWidth * kk, 231 * K); c.fillStyle = '#fff'; c.fillRect(x0 + 300, 150, 6, 231 * K); c.beginPath(); c.arc(x0 + 303, 158, 14, 0, TAU); c.fill(); c.restore()
+      })
+      touch(tap, s, R - 0.28, 540, 1268)
+      fx.c.clearRect(0, 0, 1080, 1920); burst(fx.c, s - M, 540, 1080, 0.9); burst(fx.c, s - D, 540, 1000, 1)
+    }
+  },
+  homes(el) {
+    el.classList.add('w-homes')
+    const grid = E(el, 'grid'), head = service(el, '04', '', ''), name = el.querySelector('.name'), logo = canvas(name, 276, 276, 'width:132px;height:132px;border-radius:30px;box-shadow:0 0 0 4px #b9d4f2,0 12px 26px rgba(12,47,92,.25);flex:none')
+    T(name, '丸わかり物件見学', 92, { width: 606, fill: 'linear-gradient(#0c2f5c,#0c2f5c)', w: 14 })
+    const h1 = E(el, 'head', 'top:334px'); T(h1, '不動産デベロッパーの物件を', 88, { width: 1000, fill: 'linear-gradient(#0c2f5c,#0c2f5c)', w: 16 }); T(h1, '地図上でチェック！', 140, { width: 1000, fill: 'linear-gradient(#1c8cf0,#0a56c2)', w: 24 }).style.marginTop = '24px'
+    const k = card(el, 80, 676, 920, 900, 'background:#fff'), tap = E(el, 'touch')
+    const chips = [['地図で探せる', 0.5], ['詳細も見られる', 3.05], ['企業からも探せる', 4.9]].map(([w, a], i, l) => [E(el, 'abs pill', `left:50%;margin-left:-250px;width:500px;top:610px;z-index:14;background:#0c2f5c;color:#fff;font-size:48px;box-shadow:0 0 0 6px #fff,0 14px 30px rgba(12,47,92,.35)`, w), a, l[i + 1]?.[1]])
+    const credit = E(el, 'mid', 'top:1592px;color:#33475f;font-size:24px', 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap')
+    const P = 2.35, D = 3.05, F = 4.9
+    return (s, t, last) => {
+      head(s, last); grid.style.transform = `translate(${(t * 18) % 120}px,${(t * 12) % 120}px)`
+      logo.paint('#fff', [['homesLogo', 0, 0, 0, 0, 276]])
+      show(h1, s, 0.42)
+      chips.forEach(([c, a, b]) => show(c, s, a, { to: b === undefined ? undefined : b - 0.12 }))
+      const p = out((s - 0.2) / 0.45), kick = [D, F].reduce((m, x) => s >= x ? Math.max(m, Math.exp(-(s - x) * 9)) : m, 0)
+      k.box.style.transform = `perspective(1700px) translateY(${mix(1300, 0, p)}px) rotateX(${mix(36, 0, p)}deg) rotateY(${mix(22, -7 * kick, p)}deg) scale(${1 + 0.02 * kick})`
+      if (s < P) k.paint('#fff', [['homesMap', s - 0.3, 0, 0, 0, 920]])
+      else if (s < D) k.paint('#fff', [['homesPick', s - P, 0, 0, 0, 920]])
+      else if (s < F) k.paint('#fff', [['homesDetail', s - D, 0, 0, 0, 920]])
+      else k.paint('#fff', [['homesFirms', s - F, 0, 0, 0, 920]])
+      credit.style.display = s < D && s > 0.5 ? '' : 'none'
+      touch(tap, s, D - 0.28, 760, 676 + (1014 - 455) * 920 / 624)
+    }
+  },
+  gather(el) {
+    el.classList.add('red')
+    const bg = redStage(el)
+    const h1 = E(el, 'head', 'top:168px'); T(h1, '2026年、遊んでくれた皆さん', 92, { width: 980 }); T(h1, '本当にありがとう', 190, { gold: 1, width: 1000 }).style.marginTop = '26px'; T(h1, 'ございました！', 150, { gold: 1, width: 1000 }).style.marginTop = '8px'
+    const h2 = E(el, 'head', 'top:168px'); T(h2, '2027年はもっとたくさんの', 92, { width: 980 }); T(h2, 'ゲームやサービスを', 140, { gold: 1, width: 1000 }).style.marginTop = '26px'; T(h2, '作ります！', 190, { gold: 1, width: 1000 }).style.marginTop = '8px'
+    const stage = E(el, 'stage'), N = 2.5, tiles = []
+    const cols = 6, rows = 3, W = 178, H = 342, slot = (i) => [540 + ((i % cols) - 2.5) * 234, 800 + Math.floor(i / cols) * 366], MINE = [7, 8, 9, 10], ORDER = [2, 15, 3, 14, 4, 13, 1, 16, 6, 11, 0, 17, 5, 12]
+    for (let i = 0, n = 0; i < cols * rows; i++) if (!MINE.includes(i)) { const d = E(stage, 'tile q', `left:${slot(i)[0] - W / 2}px;top:${slot(i)[1] - H / 2}px;width:${W}px;height:${H}px`, '？'); tiles.push([d, ORDER.indexOf(i)]) }
+    const ps = NAMES.map((n) => phone(stage, n, 322)), fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:12')
+    const FAN = [[178, 1190, -60, 20, -4], [418, 1150, 10, 7, -1.5], [662, 1150, 10, -7, 1.5], [902, 1190, -60, -20, 4]]
+    return (s, t) => {
+      bg(t, 70)
+      show(h1, s, 0.25, { to: N - 0.14 }); show(h2, s, N)
+      ps.forEach((p, i) => {
+        const a = out((s - 0.12 - 0.16 * i) / 0.4), [x, y, z, ry, rz] = FAN[i], g = io((s - N + 0.1 - 0.04 * i) / 0.45), [gx, gy] = slot(MINE[i]), k = W / 322
+        p.set({ x: mix(mix([-400, 200, 880, 1480][i], x, a), gx, g), y: mix(mix(2300, y, a) + 8 * Math.sin(t * 3 + i), gy, g), z: mix(z, 0, g), ry: mix(ry * a + 90 * (1 - a), 0, g), rz: mix(rz, 0, g), s: mix(1, k, g), i: 4 - Math.abs(i - 1.5) })
+        p.draw(0.4 + s * 0.5)
+      })
+      for (const [d, n] of tiles) show(d, s, N + 0.5 + 0.08 * n, { from: 0.2, more: 1 + 0.03 * Math.sin(t * 7 + n) })
+      fx.c.clearRect(0, 0, 1080, 1920); burst(fx.c, s - 0.75, 540, 1150, 0.9); burst(fx.c, s - N - 1.5, 540, 1150, 0.8)
+    }
+  },
+  follow(el) {
+    el.classList.add('red')
+    const bg = redStage(el), me = E(el, 'full')
+    const disc = E(me, 'abs', 'left:400px;top:118px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fffdf6,#ffeec6);box-shadow:0 0 0 9px #ffd257,0 0 0 17px #b3121d,0 0 0 22px #ffd257,0 26px 60px rgba(60,0,0,.55)')
+    const cat = tiger(disc, 234); cat.el.style.left = '23px'; cat.el.style.top = '16px'
+    const nm = E(me, 'mid', 'top:424px'); T(nm, 'AIで遊ぶとらちゃん', 104, { width: 940 })
+    const id = E(me, 'mid', 'top:540px', '<span class="pill" style="background:#fff9ec;color:#b30c18;font-size:58px;padding:14px 40px 22px;box-shadow:0 0 0 6px #ffd257,0 14px 30px rgba(60,0,0,.4)">@torachanai_27</span>')
+    const wish = E(el, 'mid', 'top:740px;left:-80px'); T(wish, '2027年も', 200, { gold: 1, dela: 1, w: 30, width: 850 }); T(wish, 'よろしく', 200, { dela: 1, w: 34 }).style.marginTop = '20px'; T(wish, 'お願いします！', 150, { dela: 1, width: 850, w: 26 }).style.marginTop = '20px'
+    const q = E(el, 'mid', 'top:670px;left:-80px'); T(q, '次は何を作るのか？', 100, { width: 860 })
+    const call = E(el, 'mid', 'top:796px;left:-80px;height:410px;display:flex;flex-direction:column;justify-content:center;gap:12px'), fun = E(el, 'mid', 'top:1216px;left:-80px'); T(fun, 'お楽しみに！', 108, { dela: 1, w: 24 })
+    const btn = E(el, 'btn', 'top:1346px;width:700px;height:132px;margin-left:-390px;font-size:68px;z-index:10'), more = E(el, 'mid', 'top:1502px;left:-80px;display:flex;justify-content:center;align-items:center;gap:18px'), tap = E(el, 'touch')
+    const fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:12')
+    let v
+    window.setVariant = (variant) => {
+      v = variant; call.innerHTML = ''; more.innerHTML = ''
+      for (const l of v.call) T(call, l, 204, { gold: 1, dela: 1, width: 850, w: 32 })
+      more.innerHTML = v.sign === 'heart' ? '<svg class="sg" width="84" height="84" viewBox="0 0 24 24"><path d="M12 21C5 15.600 2 12.300 2 8.300A5.300 5.300 0 0 1 12 5.800 5.300 5.300 0 0 1 22 8.300C22 12.300 19 15.600 12 21Z" fill="#ff3b5c" stroke="#fff" stroke-width="2"/></svg>' : '<svg class="sg" width="84" height="84" viewBox="0 0 24 24"><path d="M2.500 10.500h4v10h-4zM8 20.500h9.300c1.100 0 1.900-.7 2.200-1.700l1.900-6.400c.4-1.400-.5-2.800-2-2.800h-5.100l.9-4.400c.3-1.500-.7-2.700-2.100-2.700L8 10.500z" fill="#fff" stroke="#b30c18" stroke-width="1"/></svg>'
+      T(more, v.more, 66, { width: 760, w: 16 })
+    }
+    return (s, t) => {
+      const c0 = bg(t, 90), Q = 2.05, C = 2.5, B = 3.35, G = 4.0, beat = Math.max(0, Math.sin(t * TAU)) ** 2
+      cat.set(s % 1.6 > 1.35, s < 2 ? 0.4 + 0.5 * Math.abs(Math.sin(s * 9)) : 0.7)
+      show(disc, s, 0.1, { from: 0.3, more: 1 + 0.015 * beat }); show(nm, s, 0.3); show(id, s, 0.5)
+      show(wish, s, 0.75, { to: Q - 0.14 }); show(q, s, Q)
+      show(call, s, C, { from: 0.35, more: 1 + 0.035 * beat }); show(fun, s, C + 0.4); show(btn, s, B, { more: s > G && s < G + 0.12 ? 0.93 : 1 + 0.02 * beat }); show(more, s, G + 0.45)
+      const done = s >= G
+      btn.style.background = done ? '#fff9ec' : 'linear-gradient(#ff5d5a,#e0142a)'; btn.style.color = done ? '#b30c18' : '#fff'; btn.style.boxShadow = `0 0 0 8px ${done ? '#ffd257' : '#fff'},0 22px 46px rgba(50,0,0,.55)`
+      btn.innerHTML = done ? `<svg width="66" height="66" viewBox="0 0 24 24" fill="none" stroke="#b30c18" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l5 5L20 6"/></svg>${v.done}` : `<svg width="66" height="66" viewBox="0 0 24 24" stroke="#fff" stroke-width="4.500" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>${v.button}`
+      touch(tap, s, G, 820, 1432)
+      const sg = more.querySelector('.sg'); sg.style.transform = `scale(${1 + 0.22 * beat})`
+      fx.c.clearRect(0, 0, 1080, 1920); burst(fx.c, s - 0.15, 540, 300, 0.9); burst(fx.c, s - C, 500, 1000, 1); burst(fx.c, s - G, 500, 1412, 0.9)
+    }
+  },
+}
+
+// Change of service: five slanted bands rush over the picture, the seal with the next number rides on them.
+const THEME = { dopa: '#3a0f78', coach: '#0d5a2b', duet: '#1f3bd1', homes: '#dcecff', gather: '#b30c18', follow: '#b30c18' }
+function wipe(c, t) {
+  c.clearRect(0, 0, 1080, 1920)
+  const ring = t - (S.hello - 0.15)
+  if (ring > 0 && ring < 0.55) { const r = 1300 * io(ring / 0.5); for (const [w, col, d] of [[26, '#ffd257', 0], [14, '#e01b28', 34], [10, '#ffd257', 60]]) { c.beginPath(); c.strokeStyle = col; c.lineWidth = w; c.arc(540, 900, r + d, 0, TAU); c.stroke() } }
+  Object.entries(THEME).forEach(([id, color], n) => {
+    const a = t - S[id]
+    if (a < -0.34 || a > 0.5) return
+    const back = n % 2, cols = ['#ffd257', '#e01b28', '#fff9ec', '#ffd257', color]
+    c.save(); if (back) { c.translate(1080, 0); c.scale(-1, 1) }
+    cols.forEach((col, i) => {
+      const lead = -420 + 2000 * io((a + 0.34 - i * 0.03) / 0.24), trail = -420 + 2000 * io((a - 0.06 - (4 - i) * 0.03) / 0.26), lean = 340
+      if (lead <= trail) return
+      c.fillStyle = col; c.beginPath(); c.moveTo(trail + lean, 0); c.lineTo(lead + lean, 0); c.lineTo(lead, 1920); c.lineTo(trail, 1920); c.fill()
+    })
+    c.restore()
+  })
+}
+
+const on = {}
+let order
+window.setup = async (p) => {
+  job = p; S = p.scenes; order = Object.keys(S)
+  await Promise.all([...`ドA1`].map((ch) => Promise.all([document.fonts.load("900 64px 'Noto'", ch), document.fonts.load("64px 'Dela'", ch)])))
+  for (const id of order) { const el = E($('scenes'), 'scene'); el.id = id; on[id] = { el, draw: SCENES[id](el) } }
+  await Promise.all([...document.images].map((i) => i.decode()))
+  window.setVariant(Object.values(p.variants)[0])
+}
+window.renderAt = async (t) => {
+  waiting = []
+  order.forEach((id, i) => {
+    const from = S[id], to = S[order[i + 1]] ?? job.seconds + 1
+    const vis = t >= from - (id === 'hello' ? 0.15 : 0) - 1e-6 && t < to + (order[i + 1] === 'hello' ? 0.36 : 0) - 1e-6
+    on[id].el.style.display = vis ? '' : 'none'
+    if (vis || (t > from - 0.14 && t < to)) on[id].draw(t - from, t, to - from)
+    else if (THEME[id]) { const seal = [...$('seals').children][['dopa', 'coach', 'duet', 'homes'].indexOf(id)]; if (seal) seal.style.display = 'none' }
+  })
+  wipe($('wipe').getContext('2d'), t)
+  await Promise.all(waiting)
+}
+window.readAt = () => null
+</script>
