@@ -123,25 +123,35 @@ const SCENES = {
   hook(el) {
     el.classList.add('red')
     const bg = redStage(el)
-    const y27 = E(el, 'mid', 'top:128px;height:76px'); T(y27, '2027', 78, { gold: 1, dela: 1, w: 12 })
-    const l1 = E(el, 'mid', 'top:196px;display:flex;justify-content:center;align-items:flex-end;gap:14px')
-    const ai = T(l1, 'AI', 300, { gold: 1, dela: 1, w: 40 }); const use = T(l1, 'を使って', 126, { w: 26 }); use.style.paddingBottom = '40px'
-    const l2 = E(el, 'mid', 'top:510px'); T(l2, '大学生が作った', 168, { width: 940, w: 30 })
-    const l3 = E(el, 'mid', 'top:660px;display:flex;justify-content:center;align-items:flex-end;gap:6px')
-    const sv = T(l3, 'サービス', 122, { w: 26, width: 500 }); sv.style.paddingBottom = '36px'
-    const four = T(l3, '4選', 276, { gold: 1, dela: 1, w: 44 })
+    const low = job.hook ? 96 : 0, y27 = E(el, 'mid', `top:${job.hook ? 164 : 128}px;height:76px`); T(y27, '2027', 78, { gold: 1, dela: 1, w: 12 })
+    let ai, four
+    if (job.hook) { // who made them first (two lines), then "AI", then the number
+      const [l1, l2] = ['top:258px', 'top:374px'].map((y) => E(el, 'mid', y))
+      T(l1, job.hook[0], 104, { width: 940, w: 24 }); T(l2, job.hook[1], 132, { width: 960, w: 26 })
+      const l3 = E(el, 'mid', 'top:520px;display:flex;justify-content:center;align-items:center;gap:22px')
+      ai = T(l3, 'AI', 262, { gold: 1, dela: 1, w: 38 }); const use = E(l3, '', 'text-align:left'); T(use, 'を使って', 112, { w: 24 }); T(use, '作った', 112, { w: 24 }).style.marginTop = '12px'
+      const l4 = E(el, 'mid', 'top:752px;display:flex;justify-content:center;align-items:flex-end;gap:6px'), sv = T(l4, 'サービス', 118, { w: 26, width: 500 }); sv.style.paddingBottom = '34px'
+      four = T(l4, '4選', 250, { gold: 1, dela: 1, w: 40 })
+    } else {
+      const l1 = E(el, 'mid', 'top:196px;display:flex;justify-content:center;align-items:flex-end;gap:14px')
+      ai = T(l1, 'AI', 300, { gold: 1, dela: 1, w: 40 }); const use = T(l1, 'を使って', 126, { w: 26 }); use.style.paddingBottom = '40px'
+      const l2 = E(el, 'mid', 'top:510px'); T(l2, '大学生が作った', 168, { width: 940, w: 30 })
+      const l3 = E(el, 'mid', 'top:660px;display:flex;justify-content:center;align-items:flex-end;gap:6px')
+      const sv = T(l3, 'サービス', 122, { w: 26, width: 500 }); sv.style.paddingBottom = '36px'
+      four = T(l3, '4選', 276, { gold: 1, dela: 1, w: 44 })
+    }
     const stage = E(el, 'stage'), ps = NAMES.map((n) => phone(stage, n, 322)), fx = canvas(el, 1080, 1920, 'position:absolute;left:0;top:0;z-index:9')
     const POSE = [[178, 1362, -60, 20, -4], [418, 1322, 10, 7, -1.5], [662, 1322, 10, -7, 1.5], [902, 1362, -60, -20, 4]]
     return (s, t) => {
       bg(t, 60)
       ps.forEach((p, i) => {
         const [x, y, z, ry, rz] = POSE[i], a = s - (0.45 + 0.5 * i), j = a < 0 ? 0 : a < 0.5 ? Math.sin(clamp(a / 0.5) * Math.PI) ** 0.7 : 0
-        p.set({ x: mix(x, 540, 0.16 * j), y: y - 120 * j + 8 * Math.sin(t * 3 + i), z: z + 340 * j, ry: ry * (1 - j) + 2.5 * Math.sin(t * 1.7), rz: rz * (1 - j), i: j > 0.05 ? 9 : 4 - Math.abs(i - 1.5) })
+        p.set({ x: mix(x, 540, 0.16 * j), y: y + low - (low ? 20 : 120) * j + 8 * Math.sin(t * 3 + i), z: z + (low ? 260 : 340) * j, ry: ry * (1 - j) + 2.5 * Math.sin(t * 1.7), rz: rz * (1 - j), i: j > 0.05 ? 9 : 4 - Math.abs(i - 1.5) })
         p.draw(s)
       })
       const last = s - 2.45, beat = last > 0 ? Math.exp(-last * 7) * 0.14 : 0
       ai.style.transform = `scale(${1 + 0.05 * Math.exp(-s * 6) + beat * 0.5})`; four.style.transform = `scale(${1 + beat}) rotate(${-2 + 2 * Math.sin(t * 2.4)}deg)`
-      fx.c.clearRect(0, 0, 1080, 1920); for (let i = 0; i < 4; i++) { const a = s - (0.5 + 0.5 * i); if (a > 0 && a < 0.6) burst(fx.c, a, [230, 430, 650, 850][i], 1250, 0.55) } burst(fx.c, last, 700, 800, 0.9)
+      fx.c.clearRect(0, 0, 1080, 1920); for (let i = 0; i < 4; i++) { const a = s - (0.5 + 0.5 * i); if (a > 0 && a < 0.6) burst(fx.c, a, [230, 430, 650, 850][i], 1250 + low, 0.55) } burst(fx.c, last, 700, 800, 0.9)
     }
   },
   hello(el) {

@@ -35,7 +35,7 @@ tools/social-video/
 | じゃあお前が回してみろよ。 | `node products/mawashitemiroyo/build-coach.mjs products/mawashitemiroyo/jobs/01.json` |
 | 同・視聴者参加クイズ | 同じコマンドで `jobs/02-v3.json`（`page: quiz.html`。`02.json`・`02-v2.json` は旧版。問題を差し替えれば続編を作れる） |
 | だれかとデュエット | `node products/darekato-duet/build.mjs products/darekato-duet/jobs/01.json`（大晦日特番は `jobs/02-v2.json`、初版「AI歌合戦」は `jobs/02.json`） |
-| アカウント全体の告知（2027年 年始） | `node products/torachan/build.mjs products/torachan/jobs/2027-newyear.json` |
+| アカウント全体の告知（2027年 年始） | `node products/torachan/build.mjs products/torachan/jobs/2027-newyear-v2.json`（冒頭の文言が違う初版は `2027-newyear.json`） |
 
 書き出し前の確認には `--stills <フォルダ> <秒>...` を付けます（指定した時刻の静止画だけを作成）。
 
