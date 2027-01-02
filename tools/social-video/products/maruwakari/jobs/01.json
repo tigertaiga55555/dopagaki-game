@@ -1,0 +1,85 @@
+{
+  "file": "maruwakari-short-01",
+  "seconds": 45,
+  "outro": 41.8,
+  "scenes": { "hook": 0, "ask": 3, "made": 8, "map": 13, "company": 19, "detail": 25, "save": 31, "search": 35 },
+  "wipes": ["ask", "made", "map", "search"],
+  "clips": {
+    "tour": {
+      "file": "clips/tour.mp4", "size": [592, 1280], "top": 72,
+      "hidden": [
+        [0, 4400, [0, 0, 592, 70], "clock and battery"],
+        [0, 119, [0, 0, 592, 1280], "private screen"],
+        [2780, 3004, [0, 0, 592, 1280], "private screen"],
+        [3790, 3840, [0, 760, 592, 340], "card left out until its text is checked"]
+      ]
+    },
+    "newyear": {
+      "file": "../torachan/clips/bukken.mp4", "size": [624, 1280], "top": 0,
+      "hidden": [[2030, 2130, [0, 0, 624, 1280], "map of all Japan"], [2780, 2830, [0, 0, 624, 1280], "control centre"]]
+    }
+  },
+  "shots": {
+    "hookMap": { "clip": "tour", "cuts": [[3112, 3212]], "fps": 30 },
+    "logo": { "clip": "tour", "cuts": [[123, 123]], "fps": 30 },
+    "home": { "clip": "newyear", "cuts": [[225, 380]], "fps": 30 },
+    "mapIntro": { "clip": "tour", "cuts": [[3330, 3380]], "fps": 15 },
+    "mapZoom": { "clip": "tour", "cuts": [[3020, 3110]], "fps": 30 },
+    "mapTap": { "clip": "tour", "cuts": [[3841, 3939]], "fps": 33 },
+    "companyList": { "clip": "tour", "cuts": [[720, 758]], "fps": 34 },
+    "filter": { "clip": "tour", "cuts": [[1523, 1546]], "fps": 30 },
+    "companyTab": { "clip": "tour", "cuts": [[1535, 1535]], "fps": 30 },
+    "detailTab": { "clip": "tour", "cuts": [[4060, 4060]], "fps": 30 },
+    "want": { "clip": "newyear", "cuts": [[1136, 1174]], "fps": 30 },
+    "went": { "clip": "newyear", "cuts": [[1180, 1205]], "fps": 30 }
+  },
+  "strips": {
+    "company": { "clip": "tour", "cuts": [[884, 970], [1385, 1440]], "jumps": true, "reach": 420, "area": [0, 182, 580, 900], "chrome": "companyTab" },
+    "recruit": { "clip": "tour", "cuts": [[1546, 1850]], "reach": 150, "area": [0, 182, 580, 900], "chrome": "companyTab" },
+    "detail": { "clip": "tour", "cuts": [[4052, 4228]], "area": [0, 182, 580, 900], "chrome": "detailTab" }
+  },
+  "hookShot": "hookMap",
+  "hook": [[["デベ就活", "block"], ["を終えた僕が", "small"]], [["本気で", "mark"], ["欲しかった", "mark"], ["サイト"]]],
+  "questions": [
+    { "at": 0, "to": 2.5, "lines": [[["このビル、"], ["どこの会社", "mark"], ["が"]], [["手掛けたんだろう？"]]] },
+    { "at": 2.5, "to": 9, "lines": [[["近くに"], ["他の物件", "mark"], ["は"]], [["ないかな？"]]] }
+  ],
+  "made": {
+    "first": [[["そんな疑問を"]], [["解決", "y"], ["するために"]]],
+    "at": 1.5, "second": [[["文系大学生", "y"], ["の僕が"]], [["AI", "y"], ["を使って作りました！"]]],
+    "logoAt": 3.05, "logoArea": [64, 550, 470, 204], "shots": ["home", "mapIntro"]
+  },
+  "features": [
+    { "scene": "map", "icon": "map", "parts": [
+      { "at": 0, "lines": [[["地図", "y"], ["から簡単に"]], [["物件を検索！"]]], "view": { "shot": "mapZoom" } },
+      { "at": 3, "lines": [[["どの企業", "y"], ["が手掛けたのか"]], [["ひと目で分かる！"]]], "view": { "shot": "mapTap" }, "shift": [[-0.2, 330], [0, 330]],
+        "taps": [[1.15, 348, 509], [2.09, 262, 525]], "tags": [[0.15, 1.08, "三井不動産"], [1.17, 2.02, "森トラスト"], [2.11, 3, "東京建物"]] }
+    ] },
+    { "scene": "company", "icon": "company", "parts": [
+      { "at": 0, "lines": [[["企業別", "y"], ["に"]], [["開発実績をチェック！"]]], "view": { "shot": "companyList" }, "taps": [[1.25, 290, 616]] },
+      { "at": 1.28, "view": { "strip": "company", "scroll": [[0.45, 0], [1.35, 1050]] } },
+      { "at": 3.1, "lines": [[["採用サイト", "y"], ["で紹介されている"]], [["物件も分かる！"]]], "view": { "shot": "filter" }, "taps": [[0.62, 408, 226]] },
+      { "at": 3.75, "view": { "strip": "recruit", "scroll": [[0.55, 0], [2.1, 880]] },
+        "boxes": [[0.12, 2.4, [200, 310, 142, 38]], [0.24, 2.4, [50, 573, 142, 38]], [0.36, 2.4, [200, 836, 142, 38]], [0.9, 2.4, [50, 1099, 142, 38]], [1.15, 2.4, [200, 1362, 142, 38]]] }
+    ] },
+    { "scene": "detail", "icon": "detail", "parts": [
+      { "at": 0, "lines": [[["物件の"], ["特徴", "y"], ["や"]], [["開発背景", "y"]]], "view": { "strip": "detail", "scroll": [[0.75, 0], [1.6, 1010]] },
+        "pull": [[1.7, 3, [0, 1316, 580, 242], 1182]] },
+      { "at": 3, "lines": [[["現地で見るべき"]], [["ポイント", "y"], ["まで！"]]], "view": { "strip": "detail", "scroll": [[0, 1010], [0.45, 1580], [1.05, 1580], [2.7, 2300]] },
+        "boxes": [[0.35, 3, [24, 1640, 400, 52]], [0.65, 3, [24, 1776, 545, 50]], [1.2, 3, [24, 2068, 545, 50]], [1.65, 3, [24, 2361, 545, 50]], [2.15, 3, [24, 2655, 545, 50]]] }
+    ] },
+    { "scene": "save", "icon": "save", "parts": [
+      { "at": 0, "lines": [[["気になる物件を"]], [["保存！", "y"]]], "view": { "shot": "want" }, "zoom": [[0.3, 1], [0.9, 1.15]], "taps": [[0.6, 178, 414]] },
+      { "at": 2, "lines": [[["訪問済み", "y"], ["の物件も"]], [["記録！"]]], "view": { "shot": "went" }, "zoom": [[0, 1.15], [2, 1.2]], "taps": [[0.36, 483, 414]] }
+    ] }
+  ],
+  "search": {
+    "at": [0.1, 0.75, 0.95], "lines": [[["就活生", "mark"], ["はもちろん"]], [["街歩きや建物が"]], [["好きな方にも！"]]],
+    "word": "丸わかり物件見学", "typeAt": 1.6, "typeTime": 0.9, "goAt": 2.65, "go": [["で検索！", "mark"]], "freeAt": 3.1, "free": "完全無料・会員登録不要",
+    "cheerAt": 5, "cheer": [["就活、"], ["応援", "mark"], ["しています！"]], "brandAt": 5.7, "brand": [["AIで遊ぶとらちゃん"]], "about": [[["AIでゲームや便利なサービスを"]], [["作っています！"]]], "ctaAt": 6.9
+  },
+  "variants": {
+    "ig-tiktok": [[["保存＆フォロー"]], [["お願いします！"]]],
+    "youtube": [[["チャンネル登録"]], [["＆高評価"]], [["お願いします！"]]]
+  }
+}

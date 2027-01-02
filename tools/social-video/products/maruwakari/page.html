@@ -1,0 +1,199 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="look.css" />
+<div id="stage"></div>
+<canvas id="wipe" class="abs" width="1080" height="1920" style="left: 0; top: 0; z-index: 90"></canvas>
+<script src="city.js"></script>
+<script>
+// Every scene is { el, draw(s) } with s in seconds of the scene. Words, recordings, taps and frames of the features come from the job file:
+//   part: at (second of the scene), lines [[text, class], ...], view { shot | strip + scroll [[second, row], ...] }, shift [[second, pixels the phone moves up], ...]
+//         taps [[second, x, y]] in recording pixels; boxes [[from, to, [x, y, w, h]]] in strip pixels; tags [[from, to, text]]; pull [[from, to, [x, y, w, h], top]]
+let job, S, E, scenes, waiting = []
+const $ = (id) => document.getElementById(id)
+const clamp = (v) => Math.min(1, Math.max(0, v)), mix = (a, b, p) => a + (b - a) * p
+const io = (p) => { p = clamp(p); return p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2 }, out = (p) => 1 - (1 - clamp(p)) ** 3
+const pop = (p, from = 0.6) => { const q = clamp(p) - 1; return from + (1 - from) * (1 + 2.3 * q ** 3 + 1.3 * q ** 2) }
+const track = (keys, s) => { if (!keys) return 0; let v = keys[0][1]; for (let i = 1; i < keys.length; i++) v = mix(v, keys[i][1], io((s - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]))) ; return v }
+const box = (parent, cls, css = '', html = '') => { const el = document.createElement('div'); el.className = cls; el.style.cssText = css; el.innerHTML = html; parent.append(el); return el }
+const span = (runs) => runs.map(([t, c = '']) => `<span class="${c}">${t}</span>`).join('')
+// One line of text, shrunk until it fits.
+function line(parent, runs, size, width, css = '', cls = '') { const el = box(parent, `ln ${cls}`, `font-size:${size}px;${css}`, span(runs)), w = el.offsetWidth; if (w > width) el.style.fontSize = (size * width) / w + 'px'; return el }
+function show(el, s, at, { to = Infinity, from = 0.7, time = 0.28, y = 0, more = 1, tail = '' } = {}) {
+  const gone = clamp((s - to) / 0.14), on = s >= at && gone < 1
+  el.style.visibility = on ? 'visible' : 'hidden'
+  if (on) { el.style.opacity = clamp((s - at) / 0.08) * (1 - gone); el.style.transform = `translateY(${y * (1 - out((s - at) / time)) - 24 * gone}px) scale(${(from === 1 ? 1 : pop((s - at) / time, from)) * more}) ${tail}` }
+}
+const put = (parent, canvas, css) => { canvas.className = 'abs'; canvas.style.cssText = css; parent.append(canvas); return canvas }
+
+const cache = new Map()
+function pic(src) {
+  let p = cache.get(src)
+  if (p) cache.delete(src); else { const im = new Image(); im.src = src; p = im.decode().then(() => im) }
+  cache.set(src, p); if (cache.size > 40) cache.delete(cache.keys().next().value)
+  return p
+}
+const frame = (shot, s) => shot.images[Math.min(shot.images.length - 1, Math.max(0, Math.floor(s * shot.fps + 1e-6)))]
+// Paints a view (shot or scrolled strip with the page's own header and tab bar) into a canvas that is as wide as the phone's screen.
+async function paintView(c, view, s, W, H) {
+  const shot = job.shots[view.shot ?? job.strips[view.strip].chrome], im = await pic(frame(shot, view.shot ? s : 0)), k = W / shot.width
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H)
+  c.drawImage(im, 0, 0, W, (W * im.naturalHeight) / im.naturalWidth)
+  if (!view.strip) return
+  const st = job.strips[view.strip], sheet = await pic(st.image), [x, y, w, h] = st.area, r = track(view.scroll, s), q = sheet.naturalWidth / w, top = (y - st.top) * k
+  c.fillStyle = '#fff'; c.fillRect(0, top, W, h * k)
+  c.drawImage(sheet, 0, r * q, w * q, h * q, x * k, top, w * k, h * k)
+}
+function phone(parent, w, h) {
+  const el = box(parent, 'phone abs', `width:${w}px;height:${h}px;left:${-w / 2}px;top:0`), c = document.createElement('canvas'); c.width = w - 32; c.height = h - 32; el.append(c)
+  return { el, c: c.getContext('2d'), W: w - 32, H: h - 32 }
+}
+function pins(parent, list, size = 90) { // [x, y, second, colour?]
+  const els = list.map(([x, y, , col]) => box(parent, 'abs', `left:${x - size / 2}px;top:${y - size * 1.3}px;width:${size}px;height:${size * 1.3}px;transform-origin:50% 100%`, pinSvg(col ?? '#1f6fd6')))
+  return (s, t = s) => els.forEach((el, i) => { const a = s - list[i][2], p = clamp(a / 0.3); el.style.opacity = a >= 0 ? 1 : 0; el.style.transform = `translateY(${-260 * (1 - out(p)) + 7 * Math.sin(t * 3 + i * 1.7)}px) scale(${1 + 0.12 * Math.sin(Math.PI * clamp((a - 0.25) / 0.25))}, ${1 - 0.16 * Math.sin(Math.PI * clamp((a - 0.25) / 0.25))})` })
+}
+
+function hookScene(el) {
+  el.style.background = 'linear-gradient(#ffffff, #e9f3fd 34%, #b9d6f3 78%)'
+  const far = put(el, skyline(1500, 900, 11, 'far', [90, 190], [0.45, 0.98]), 'left:-60px;top:900px'), mid = put(el, skyline(1500, 860, 5, 'mid', [110, 210], [0.35, 0.95], 30), 'left:-80px;top:1080px'), near = put(el, skyline(1400, 620, 23, 'near', [150, 250], [0.35, 0.95], 50), 'left:-60px;top:1390px')
+  const spots = box(el, '', 'inset:0'), drop = pins(spots, [[130, 1290, -1, '#1f6fd6'], [350, 1210, -1, '#12805c'], [290, 1480, -1, '#0c2b52'], [120, 1610, -1, '#12805c'], [430, 1640, 0.6, '#1f6fd6']], 104)
+  const stand = box(el, '', 'left:776px;top:936px'), ph = phone(stand, 640, 1280)
+  const words = box(el, '', 'inset:0'), [a, b] = job.hook
+  const l1 = line(words, a, 124, 984, 'left:48px;top:226px;position:absolute', 'halo')
+  const l2 = line(words, [b[0]], 232, 900, 'left:44px;top:376px;position:absolute', 'halo'), l3 = line(words, [b[1]], 206, 1000, 'left:44px;top:614px;position:absolute', 'halo'), l4 = line(words, [b[2]], 138, 900, 'left:46px;top:872px;position:absolute', 'halo')
+  const badge = box(el, 'badge', 'left:786px;top:376px;font-size:82px', '完全<br>無料')
+  const shine = box(el, '', 'left:0;top:0;width:180px;height:1920px;background:linear-gradient(90deg,#fff0,#ffffffa0,#fff0)')
+  return { el, draw(s, t) {
+    far.style.transform = `translate(${-14 * s}px,${-16 * s}px)`; mid.style.transform = `translate(${-30 * s}px,${-34 * s}px)`; near.style.transform = `translate(${-56 * s}px,${-64 * s}px)`; spots.style.transform = `translate(${-40 * s}px,${-46 * s}px)`
+    drop(s, t); stand.style.transform = `translateY(${-34 * s}px) rotate(${-7 + 1.6 * s}deg) scale(${1 + 0.02 * s})`
+    waiting.push(paintView(ph.c, { shot: job.hookShot }, s, ph.W, ph.H))
+    const beat = (at) => 1 + 0.07 * Math.sin(Math.PI * clamp((s - at) / 0.3))
+    l1.style.transform = `scale(${beat(0.45)})`; l2.style.transform = `scale(${beat(0.95)})`; l3.style.transform = `scale(${beat(1.1)})`; l4.style.transform = `scale(${beat(1.5)})`
+    badge.style.transform = `rotate(${-9 + 5 * Math.sin(s * 5)}deg) scale(${beat(1.95) * 1.02})`; shine.style.transform = `translateX(${-400 + 1900 * clamp((s - 0.9) / 0.7)}px) skewX(-18deg)`
+  } }
+}
+
+function askScene(el) {
+  el.style.background = 'linear-gradient(#cfe5fb, #f4faff 62%, #fff)'
+  const world = box(el, '', 'left:0;top:0;width:1080px;height:1920px;transform-origin:62% 92%')
+  put(world, skyline(3200, 900, 31, 'far', [110, 220], [0.5, 1]), 'left:-1060px;top:820px'); put(world, skyline(3200, 760, 8, 'mid', [150, 270], [0.4, 0.95], 60), 'left:-1060px;top:960px')
+  const hero = document.createElement('canvas'); hero.width = 620; hero.height = 1500; tower(hero.getContext('2d'), 60, 1500, 480, 1380, 3, 'near', seeded(77)); put(world, hero, 'left:470px;top:220px')
+  for (const [x, w, h, kind, seed] of [[-470, 330, 900, 1, 3], [1060, 340, 820, 2, 21], [1440, 300, 1040, 1, 14]]) { const c = document.createElement('canvas'); c.width = w; c.height = h + 120; tower(c.getContext('2d'), 0, h + 120, w, h, kind, 'dark', seeded(seed)); put(world, c, `left:${x}px;top:${1720 - h - 120}px`) }
+  box(world, 'abs', 'left:-1100px;top:1710px;width:3400px;height:700px;background:linear-gradient(#e8edf3 60px,#8d9bb0 60px,#7d8ca3)'); for (let i = 0; i < 16; i++) box(world, 'abs', `left:${-1060 + i * 210}px;top:1850px;width:110px;height:12px;background:#fff`)
+  const big = box(world, 'abs', 'left:690px;top:120px;width:170px;height:221px;transform-origin:50% 100%', pinSvg('#ffd02e', ASK)), others = [[-300, 800], [1230, 800], [1590, 640]].map(([x, y]) => box(world, 'abs', `left:${x - 95}px;top:${y - 240}px;width:190px;height:247px;transform-origin:50% 100%`, pinSvg('#ffd02e', ASK)))
+  const me = box(el, '', 'left:30px;top:1030px;width:400px;height:800px;transform-origin:50% 100%')
+  const bubbles = job.questions.map((q) => { const b = box(el, 'bubble', 'left:52px;top:196px;transform-origin:25% 110%'); for (const l of q.lines) line(b, l, 92, 850); return [q, b] })
+  return { el, draw(s) {
+    const back = io((s - (job.questions[1].at - 0.15)) / 0.8), sink = mix(300, 0, out(s / 1.9))
+    world.style.transform = `translateY(${mix(sink + 590, 40, back)}px) scale(${mix(1.16 - 0.02 * s, 0.62, back)})`
+    big.style.transform = `translateY(${-30 * Math.abs(Math.sin(s * 3.4))}px) scale(${pop((s - 0.5) / 0.3, 0)})`
+    others.forEach((p, i) => { p.style.transform = `translateY(${-24 * Math.abs(Math.sin(s * 3.4 + i))}px) scale(${pop((s - job.questions[1].at - 0.35 - i * 0.16) / 0.3, 0)})` })
+    me.innerHTML = student(false, 5 * Math.sin(s * 5)); me.style.transform = `translateX(${-260 * (1 - out(s / 0.5))}px) scale(${mix(1, 0.9, back)})`
+    for (const [q, b] of bubbles) show(b, s, q.at + 0.12, { to: q.to, from: 0.6, time: 0.32 })
+  } }
+}
+
+function madeScene(el) {
+  const m = job.made, light = box(el, '', 'inset:0;background:linear-gradient(#fff,#e4f0fc)'), dark = box(el, '', 'inset:0;background:radial-gradient(circle at 50% 42%,#1d5499,#0a2447 75%)', `<div class="abs" style="inset:-700px;transform:rotate(-27deg);background:${ROADS('#ffffff12')}"></div>`)
+  const city = put(el, skyline(1300, 620, 5, 'mid', [110, 210], [0.35, 0.95], 30), 'left:-100px;top:1300px')
+  const asks = Array.from({ length: 9 }, (_, i) => box(el, '', 'width:130px;height:169px;left:475px;top:730px', pinSvg('#ffd02e', ASK)))
+  const first = m.first.map((l, i) => line(el, l, 128, 980, `left:0;right:0;margin:auto;top:${690 + i * 165}px;color:#fff`))
+  const stands = [0, 1].map((i) => { const b = box(el, '', `left:${i ? 772 : 308}px;top:690px`); return [b, phone(b, 560, 1240)] })
+  const second = m.second.map((l, i) => line(el, l, i ? 104 : 88, 980, `left:0;right:0;margin:auto;top:${216 + i * 124}px;color:#fff`))
+  const plate = box(el, '', 'left:40px;top:190px;width:1000px;height:452px;border-radius:44px;background:#fff;box-shadow:0 30px 80px #0c2b5240;border-bottom:14px solid #ffd02e'), logo = document.createElement('canvas'); logo.width = 940; logo.height = 408; logo.style.cssText = 'position:absolute;left:30px;top:20px'; plate.append(logo)
+  return { el, draw(s) {
+    dark.style.clipPath = s < m.logoAt ? '' : `circle(${1800 * (1 - io((s - m.logoAt) / 0.45))}px at 540px 420px)`; city.style.transform = `translateY(${600 * (1 - out((s - m.logoAt) / 0.5))}px)`
+    asks.forEach((a, i) => { const ang = i * 0.7 + s * 1.5, r = 560 * (1 - io((s - 0.5) / 0.95)) + 10; a.style.opacity = s < 1.42 ? mix(0.12, 1, clamp((r - 330) / 170)) : 0; // pale while they pass behind the words
+      a.style.transform = `translate(${Math.cos(ang) * r}px,${Math.sin(ang) * r * 1.25}px) scale(${mix(0.3, 1, clamp(r / 300))})` })
+    first.forEach((l, i) => show(l, s, 0.14 + i * 0.16, { to: m.at - 0.12 })); second.forEach((l, i) => show(l, s, m.at + i * 0.2, { to: m.logoAt - 0.06 }))
+    stands.forEach(([b, p], i) => { const a = s - m.at - 0.1 - i * 0.14, q = pop(a / 0.5, 0); b.style.visibility = a > 0 ? '' : 'hidden'; b.style.transform = `translateY(${1300 * (1 - q) - 10 * s}px) rotate(${(i ? 5 : -5) + (i ? -1 : 1) * 0.5 * s}deg)`; if (a > 0) waiting.push(paintView(p.c, { shot: m.shots[i] }, a, p.W, p.H)) })
+    show(plate, s, m.logoAt, { from: 0.55, time: 0.34 })
+    if (s >= m.logoAt) waiting.push(pic(job.shots.logo.images[0]).then((im) => { const [x, y, w, h] = m.logoArea, k = im.naturalWidth / job.shots.logo.width, c = logo.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, x * k, (y - job.shots.logo.top) * k, w * k, h * k, 0, 0, 940, 408) }))
+  } }
+}
+
+// One feature: navy headline panel, big phone below it. The phone slides in from the right and leaves to the left.
+function featureScene(el, f, index, last) {
+  box(el, '', 'inset:0;background:linear-gradient(#eaf3fd,#c9def5)'); const ground = box(el, '', `inset:-700px;background:${ROADS('#ffffffc0')}`), move = box(el, '', 'left:0;top:0;width:1080px;height:1920px;transform-origin:540px 1000px'), stand = box(move, 'abs', 'left:540px;top:606px'), ph = phone(stand, 856, 1712)
+  const panel = box(el, 'panel')
+  panel.innerHTML = `<div class="icons">${Object.entries(ICONS).map(([id, d]) => `<i class="${id === f.icon ? 'on' : ''}"><svg viewBox="0 0 24 24">${d}</svg></i>`).join('')}</div>`
+  const on = panel.querySelector('.on'), bubble = box(move, 'abs', 'left:0;top:0;z-index:5')
+  const parts = f.parts.map((p, i) => {
+    const wrap = box(panel, 'abs', 'left:0;top:0;width:1080px'), pull = (p.pull ?? []).map(([, , [, , w, h]]) => { const W = 904, c = document.createElement('canvas'); c.width = W; c.height = Math.round((W * h) / w); const b = box(bubble, 'pull abs', `left:52px;width:${W}px;height:${c.height}px`); c.style.display = 'block'; b.append(c); return [b, c.getContext('2d')] })
+    return { ...p, i, to: f.parts.slice(i + 1).find((q) => q.lines)?.at ?? Infinity, text: (p.lines ?? []).map((l, n) => line(wrap, l, 112, 964, `position:absolute;left:58px;top:${272 + n * 128}px;transform-origin:0 50%`)), tagEls: (p.tags ?? []).map(([, , text]) => box(bubble, 'tag abs ln', 'font-size:84px;right:-944px;top:1168px;transform-origin:80% 100%', text)), pullEls: pull }
+  })
+  const tap = box(bubble, 'tap abs')
+  return { el, draw(s, t, length) {
+    const enter = index ? out(s / 0.42) : 1, leave = last ? 0 : clamp((s - length + 0.22) / 0.22) ** 2.5
+    ground.style.transform = `rotate(-27deg) translate(${-18 * (t % 30)}px,${-9 * (t % 30)}px)`; on.style.transform = `scale(${pop(s / 0.35, 0.5)})`
+    const now = parts.findLast((p) => s >= p.at - 1e-6), a = s - now.at, prev = parts[now.i - 1], lift = track(now.shift, a)
+    move.style.transform = `translateX(${1100 * (1 - enter) - 1100 * leave}px) scale(${now.zoom ? track(now.zoom, a) : 1})`; stand.style.transform = `translateY(${-lift}px) rotate(${2.5 * (1 - enter)}deg)`
+    for (const p of parts) p.text.forEach((l, n) => show(l, s, p.at + (index || p.i ? 0.06 : 0.1) + n * 0.14, { to: p.to, from: 0.86 }))
+    const width = job.shots[now.view.shot ?? job.strips[now.view.strip].chrome].width, kk = ph.W / width, topOf = now.view.shot ? job.shots[now.view.shot].top : job.strips[now.view.strip].top
+    const X = (x) => 540 - ph.W / 2 + x * kk, Y = (y) => 606 + 16 - lift + (y - topOf) * kk
+    waiting.push(paintView(ph.c, now.view, a, ph.W, ph.H).then(async () => {
+      if (now.view.strip && now.boxes) { const st = job.strips[now.view.strip], r = track(now.view.scroll, a), c = ph.c; c.save(); c.beginPath(); c.rect(0, (st.area[1] - st.top) * kk, ph.W, st.area[3] * kk); c.clip(); for (const [from, to, [x, y, w, h]] of now.boxes) { const p = io((a - from) / 0.25); if (a < from || a > to) continue; c.lineWidth = 9; c.strokeStyle = '#ffc400'; c.fillStyle = '#ffd02e3d'; c.beginPath(); c.roundRect(x * kk, (y - r + st.area[1] - st.top) * kk, w * kk * p, h * kk, 18); c.globalAlpha = 1 - clamp((a - to + 0.12) / 0.12); c.fill(); c.stroke(); c.globalAlpha = 1 } c.restore() }
+    }))
+    for (const p of parts) {
+      p.tagEls.forEach((el, n) => { const [from, to] = p.tags[n]; show(el, p === now ? a : -1, from, { to, from: 0.4 }) })
+      p.pullEls.forEach(([el, c], n) => { const [from, to, [x, y, w, h], top] = p.pull[n]; el.style.top = top + 'px'; show(el, p === now ? a : -1, from, { to, from: 0.75 }); if (p === now && a >= from) waiting.push(pic(job.strips[p.view.strip].image).then((im) => { const q = im.naturalWidth / job.strips[p.view.strip].area[2]; c.imageSmoothingQuality = 'high'; c.drawImage(im, x * q, y * q, w * q, h * q, 0, 0, c.canvas.width, c.canvas.height) })) })
+    }
+    const hit = (now.taps ?? []).find(([at]) => a > at - 0.28 && a < at + 0.16)
+    tap.style.visibility = hit ? 'visible' : 'hidden'
+    if (hit) { const q = a - hit[0]; tap.style.left = X(hit[1]) + 'px'; tap.style.top = Y(hit[2]) + 'px'; tap.style.opacity = q < 0 ? clamp((q + 0.28) / 0.1) : 1 - q / 0.16; tap.style.transform = `scale(${q < 0 ? mix(1.5, 0.8, out((q + 0.28) / 0.28)) : 0.8 + 3 * q})` }
+  } }
+}
+
+// Search and closing request in one picture: the bar stays from the first letter to the end.
+function searchScene(el) {
+  const q = job.search
+  el.style.background = 'linear-gradient(#fff, #e4f0fc 45%, #b9d6f3 85%)'
+  const far = put(el, skyline(1500, 700, 11, 'far', [90, 190], [0.45, 0.98]), 'left:-60px;top:1110px'), near = put(el, skyline(1500, 560, 23, 'near', [150, 250], [0.3, 0.95], 60), 'left:-60px;top:1390px'), drop = pins(el, [[640, 1640, 0.5, '#12805c'], [820, 1600, 0.75, '#1f6fd6'], [940, 1700, 1, '#0c2b52'], [470, 1620, 1.25, '#1f6fd6']], 112)
+  const top = q.lines.map((l, i) => line(el, l, i ? 96 : 104, 980, `left:0;right:0;margin:auto;top:${206 + i * 138}px`)), cheer = line(el, q.cheer, 104, 980, 'left:0;right:0;margin:auto;top:206px')
+  const group = box(el, '', 'left:0;top:0;width:1080px;transform-origin:50% 0')
+  const bar = box(group, 'bar abs', 'left:50px;top:650px;width:980px;height:176px', '<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15.500 15.500 21.500 21.500"/></svg>'), typed = box(bar, 'ln', 'font-size:98px;letter-spacing:-0.02em;padding-bottom:10px'), caret = box(bar, '', 'width:7px;height:100px;background:#1f6fd6;margin-left:-14px')
+  const go = line(group, q.go, 124, 900, 'position:absolute;left:0;right:0;margin:auto;top:858px'), free = box(group, 'pill abs ln', 'left:0;right:0;margin:auto;top:1040px;font-size:62px', q.free)
+  const me = box(el, '', 'left:10px;top:1180px;width:330px;height:660px')
+  const brand = line(el, q.brand, 96, 980, 'left:0;right:0;margin:auto;top:712px'), about = q.about.map((l, i) => line(el, l, 60, 960, `left:0;right:0;margin:auto;top:${838 + i * 74}px`))
+  const cta = box(el, 'cta', 'left:340px;top:1050px;width:612px;padding:26px 0 36px')
+  window.setVariant = (lines) => { cta.innerHTML = ''; for (const l of lines) line(cta, l, 88, 560, 'margin:auto') }
+  return { el, draw(s, t) {
+    far.style.transform = `translateX(${-9 * s}px)`; near.style.transform = `translateX(${-16 * s}px)`; drop(s, t)
+    top.forEach((l, i) => show(l, s, q.at[i], { to: q.cheerAt - 0.16 })); show(cheer, s, q.cheerAt, { from: 0.6 })
+    const up = io((s - q.cheerAt + 0.1) / 0.5); group.style.transform = `translateY(${-58 * up}px) scale(${mix(1, 0.72, up)})`
+    bar.style.visibility = s >= q.typeAt - 0.35 ? '' : 'hidden'; bar.style.transform = `scale(${pop((s - q.typeAt + 0.35) / 0.3, 0.7)})`
+    const n = Math.round(clamp((s - q.typeAt) / q.typeTime) * q.word.length); typed.textContent = q.word.slice(0, n); caret.style.opacity = n < q.word.length || (s * 2) % 1 < 0.5 ? 1 : 0
+    show(go, s, q.goAt); show(free, s, q.freeAt); go.style.transform += ` scale(${1 + 0.05 * Math.sin(Math.PI * clamp((s - q.goAt - 0.5) / 0.3))})`
+    if (up > 0) { go.style.opacity = free.style.opacity = 1 - clamp(up * 3) } // the line under the smaller bar takes over
+    small.forEach((l) => show(l, s, q.cheerAt + 0.3)); show(brand, s, q.brandAt); about.forEach((l, i) => show(l, s, q.brandAt + 0.2 + i * 0.12))
+    show(cta, s, q.ctaAt, { from: 0.5, time: 0.34, more: s > q.ctaAt + 0.5 ? 1 + 0.02 * Math.max(0, Math.sin((s - q.ctaAt - 0.5) * Math.PI * 2)) : 1 })
+    me.innerHTML = student(true, 7 * Math.sin(s * 6)); me.style.transform = `translateY(${700 * (1 - pop((s - 0.1) / 0.4, 0)) - 14 * Math.abs(Math.sin(s * 3.14))}px)`
+  } }
+}
+let small = []
+
+// Skewed bands that cover the picture exactly at the cut.
+function wipe(c, t) {
+  c.clearRect(0, 0, 1080, 1920)
+  const at = job.wipes.map((id) => S[id]).find((x) => Math.abs(t - x) < 0.34); if (at === undefined) return
+  const q = (t - at) / 0.34, p = (q + 1) / 2, e = io(p), slab = (x, w, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x + 300, 0); c.lineTo(x + w + 300, 0); c.lineTo(x + w, 1920); c.lineTo(x, 1920); c.fill() }
+  const x = mix(1500, -2100, e); slab(x - 130, 130, '#1f6fd6'); slab(x - 190, 60, '#ffd02e'); slab(x, 1700, '#0c2b52'); slab(x + 1700, 60, '#ffd02e'); slab(x + 1760, 110, '#ffffff')
+}
+
+window.setup = async (j) => {
+  job = j; S = j.scenes
+  await Promise.all(['あ', 'A'].map((x) => document.fonts.load('900 64px ZKG', x)))
+  const names = Object.keys(S), stage = $('stage'), make = (id) => { const el = box(stage, 'scene'); el.id = id; return el }
+  scenes = names.map((id) => { const i = job.features.findIndex((f) => f.scene === id); return i >= 0 ? featureScene(make(id), job.features[i], i, i === job.features.length - 1) : { hook: hookScene, ask: askScene, made: madeScene, search: searchScene }[id](make(id)) })
+  const last = $('search'); small = [line(last, [[job.search.free]], 46, 560, 'left:150px;top:556px'), line(last, job.search.go, 62, 400, 'right:150px;top:546px')]
+  await Promise.all(Object.values(job.strips).map((s) => pic(s.image))); window.setVariant(Object.values(job.variants)[0])
+}
+window.renderAt = async (t) => {
+  const names = Object.keys(S), i = names.findLastIndex((id) => t >= S[id] - 1e-6)
+  waiting = []
+  scenes.forEach((sc, k) => { sc.el.style.display = k === i ? '' : 'none' })
+  scenes[i].draw(t - S[names[i]], t, (S[names[i + 1]] ?? job.seconds) - S[names[i]])
+  wipe($('wipe').getContext('2d'), t)
+  await Promise.all(waiting)
+}
+window.readAt = () => null
+</script>

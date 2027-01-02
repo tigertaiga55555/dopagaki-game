@@ -18,6 +18,7 @@ tools/social-video/
     dopagaki/             ドパガキゲーム
     mawashitemiroyo/      じゃあお前が回してみろよ。
     darekato-duet/        だれかとデュエット（書体・配色・部品も専用）
+    maruwakari/           丸わかり物件見学（白とネイビー。街・人物・ピンの絵は `city.js`）
     torachan/             アカウント「AIで遊ぶとらちゃん」自体の動画（全サービスの録画を使う）
       *.html / *.css        デザインとテンプレート
       build-*.mjs           動画の組み立て
@@ -35,6 +36,7 @@ tools/social-video/
 | じゃあお前が回してみろよ。 | `node products/mawashitemiroyo/build-coach.mjs products/mawashitemiroyo/jobs/01.json` |
 | 同・視聴者参加クイズ | 同じコマンドで `jobs/02-v3.json`（`page: quiz.html`。`02.json`・`02-v2.json` は旧版。問題を差し替えれば続編を作れる） |
 | だれかとデュエット | `node products/darekato-duet/build.mjs products/darekato-duet/jobs/01.json`（大晦日特番は `jobs/02-v2.json`、初版「AI歌合戦」は `jobs/02.json`） |
+| 丸わかり物件見学 | `node products/maruwakari/build.mjs products/maruwakari/jobs/01.json` |
 | アカウント全体の告知（2027年 年始） | `node products/torachan/build.mjs products/torachan/jobs/2027-newyear-v2.json`（冒頭の文言が違う初版は `2027-newyear.json`） |
 
 書き出し前の確認には `--stills <フォルダ> <秒>...` を付けます（指定した時刻の静止画だけを作成）。
@@ -74,4 +76,5 @@ tools/social-video/
 - **AI歌合戦（`jobs/02.json`）**: 画面は `gala.html`、音は `gala-sound.mjs`、歌うロボットは `singers.js`。歌声は無料の VOICEVOX（公式コンテナ `voicevox/voicevox_engine` を `http://127.0.0.1:50021` で起動）で、`sing.py` に音符と歌詞の JSON を渡すと WAV と、波形・口の動きに使う JSON ができる。歌詞の入った楽譜は公開しないので `clips/02-voices.json`（Git 対象外）に置く。**クレジット（VOICEVOX:玄野武宏、VOICEVOX:四国めたん）は動画内と投稿文の両方に必要**。AI の企画デモであること、サービスに AI とのマッチング機能がないこと、テレビ番組と無関係なことの注記は消さない。歌っている間は伴奏を入れない。
 - **大晦日特番 第2版（`jobs/02-v2.json`）**: AI を主役にせず、サイトの使い方（曲を選ぶ → 相手を探す → 録音 → 相手の歌を聴く → 完成）を実際の録画画面で見せる。歌い手は `singers.js` の `me`（自分・紫）と `you`（知らない人・白）。録音中と完成の波形は開発者の声が映らないよう、流れる歌声に合わせて `gala.html` の `tracks` / `clip` で描き直している。録画の座標は 444×960 で測る。合成音声とデモの注記、クレジットは残す。
 - **アカウント全体の動画（`products/torachan/`）**: 各プロダクトの `clips/` の録画をそのまま読むので、録画を動かさない。映してはいけない場面は録画ごとに `hidden` に書く。トラの絵（`tiger.js`）は動画用に描いたもので公式ロゴではない（公式アイコンができたら差し替える）。利用者数には「GA4」、ドパガキゲームには「Web版」の注記を付ける。サービスを替える演出は `wipe`、番号は `service` で、サービスを増やすときもこの2つを使う。丸わかり物件見学の地図には地図データの表記を残し、日本全体まで引いた地図と開発者用の画面は使わない。
+- **丸わかり物件見学（`products/maruwakari/`）**: 機能の場面は `features` に見出し・使う録画・タップ位置・枠・拡大を書くだけで作れる。長いページは `strips` に録画の範囲を書くと、スクロール中の録画を `strip.mjs` が1枚につなぎ、好きな速さで動かせる（つないだ画像は、件数や重複を必ず目で確認する）。時計、他のアプリ、位置情報の許可と現在地の画面は `hidden` に書いてあり、使うと書き出しが止まる。企業名の札は録画のカードに出ている社名だけを使い、地図データの表記は残す。建物の絵は架空で、実在の建物や企業ロゴは描かない。
 - **実際の投稿、有料サービスの導入はしない。**
